@@ -1,10 +1,19 @@
 using JestaConverter.Web.Components;
+using JestaConverter.Core.Interfaces;
+using JestaConverter.Infrastructure.Converters.Images;
+using JestaConverter.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Conversion engines
+builder.Services.AddSingleton<IFileConverter, ImageSharpConverter>();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddSingleton<IConversionService, ConversionService>();
+builder.Services.AddSingleton<ITemporaryFileManager, TemporaryFileManager>();
+builder.Services.AddSingleton<IConversionHistoryService, ConversionHistoryService>();
 
 var app = builder.Build();
 
