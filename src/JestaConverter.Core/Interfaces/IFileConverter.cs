@@ -7,6 +7,8 @@ public interface IFileConverter
 {
     string Name { get; }
 
+    IReadOnlyCollection<SupportedFormat> SupportedFormats { get; }
+
     bool CanConvert(
         SupportedFormat sourceFormat,
         SupportedFormat targetFormat);
