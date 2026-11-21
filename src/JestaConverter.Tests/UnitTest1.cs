@@ -1,4 +1,4 @@
-﻿namespace JestaConverter.Test;
+﻿namespace JestaConverter.Tests;
 
 public class UnitTest1
 {
