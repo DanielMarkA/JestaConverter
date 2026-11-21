@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dgSpecHash": "T+X0KtnYXSk=",
+  "success": true,
+  "projectFilePath": "D:\\Library\\Desktop\\Repo\\Personal\\JestaConverter\\src\\JestaConverter.Web\\JestaConverter.Web.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\usr\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.14\\microsoft.aspnetcore.app.internal.assets.10.0.14.nupkg.sha512",
+    "C:\\Users\\usr\\.nuget\\packages\\mudblazor\\9.14.0\\mudblazor.9.14.0.nupkg.sha512",
+    "C:\\Users\\usr\\.nuget\\packages\\sixlabors.imagesharp\\4.1.3\\sixlabors.imagesharp.4.1.3.nupkg.sha512",
+    "C:\\Users\\usr\\.nuget\\packages\\system.io.hashing\\8.0.0\\system.io.hashing.8.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}

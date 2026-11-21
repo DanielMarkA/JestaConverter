@@ -1,0 +1,5 @@
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
+
+/* Scan Blazor components for Tailwind classes */
+@source "../../Components";
