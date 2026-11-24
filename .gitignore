@@ -64,3 +64,6 @@ temp-uploads/
 temp-outputs/
 *.tmp
 *.temp
+
+.impeccable/
+PRODUCT.md

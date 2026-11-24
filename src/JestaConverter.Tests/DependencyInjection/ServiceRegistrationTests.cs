@@ -1,7 +1,6 @@
 
 using JestaConverter.Core.Interfaces;
-using JestaConverter.Infrastructure.Converters.Images;
-using JestaConverter.Infrastructure.Services;
+using JestaConverter.Infrastructure.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -14,11 +13,7 @@ public class ServiceRegistrationTests
     {
         // Arrange
         var services = new ServiceCollection();
-
-        services.AddSingleton<IFileConverter, ImageSharpConverter>();
-        services.AddSingleton<IConversionService, ConversionService>();
-        services.AddSingleton<ITemporaryFileManager, TemporaryFileManager>();
-        services.AddSingleton<IConversionHistoryService, ConversionHistoryService>();
+        services.AddJestaConverterInfrastructure();
 
         await using ServiceProvider provider = services.BuildServiceProvider();
 

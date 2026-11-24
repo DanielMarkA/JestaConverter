@@ -137,12 +137,53 @@ JestaConverter is built with:
 
 ## Getting started
 
-JestaConverter is not yet at a stable public-release stage. Installation
-and usage instructions will be published when a distributable release is
-available.
+### Prerequisites
 
-For development information, architecture notes, and contribution setup,
-refer to the project documentation maintained in the repository.
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Node.js](https://nodejs.org/) (for building/watching Tailwind CSS v4)
+
+### Setup
+
+1. Restore .NET dependencies:
+
+   ```bash
+   dotnet restore
+   ```
+
+2. Install Tailwind CSS dependencies for the web project and build the stylesheet:
+
+   ```bash
+   cd src/JestaConverter.Web
+   npm install
+   npm run tailwind:build
+   cd ../..
+   ```
+
+### Build and test
+
+```bash
+dotnet build
+dotnet test
+```
+
+### Run locally
+
+Run the Blazor Web App on localhost:
+
+```bash
+dotnet run --project src/JestaConverter.Web
+```
+
+By default, the application binds to loopback (`http://localhost:5003` for the `http` profile, or `https://localhost:7114` / `http://localhost:5003` for the `https` profile).
+
+When actively editing styles or Razor components, run the Tailwind watcher in a separate terminal:
+
+```bash
+cd src/JestaConverter.Web
+npm run tailwind:watch
+```
+
+For architecture notes and project structure details, see `ARCHITECTURE.md` and `PROJECT_STRUCTURE.md`.
 
 ## Feedback
 

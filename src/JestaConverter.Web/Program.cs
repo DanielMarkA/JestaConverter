@@ -1,21 +1,36 @@
-using JestaConverter.Web.Components;
 using JestaConverter.Core.Interfaces;
-using JestaConverter.Infrastructure.Converters.Images;
-using JestaConverter.Infrastructure.Services;
+using JestaConverter.Infrastructure.DependencyInjection;
+using JestaConverter.Web.Components;
+using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Conversion engines
-builder.Services.AddSingleton<IFileConverter, ImageSharpConverter>();
-
-// Add services to the container.
+// Add UI and framework services
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
-builder.Services.AddSingleton<IConversionService, ConversionService>();
-builder.Services.AddSingleton<ITemporaryFileManager, TemporaryFileManager>();
-builder.Services.AddSingleton<IConversionHistoryService, ConversionHistoryService>();
+builder.Services.AddMudServices();
+
+// Add JestaConverter infrastructure services and conversion engines
+builder.Services.AddJestaConverterInfrastructure();
 
 var app = builder.Build();
+
+// Clear session history and temporary files when the application shuts down
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    try
+    {
+        var historyService = app.Services.GetRequiredService<IConversionHistoryService>();
+        var temporaryFileManager = app.Services.GetRequiredService<ITemporaryFileManager>();
+
+        historyService.Clear();
+        temporaryFileManager.CleanupAsync().GetAwaiter().GetResult();
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Failed to clean up temporary files during shutdown.");
+    }
+});
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
