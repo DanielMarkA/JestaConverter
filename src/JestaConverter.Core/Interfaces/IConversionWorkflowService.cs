@@ -1,0 +1,29 @@
+using JestaConverter.Core.Models;
+
+namespace JestaConverter.Core.Interfaces;
+
+public interface IConversionWorkflowService
+{
+    long MaxUploadFileSizeBytes { get; }
+
+    Task<StageUploadResult> StageUploadAsync(
+        Stream fileStream,
+        string originalFileName,
+        long fileSizeBytes,
+        CancellationToken cancellationToken = default);
+
+    Task<ConversionResult> ExecuteConversionAsync(
+        StagedFile stagedFile,
+        SupportedFormat targetFormat,
+        CancellationToken cancellationToken = default);
+
+    Task DiscardStagedFileAsync(StagedFile? stagedFile);
+
+    Task ClearHistoryAsync(CancellationToken cancellationToken = default);
+
+    bool TryGetDownloadableOutput(
+        Guid requestId,
+        out string filePath,
+        out string downloadFileName,
+        out string contentType);
+}

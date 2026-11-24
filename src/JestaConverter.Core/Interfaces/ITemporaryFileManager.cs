@@ -7,6 +7,8 @@ public interface ITemporaryFileManager
 
     string CreateOutputFilePath(string originalFileName, string targetExtension);
 
+    bool IsManagedFile(string filePath);
+
     Task DeleteFileAsync(string filePath);
 
     Task CleanupAsync();

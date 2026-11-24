@@ -1,6 +1,7 @@
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Infrastructure.DependencyInjection;
 using JestaConverter.Web.Components;
+using JestaConverter.Web.Endpoints;
 using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -45,6 +46,7 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapConversionEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

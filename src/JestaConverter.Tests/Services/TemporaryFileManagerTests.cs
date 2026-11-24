@@ -100,4 +100,42 @@ public class TemporaryFileManagerTests
             await manager.CleanupAsync();
         }
     }
+
+    [Fact]
+    public async Task IsManagedFile_ShouldDistinguishInternalAndExternalPaths()
+    {
+        var manager = new TemporaryFileManager();
+
+        try
+        {
+            string internalPath = manager.CreateInputFilePath("sample.png");
+            string externalPath = Path.Combine(Path.GetTempPath(), "outside.png");
+
+            Assert.True(manager.IsManagedFile(internalPath));
+            Assert.False(manager.IsManagedFile(externalPath));
+            Assert.False(manager.IsManagedFile(string.Empty));
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task CreateInputFilePath_ShouldFallbackToTmp_WhenExtensionIsInvalid()
+    {
+        var manager = new TemporaryFileManager();
+
+        try
+        {
+            string path = manager.CreateInputFilePath("weird.ex$t");
+
+            Assert.Equal(".tmp", Path.GetExtension(path));
+            Assert.True(manager.IsManagedFile(path));
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
 }

@@ -30,11 +30,12 @@ public sealed class TemporaryFileManager : ITemporaryFileManager, IAsyncDisposab
 
     public string CreateInputFilePath(string originalFileName)
     {
-        string extension = Path.GetExtension(originalFileName);
+        string rawExtension = Path.GetExtension(originalFileName ?? string.Empty);
+        string safeExtension = TryNormalizeExtension(rawExtension) ?? ".tmp";
 
         return Path.Combine(
             _inputDirectory,
-            $"{Guid.NewGuid():N}{extension}");
+            $"{Guid.NewGuid():N}{safeExtension}");
     }
 
     public string CreateOutputFilePath(
@@ -43,13 +44,28 @@ public sealed class TemporaryFileManager : ITemporaryFileManager, IAsyncDisposab
     {
         string safeExtension = NormalizeExtension(targetExtension);
 
-        string baseName = Path.GetFileNameWithoutExtension(
-            originalFileName);
-
         // The original name is not used as the internal storage name.
         return Path.Combine(
             _outputDirectory,
             $"{Guid.NewGuid():N}{safeExtension}");
+    }
+
+    public bool IsManagedFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(filePath);
+            return IsInsideRootDirectory(fullPath);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task DeleteFileAsync(string filePath)
@@ -75,9 +91,29 @@ public sealed class TemporaryFileManager : ITemporaryFileManager, IAsyncDisposab
 
     public Task CleanupAsync()
     {
-        if (Directory.Exists(_rootDirectory))
+        if (!Directory.Exists(_rootDirectory))
+        {
+            return Task.CompletedTask;
+        }
+
+        try
         {
             Directory.Delete(_rootDirectory, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup of individual files if a handle is still held.
+            foreach (string file in Directory.EnumerateFiles(_rootDirectory, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception fileEx) when (fileEx is IOException or UnauthorizedAccessException)
+                {
+                    // Ignore locked file during shutdown cleanup.
+                }
+            }
         }
 
         return Task.CompletedTask;
@@ -92,17 +128,28 @@ public sealed class TemporaryFileManager : ITemporaryFileManager, IAsyncDisposab
                 nameof(extension));
         }
 
+        return TryNormalizeExtension(extension)
+            ?? throw new ArgumentException(
+                "The file extension is invalid.",
+                nameof(extension));
+    }
+
+    private static string? TryNormalizeExtension(string? extension)
+    {
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            return null;
+        }
+
         string normalized = extension.StartsWith('.')
             ? extension
             : $".{extension}";
 
-        if (normalized.Length > 16 ||
+        if (normalized.Length is <= 1 or > 16 ||
             normalized.Skip(1).Any(character =>
                 !char.IsAsciiLetterOrDigit(character)))
         {
-            throw new ArgumentException(
-                "The file extension is invalid.",
-                nameof(extension));
+            return null;
         }
 
         return normalized.ToLowerInvariant();

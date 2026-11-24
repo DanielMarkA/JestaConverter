@@ -20,13 +20,17 @@ public class ServiceRegistrationTests
         // Act
         var converter = provider.GetService<IFileConverter>();
         var conversionService = provider.GetService<IConversionService>();
+        var formatDetector = provider.GetService<IFileFormatDetector>();
         var fileManager = provider.GetService<ITemporaryFileManager>();
         var historyService = provider.GetService<IConversionHistoryService>();
+        var workflowService = provider.GetService<IConversionWorkflowService>();
 
         // Assert
         Assert.NotNull(converter);
         Assert.NotNull(conversionService);
+        Assert.NotNull(formatDetector);
         Assert.NotNull(fileManager);
         Assert.NotNull(historyService);
+        Assert.NotNull(workflowService);
     }
 }
