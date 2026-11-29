@@ -1,18 +1,17 @@
+using ImageMagick;
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.Converters.Images;
 using JestaConverter.Infrastructure.Services;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace JestaConverter.Tests.Services;
 
-public class ImageSharpFormatDetectorTests
+public class MagickNetFormatDetectorTests
 {
-    private static ImageSharpFormatDetector CreateDetector(ConversionWorkflowOptions? options = null)
+    private static MagickNetFormatDetector CreateDetector(ConversionWorkflowOptions? options = null)
     {
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        return new ImageSharpFormatDetector(conversionService, options);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        return new MagickNetFormatDetector(conversionService, options);
     }
 
     [Fact]
@@ -24,9 +23,9 @@ public class ImageSharpFormatDetectorTests
         try
         {
             string spoofedPath = manager.CreateInputFilePath("actually-png.jpg");
-            using (var image = new Image<Rgba32>(4, 4))
+            using (var image = new MagickImage(MagickColors.Coral, 4, 4))
             {
-                await image.SaveAsPngAsync(spoofedPath);
+                await image.WriteAsync(spoofedPath, MagickFormat.Png);
             }
 
             FileDetectionResult result = await detector.DetectAsync(spoofedPath, "actually-png.jpg");
@@ -34,6 +33,8 @@ public class ImageSharpFormatDetectorTests
             Assert.True(result.IsSupported);
             Assert.NotNull(result.DetectedFormat);
             Assert.Equal("png", result.DetectedFormat.Id);
+            Assert.Equal(4, result.Width);
+            Assert.Equal(4, result.Height);
         }
         finally
         {
@@ -53,11 +54,11 @@ public class ImageSharpFormatDetectorTests
             string webpPath = manager.CreateInputFilePath("sample.webp");
             string bmpPath = manager.CreateInputFilePath("sample.bmp");
 
-            using (var image = new Image<Rgba32>(4, 4))
+            using (var image = new MagickImage(MagickColors.Coral, 4, 4))
             {
-                await image.SaveAsJpegAsync(jpegPath);
-                await image.SaveAsWebpAsync(webpPath);
-                await image.SaveAsBmpAsync(bmpPath);
+                await image.WriteAsync(jpegPath, MagickFormat.Jpeg);
+                await image.WriteAsync(webpPath, MagickFormat.WebP);
+                await image.WriteAsync(bmpPath, MagickFormat.Bmp);
             }
 
             FileDetectionResult jpegResult = await detector.DetectAsync(jpegPath, "sample.jpg");
@@ -197,9 +198,9 @@ public class ImageSharpFormatDetectorTests
         try
         {
             string pngPath = Path.Combine(directory, "wide.png");
-            using (var image = new Image<Rgba32>(16, 16))
+            using (var image = new MagickImage(MagickColors.Coral, 16, 16))
             {
-                await image.SaveAsPngAsync(pngPath);
+                await image.WriteAsync(pngPath, MagickFormat.Png);
             }
 
             FileDetectionResult result = await detector.DetectAsync(pngPath, "wide.png");
@@ -229,9 +230,9 @@ public class ImageSharpFormatDetectorTests
         try
         {
             string pngPath = Path.Combine(directory, "too-many-pixels.png");
-            using (var image = new Image<Rgba32>(16, 16))
+            using (var image = new MagickImage(MagickColors.Coral, 16, 16))
             {
-                await image.SaveAsPngAsync(pngPath);
+                await image.WriteAsync(pngPath, MagickFormat.Png);
             }
 
             FileDetectionResult result = await detector.DetectAsync(pngPath, "too-many-pixels.png");
