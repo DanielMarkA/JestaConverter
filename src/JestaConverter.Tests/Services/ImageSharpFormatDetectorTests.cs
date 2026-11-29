@@ -1,3 +1,4 @@
+using JestaConverter.Core.Enums;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.Converters.Images;
 using JestaConverter.Infrastructure.Services;
@@ -8,10 +9,10 @@ namespace JestaConverter.Tests.Services;
 
 public class ImageSharpFormatDetectorTests
 {
-    private static ImageSharpFormatDetector CreateDetector()
+    private static ImageSharpFormatDetector CreateDetector(ConversionWorkflowOptions? options = null)
     {
         var conversionService = new ConversionService([new ImageSharpConverter()]);
-        return new ImageSharpFormatDetector(conversionService);
+        return new ImageSharpFormatDetector(conversionService, options);
     }
 
     [Fact]
@@ -118,6 +119,172 @@ public class ImageSharpFormatDetectorTests
         finally
         {
             await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task DetectAsync_EmptyFile_ReturnsEmptyInputErrorCode()
+    {
+        string directory = CreateIsolatedTempDirectory();
+        var detector = CreateDetector();
+
+        try
+        {
+            string emptyPath = Path.Combine(directory, "empty.png");
+            await File.WriteAllBytesAsync(emptyPath, []);
+
+            FileDetectionResult result = await detector.DetectAsync(emptyPath, "empty.png");
+
+            Assert.False(result.IsSupported);
+            Assert.Null(result.DetectedFormat);
+            Assert.Equal(ConversionErrorCode.EmptyInput, result.ErrorCode);
+            Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
+    public async Task DetectAsync_MalformedFile_ReturnsUnsupportedOrMalformedErrorCode_WithoutLeakingPaths()
+    {
+        string directory = CreateIsolatedTempDirectory();
+        var detector = CreateDetector();
+
+        try
+        {
+            string malformedPath = Path.Combine(directory, "secret-malformed-input.png");
+            byte[] truncatedPngHeader =
+            [
+                0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+                0xFF, 0xFF, 0xFF, 0xFF
+            ];
+            await File.WriteAllBytesAsync(malformedPath, truncatedPngHeader);
+
+            FileDetectionResult result = await detector.DetectAsync(malformedPath, "secret-malformed-input.png");
+
+            Assert.False(result.IsSupported);
+            Assert.Null(result.DetectedFormat);
+            Assert.True(
+                result.ErrorCode is ConversionErrorCode.UnsupportedSourceFormat
+                    or ConversionErrorCode.InvalidOrMalformedInput);
+            Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+            Assert.DoesNotContain(malformedPath, result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(directory, result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("secret-malformed-input", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Exception", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("at ", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
+    public async Task DetectAsync_ExceedingMaxImageDimension_ReturnsImageDimensionsExceeded()
+    {
+        string directory = CreateIsolatedTempDirectory();
+        var options = new ConversionWorkflowOptions
+        {
+            MaxImageDimension = 8,
+            MaxImagePixelCount = 10_000
+        };
+        var detector = CreateDetector(options);
+
+        try
+        {
+            string pngPath = Path.Combine(directory, "wide.png");
+            using (var image = new Image<Rgba32>(16, 16))
+            {
+                await image.SaveAsPngAsync(pngPath);
+            }
+
+            FileDetectionResult result = await detector.DetectAsync(pngPath, "wide.png");
+
+            Assert.False(result.IsSupported);
+            Assert.Null(result.DetectedFormat);
+            Assert.Equal(ConversionErrorCode.ImageDimensionsExceeded, result.ErrorCode);
+            Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
+    public async Task DetectAsync_ExceedingMaxImagePixelCount_ReturnsImageDimensionsExceeded()
+    {
+        string directory = CreateIsolatedTempDirectory();
+        var options = new ConversionWorkflowOptions
+        {
+            MaxImageDimension = 1000,
+            MaxImagePixelCount = 100
+        };
+        var detector = CreateDetector(options);
+
+        try
+        {
+            string pngPath = Path.Combine(directory, "too-many-pixels.png");
+            using (var image = new Image<Rgba32>(16, 16))
+            {
+                await image.SaveAsPngAsync(pngPath);
+            }
+
+            FileDetectionResult result = await detector.DetectAsync(pngPath, "too-many-pixels.png");
+
+            Assert.False(result.IsSupported);
+            Assert.Null(result.DetectedFormat);
+            Assert.Equal(ConversionErrorCode.ImageDimensionsExceeded, result.ErrorCode);
+            Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
+    public async Task DetectAsync_MissingFile_ReturnsStorageUnavailable()
+    {
+        string directory = CreateIsolatedTempDirectory();
+        var detector = CreateDetector();
+
+        try
+        {
+            string missingPath = Path.Combine(directory, "does-not-exist.png");
+
+            FileDetectionResult result = await detector.DetectAsync(missingPath, "does-not-exist.png");
+
+            Assert.False(result.IsSupported);
+            Assert.Null(result.DetectedFormat);
+            Assert.Equal(ConversionErrorCode.StorageUnavailable, result.ErrorCode);
+            Assert.False(string.IsNullOrWhiteSpace(result.ErrorMessage));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    private static string CreateIsolatedTempDirectory()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "JestaConverterTests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    private static void DeleteDirectoryIfExists(string directory)
+    {
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
         }
     }
 }

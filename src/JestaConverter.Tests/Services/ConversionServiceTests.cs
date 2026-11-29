@@ -153,4 +153,60 @@ public class ConversionServiceTests
         Assert.Contains(converter.SupportedPairs, pair => pair.Source.Id == "jpeg" && pair.Target.Id == "png");
         Assert.DoesNotContain(converter.SupportedPairs, pair => pair.Source.Id == pair.Target.Id);
     }
+
+    [Fact]
+    public async Task ConvertAsync_UnsupportedSourceFormat_ReturnsUnsupportedSourceFormatErrorCode()
+    {
+        var unsupportedSource = new SupportedFormat
+        {
+            Id = "unsupported",
+            DisplayName = "UNSUPPORTED",
+            Extension = ".unk",
+            MimeType = "application/octet-stream",
+            Category = ConversionCategory.Image
+        };
+        var service = new ConversionService([new FakeConverter()]);
+
+        var request = new ConversionRequest
+        {
+            SourceFilePath = "test.unk",
+            SourceFileName = "test.unk",
+            OutputFilePath = "test.jpg",
+            SourceFormat = unsupportedSource,
+            TargetFormat = Jpeg
+        };
+
+        var result = await service.ConvertAsync(request);
+
+        Assert.Equal(ConversionStatus.Failed, result.Status);
+        Assert.Equal(ConversionErrorCode.UnsupportedSourceFormat, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ConvertAsync_SupportedSourceButUnsupportedTarget_ReturnsUnsupportedTargetFormatErrorCode()
+    {
+        var bmpTarget = new SupportedFormat
+        {
+            Id = "bmp",
+            DisplayName = "BMP",
+            Extension = ".bmp",
+            MimeType = "image/bmp",
+            Category = ConversionCategory.Image
+        };
+        var service = new ConversionService([new FakeConverter()]); // FakeConverter supports only Png <-> Jpeg
+
+        var request = new ConversionRequest
+        {
+            SourceFilePath = "test.png",
+            SourceFileName = "test.png",
+            OutputFilePath = "test.bmp",
+            SourceFormat = Png,
+            TargetFormat = bmpTarget
+        };
+
+        var result = await service.ConvertAsync(request);
+
+        Assert.Equal(ConversionStatus.Failed, result.Status);
+        Assert.Equal(ConversionErrorCode.UnsupportedTargetFormat, result.ErrorCode);
+    }
 }
