@@ -1,5 +1,5 @@
 ﻿@inherits LayoutComponentBase
-@implements IDisposable
+@implements IAsyncDisposable
 @inject AppearanceState Appearance
 @inject IJSRuntime JS
 
@@ -8,7 +8,7 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<div class="jc-shell" data-theme="@Appearance.ThemeKey">
+<div class="jc-shell" data-theme="@(Appearance.IsDarkMode ? "dark" : null)">
     @* Mobile header bar (shown below desktop breakpoint) *@
     <header class="jc-mobile-bar">
         <button type="button"
@@ -52,6 +52,8 @@
 
 @code {
     private bool _mobileDrawerOpen;
+    private DotNetObjectReference<MainLayout>? _dotNetRef;
+    private int? _themeSubscriptionId;
 
     private static readonly MudTheme _theme = new()
     {
@@ -109,6 +111,7 @@
     protected override void OnInitialized()
     {
         Appearance.Changed += HandleAppearanceChanged;
+        Appearance.PreferenceChanged += HandlePreferenceChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -120,22 +123,10 @@
 
         try
         {
-            string storedTheme = await JS.InvokeAsync<string>("jestaTheme.get");
-            Appearance.SetDarkMode(string.Equals(storedTheme, "dark", StringComparison.OrdinalIgnoreCase));
-        }
-        catch (JSException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
-        }
-    }
-
-    private async void HandleAppearanceChanged()
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("jestaTheme.set", Appearance.ThemeKey);
+            _dotNetRef = DotNetObjectReference.Create(this);
+            ThemeSubscriptionResult state = await JS.InvokeAsync<ThemeSubscriptionResult>("jestaTheme.subscribe", _dotNetRef);
+            _themeSubscriptionId = state.SubscriptionId;
+            Appearance.Initialize(state.Preference, state.SystemPrefersDark);
         }
         catch (JSException)
         {
@@ -146,16 +137,74 @@
         catch (TaskCanceledException)
         {
         }
+    }
 
-        await InvokeAsync(StateHasChanged);
+    [JSInvokable]
+    public void OnSystemThemeChanged(bool systemPrefersDark)
+    {
+        Appearance.SetSystemPrefersDark(systemPrefersDark);
+    }
+
+    private void HandleAppearanceChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async void HandlePreferenceChanged(AppearancePreference preference)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("jestaTheme.set", AppearanceState.ToKey(preference));
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
     }
 
     private void ToggleMobileDrawer() => _mobileDrawerOpen = !_mobileDrawerOpen;
 
     private void CloseMobileDrawer() => _mobileDrawerOpen = false;
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         Appearance.Changed -= HandleAppearanceChanged;
+        Appearance.PreferenceChanged -= HandlePreferenceChanged;
+
+        if (_themeSubscriptionId is int subscriptionId)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("jestaTheme.unsubscribe", subscriptionId);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (TaskCanceledException)
+            {
+            }
+        }
+
+        _dotNetRef?.Dispose();
+    }
+
+    private sealed class ThemeSubscriptionResult
+    {
+        public int SubscriptionId { get; set; }
+
+        public string? Preference { get; set; }
+
+        public bool SystemPrefersDark { get; set; }
     }
 }
