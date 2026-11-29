@@ -12,8 +12,13 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         ConversionWorkflowOptions? workflowOptions = null)
     {
+        ArgumentNullException.ThrowIfNull(services);
+
+        ConversionWorkflowOptions options = workflowOptions ?? new ConversionWorkflowOptions();
+        options.Validate();
+
         // Configuration
-        services.AddSingleton(workflowOptions ?? new ConversionWorkflowOptions());
+        services.AddSingleton(options);
 
         // Conversion engines
         services.AddSingleton<IFileConverter, ImageSharpConverter>();

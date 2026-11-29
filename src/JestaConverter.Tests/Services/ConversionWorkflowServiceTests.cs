@@ -1,4 +1,5 @@
 using JestaConverter.Core.Enums;
+using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.Converters.Images;
 using JestaConverter.Infrastructure.Services;
@@ -182,6 +183,398 @@ public class ConversionWorkflowServiceTests
             Assert.Empty(history.GetAll());
             Assert.False(File.Exists(conversionResult.OutputFilePath));
             Assert.False(workflow.TryGetDownloadableOutput(conversionResult.RequestId, out _, out _, out _));
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task StageUploadAsync_EmptyFile_ReturnsEmptyInputErrorCode_AndLeavesNoTempFiles()
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
+
+        try
+        {
+            await using var emptyStream = new MemoryStream(Array.Empty<byte>());
+            var result = await workflow.StageUploadAsync(emptyStream, "empty.png", 0);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(ConversionErrorCode.EmptyInput, result.ErrorCode);
+            Assert.Equal(0, manager.GetStorageSummary().TotalFileCount);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task StageUploadAsync_OversizedStream_ReturnsInputSizeLimitExceeded_AndDeletesPartialTempFile()
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var options = new ConversionWorkflowOptions { MaxUploadFileSizeBytes = 50 };
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history, options);
+
+        try
+        {
+            // Declared size is smaller (10 bytes), but stream actually yields 100 bytes (> MaxUploadFileSizeBytes).
+            var bytes = new byte[100];
+            await using var stream = new MemoryStream(bytes);
+            var result = await workflow.StageUploadAsync(stream, "large.png", 10);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(ConversionErrorCode.InputSizeLimitExceeded, result.ErrorCode);
+            Assert.Equal(0, manager.GetStorageSummary().TotalFileCount);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(@"..\..\secret\photo.png")]
+    [InlineData(@"../../../etc/photo.png")]
+    public async Task StageUploadAsync_SanitizesCrossPlatformTraversalFileNames(string inputName)
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var result = await workflow.StageUploadAsync(pngStream, inputName, pngStream.Length);
+
+            Assert.True(result.IsSuccess);
+            Assert.NotNull(result.File);
+            Assert.Equal("photo.png", result.File.OriginalFileName);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData("...")]
+    [InlineData("   ")]
+    public async Task StageUploadAsync_RejectsDotOnlyFileNames(string inputName)
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var result = await workflow.StageUploadAsync(pngStream, inputName, pngStream.Length);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(ConversionErrorCode.InvalidOrMalformedInput, result.ErrorCode);
+            Assert.Equal(0, manager.GetStorageSummary().TotalFileCount);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    private sealed class FaultyConversionService : IConversionService
+    {
+        private readonly Exception _exceptionToThrow;
+        private readonly bool _writePartialOutput;
+
+        public FaultyConversionService(Exception exceptionToThrow, bool writePartialOutput)
+        {
+            _exceptionToThrow = exceptionToThrow;
+            _writePartialOutput = writePartialOutput;
+        }
+
+        public IReadOnlyCollection<SupportedFormat> GetSupportedFormats() => [];
+        public IReadOnlyCollection<SupportedFormat> GetSupportedTargetFormats(SupportedFormat source) => [];
+        public IReadOnlyCollection<ConverterInfo> GetRegisteredConverters() => [];
+
+        public async Task<ConversionResult> ConvertAsync(ConversionRequest request, CancellationToken cancellationToken = default)
+        {
+            if (_writePartialOutput && !string.IsNullOrWhiteSpace(request.OutputFilePath))
+            {
+                await File.WriteAllTextAsync(request.OutputFilePath, "partial data", cancellationToken);
+            }
+            throw _exceptionToThrow;
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_WhenConverterThrowsException_MarksHistoryFailed_CleansUpPartialOutput_AndDoesNotLeaveProcessing()
+    {
+        var manager = new TemporaryFileManager();
+        var faultyService = new FaultyConversionService(new InvalidOperationException("internal secret path C:\\secret"), writePartialOutput: true);
+        var detector = new ImageSharpFormatDetector(new ConversionService([new ImageSharpConverter()]));
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(faultyService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var stageResult = await workflow.StageUploadAsync(pngStream, "test.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            var targetFormat = new SupportedFormat
+            {
+                Id = "jpeg",
+                DisplayName = "JPEG",
+                Extension = ".jpg",
+                MimeType = "image/jpeg",
+                Category = ConversionCategory.Image
+            };
+            var conversionResult = await workflow.ExecuteConversionAsync(stageResult.File, targetFormat);
+
+            Assert.Equal(ConversionStatus.Failed, conversionResult.Status);
+            Assert.Equal(ConversionErrorCode.UnexpectedError, conversionResult.ErrorCode);
+            Assert.NotNull(conversionResult.ErrorMessage);
+            Assert.DoesNotContain("secret", conversionResult.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            Assert.True(string.IsNullOrWhiteSpace(conversionResult.OutputFilePath) || !File.Exists(conversionResult.OutputFilePath));
+
+            var historyEntry = history.GetByRequestId(conversionResult.RequestId);
+            Assert.NotNull(historyEntry);
+            Assert.Equal(ConversionStatus.Failed, historyEntry.Status);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    private sealed class SlowConversionService : IConversionService
+    {
+        public IReadOnlyCollection<SupportedFormat> GetSupportedFormats() => [];
+        public IReadOnlyCollection<SupportedFormat> GetSupportedTargetFormats(SupportedFormat source) => [];
+        public IReadOnlyCollection<ConverterInfo> GetRegisteredConverters() => [];
+
+        public async Task<ConversionResult> ConvertAsync(ConversionRequest request, CancellationToken cancellationToken = default)
+        {
+            if (!string.IsNullOrWhiteSpace(request.OutputFilePath))
+            {
+                await File.WriteAllTextAsync(request.OutputFilePath, "partial data", cancellationToken);
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            return new ConversionResult { RequestId = request.Id, Status = ConversionStatus.Completed };
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_WhenConversionTimesOut_ReturnsTimeoutErrorCode_AndDeletesPartialOutput()
+    {
+        var manager = new TemporaryFileManager();
+        var slowService = new SlowConversionService();
+        var detector = new ImageSharpFormatDetector(new ConversionService([new ImageSharpConverter()]));
+        var history = new ConversionHistoryService();
+        var options = new ConversionWorkflowOptions { ConversionTimeout = TimeSpan.FromMilliseconds(80) };
+        var workflow = new ConversionWorkflowService(slowService, detector, manager, history, options);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var stageResult = await workflow.StageUploadAsync(pngStream, "test.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            var targetFormat = new SupportedFormat
+            {
+                Id = "jpeg",
+                DisplayName = "JPEG",
+                Extension = ".jpg",
+                MimeType = "image/jpeg",
+                Category = ConversionCategory.Image
+            };
+            var conversionResult = await workflow.ExecuteConversionAsync(stageResult.File, targetFormat);
+
+            Assert.Equal(ConversionStatus.Failed, conversionResult.Status);
+            Assert.Equal(ConversionErrorCode.Timeout, conversionResult.ErrorCode);
+            Assert.True(string.IsNullOrWhiteSpace(conversionResult.OutputFilePath) || !File.Exists(conversionResult.OutputFilePath));
+
+            var historyEntry = history.GetByRequestId(conversionResult.RequestId);
+            Assert.NotNull(historyEntry);
+            Assert.Equal(ConversionStatus.Failed, historyEntry.Status);
+            Assert.Equal(ConversionErrorCode.Timeout, historyEntry.ErrorCode);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    private sealed class CancelledConversionService : IConversionService
+    {
+        public IReadOnlyCollection<SupportedFormat> GetSupportedFormats() => [];
+        public IReadOnlyCollection<SupportedFormat> GetSupportedTargetFormats(SupportedFormat source) => [];
+        public IReadOnlyCollection<ConverterInfo> GetRegisteredConverters() => [];
+
+        public Task<ConversionResult> ConvertAsync(ConversionRequest request, CancellationToken cancellationToken = default)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_WhenUserCancels_ReturnsCancelledErrorCode_AndUpdatesHistory()
+    {
+        var manager = new TemporaryFileManager();
+        var cancelledService = new CancelledConversionService();
+        var detector = new ImageSharpFormatDetector(new ConversionService([new ImageSharpConverter()]));
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(cancelledService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var stageResult = await workflow.StageUploadAsync(pngStream, "test.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            var targetFormat = new SupportedFormat
+            {
+                Id = "jpeg",
+                DisplayName = "JPEG",
+                Extension = ".jpg",
+                MimeType = "image/jpeg",
+                Category = ConversionCategory.Image
+            };
+            var conversionResult = await workflow.ExecuteConversionAsync(stageResult.File, targetFormat);
+
+            Assert.Equal(ConversionStatus.Cancelled, conversionResult.Status);
+            Assert.Equal(ConversionErrorCode.Cancelled, conversionResult.ErrorCode);
+
+            var historyEntry = history.GetByRequestId(conversionResult.RequestId);
+            Assert.NotNull(historyEntry);
+            Assert.Equal(ConversionStatus.Cancelled, historyEntry.Status);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_WhenStagedFileWasDiscarded_ReturnsStorageUnavailable()
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var stageResult = await workflow.StageUploadAsync(pngStream, "test.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            await workflow.DiscardStagedFileAsync(stageResult.File);
+
+            var targetFormat = conversionService
+                .GetSupportedTargetFormats(stageResult.File.DetectedFormat)
+                .First();
+
+            var conversionResult = await workflow.ExecuteConversionAsync(stageResult.File, targetFormat);
+
+            Assert.Equal(ConversionStatus.Failed, conversionResult.Status);
+            Assert.Equal(ConversionErrorCode.StorageUnavailable, conversionResult.ErrorCode);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_EnforcesMaxHistoryEntries_AndDeletesEvictedOutputFiles()
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var options = new ConversionWorkflowOptions { MaxHistoryEntries = 2 };
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history, options);
+
+        try
+        {
+            string? firstOutputPath = null;
+
+            for (int i = 0; i < 3; i++)
+            {
+                await using MemoryStream pngStream = await CreatePngStreamAsync();
+                var stageResult = await workflow.StageUploadAsync(pngStream, $"test{i}.png", pngStream.Length);
+                Assert.NotNull(stageResult.File);
+
+                var targetFormat = conversionService
+                    .GetSupportedTargetFormats(stageResult.File.DetectedFormat)
+                    .Single(f => f.Id == "jpeg");
+
+                var conversionResult = await workflow.ExecuteConversionAsync(stageResult.File, targetFormat);
+                Assert.True(conversionResult.IsSuccess);
+
+                if (i == 0)
+                {
+                    firstOutputPath = conversionResult.OutputFilePath;
+                    Assert.NotNull(firstOutputPath);
+                }
+            }
+
+            var allEntries = history.GetAll();
+            Assert.Equal(2, allEntries.Count);
+            Assert.NotNull(firstOutputPath);
+            Assert.False(File.Exists(firstOutputPath));
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ClearHistoryAsync_ClearsHistoryAndDeletesAllOutputFiles()
+    {
+        var manager = new TemporaryFileManager();
+        var conversionService = new ConversionService([new ImageSharpConverter()]);
+        var detector = new ImageSharpFormatDetector(conversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            var stageResult = await workflow.StageUploadAsync(pngStream, "test.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            var targetFormat = conversionService
+                .GetSupportedTargetFormats(stageResult.File.DetectedFormat)
+                .First();
+
+            var conversionResult = await workflow.ExecuteConversionAsync(stageResult.File, targetFormat);
+            Assert.True(conversionResult.IsSuccess);
+            Assert.NotNull(conversionResult.OutputFilePath);
+            Assert.True(File.Exists(conversionResult.OutputFilePath));
+
+            await workflow.ClearHistoryAsync();
+
+            Assert.Empty(history.GetAll());
+            Assert.False(File.Exists(conversionResult.OutputFilePath));
         }
         finally
         {
