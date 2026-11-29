@@ -26,32 +26,61 @@
 
     <div class="jc-content">
         <div class="jc-settings-stack">
-            @* 1. Appearance preference backed by MudTheme + CSS tokens + localStorage *@
+            @* 1. Appearance preference backed by MudTheme + CSS tokens + prefers-color-scheme + localStorage *@
             <section class="jc-panel flex flex-col gap-4">
                 <div>
                     <h2 class="jc-section-label">Appearance</h2>
-                    <p class="text-[13px] text-[var(--jc-ink-secondary)] mt-2 mb-0 max-w-[62ch]">
-                        Switch between the default Daylight Workbench and Darkroom Slate. Saved locally in this browser; the image proofing checkerboard remains strictly color-neutral in both modes.
+                    <p class="text-[13px] text-[var(--jc-ink-secondary)] mt-2 mb-0 max-w-[66ch]">
+                        Follow your operating system color scheme by default, or pin the workspace to Daylight Workbench or Darkroom Slate. Saved locally in this browser; the image proofing checkerboard remains strictly color-neutral in every mode.
                     </p>
                 </div>
 
                 <div class="jc-theme-grid" role="radiogroup" aria-label="Application appearance theme">
                     <button type="button"
                             role="radio"
-                            aria-checked="@(!Appearance.IsDarkMode)"
-                            class="jc-theme-card jc-format-option @(!Appearance.IsDarkMode ? "jc-format-selected" : string.Empty)"
-                            @onclick="() => SelectTheme(false)">
+                            aria-checked="@(Appearance.Preference == AppearancePreference.System)"
+                            class="jc-theme-card jc-format-option @(Appearance.Preference == AppearancePreference.System ? "jc-format-selected" : string.Empty)"
+                            @onclick="() => SelectTheme(AppearancePreference.System)">
                         <div class="flex items-center justify-between gap-2 w-full">
                             <span class="flex items-center gap-2.5">
-                                <span class="jc-radio-dot @(!Appearance.IsDarkMode ? "jc-radio-dot-checked" : string.Empty)" aria-hidden="true">
-                                    @if (!Appearance.IsDarkMode)
+                                <span class="jc-radio-dot @(Appearance.Preference == AppearancePreference.System ? "jc-radio-dot-checked" : string.Empty)" aria-hidden="true">
+                                    @if (Appearance.Preference == AppearancePreference.System)
+                                    {
+                                        <span class="jc-radio-core"></span>
+                                    }
+                                </span>
+                                <span class="text-sm font-bold text-[var(--jc-ink)]">System</span>
+                            </span>
+                            <span class="jc-pill jc-pill-neutral jc-mono">Default</span>
+                        </div>
+                        <p class="text-xs text-[var(--jc-ink-secondary)] m-0 mt-2 text-left leading-relaxed">
+                            Matches your OS preference automatically. Currently resolved to @(Appearance.SystemPrefersDark ? "Darkroom Slate" : "Daylight Workbench").
+                        </p>
+                        <div class="jc-swatch-strip mt-3" aria-hidden="true">
+                            <span style="background: #252a2e;" title="Daylight Rail"></span>
+                            <span style="background: #eef0ec;" title="Daylight Canvas"></span>
+                            <span style="background: #181b1e;" title="Darkroom Canvas"></span>
+                            <span style="background: #5c92e8;" title="Cobalt"></span>
+                            <span style="background: #4cc38a;" title="Emerald"></span>
+                        </div>
+                    </button>
+
+                    <button type="button"
+                            role="radio"
+                            aria-checked="@(Appearance.Preference == AppearancePreference.Light)"
+                            class="jc-theme-card jc-format-option @(Appearance.Preference == AppearancePreference.Light ? "jc-format-selected" : string.Empty)"
+                            @onclick="() => SelectTheme(AppearancePreference.Light)">
+                        <div class="flex items-center justify-between gap-2 w-full">
+                            <span class="flex items-center gap-2.5">
+                                <span class="jc-radio-dot @(Appearance.Preference == AppearancePreference.Light ? "jc-radio-dot-checked" : string.Empty)" aria-hidden="true">
+                                    @if (Appearance.Preference == AppearancePreference.Light)
                                     {
                                         <span class="jc-radio-core"></span>
                                     }
                                 </span>
                                 <span class="text-sm font-bold text-[var(--jc-ink)]">Daylight Workbench</span>
                             </span>
-                            <span class="jc-pill jc-pill-neutral jc-mono">Default</span>
+                            <span class="jc-pill jc-pill-neutral jc-mono">Light</span>
                         </div>
                         <p class="text-xs text-[var(--jc-ink-secondary)] m-0 mt-2 text-left leading-relaxed">
                             Cool neutral canvas with pure-white hairline-bordered panels and a dark graphite navigation rail.
@@ -67,20 +96,20 @@
 
                     <button type="button"
                             role="radio"
-                            aria-checked="@Appearance.IsDarkMode"
-                            class="jc-theme-card jc-format-option @(Appearance.IsDarkMode ? "jc-format-selected" : string.Empty)"
-                            @onclick="() => SelectTheme(true)">
+                            aria-checked="@(Appearance.Preference == AppearancePreference.Dark)"
+                            class="jc-theme-card jc-format-option @(Appearance.Preference == AppearancePreference.Dark ? "jc-format-selected" : string.Empty)"
+                            @onclick="() => SelectTheme(AppearancePreference.Dark)">
                         <div class="flex items-center justify-between gap-2 w-full">
                             <span class="flex items-center gap-2.5">
-                                <span class="jc-radio-dot @(Appearance.IsDarkMode ? "jc-radio-dot-checked" : string.Empty)" aria-hidden="true">
-                                    @if (Appearance.IsDarkMode)
+                                <span class="jc-radio-dot @(Appearance.Preference == AppearancePreference.Dark ? "jc-radio-dot-checked" : string.Empty)" aria-hidden="true">
+                                    @if (Appearance.Preference == AppearancePreference.Dark)
                                     {
                                         <span class="jc-radio-core"></span>
                                     }
                                 </span>
                                 <span class="text-sm font-bold text-[var(--jc-ink)]">Darkroom Slate</span>
                             </span>
-                            <span class="jc-pill jc-pill-neutral jc-mono">Low glare</span>
+                            <span class="jc-pill jc-pill-neutral jc-mono">Dark</span>
                         </div>
                         <p class="text-xs text-[var(--jc-ink-secondary)] m-0 mt-2 text-left leading-relaxed">
                             Neutral dark slate surfaces with calibrated high-contrast cobalt and emerald indicators for dim workspaces.
@@ -291,9 +320,9 @@
         Appearance.Changed += HandleStateChanged;
     }
 
-    private void SelectTheme(bool isDarkMode)
+    private void SelectTheme(AppearancePreference preference)
     {
-        Appearance.SetDarkMode(isDarkMode);
+        Appearance.SetPreference(preference);
     }
 
     private void RefreshTelemetry()
