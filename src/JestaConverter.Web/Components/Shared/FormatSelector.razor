@@ -1,0 +1,98 @@
+<div>
+    <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xs font-bold uppercase tracking-[0.07em] text-[var(--jc-ink-muted)] m-0">
+            Compatible target format
+        </h2>
+        @if (SourceFormat is not null)
+        {
+            <span class="jc-mono text-[11px] text-[var(--jc-ink-muted)]">
+                @($"{TargetFormats.Count} available")
+            </span>
+        }
+    </div>
+
+    @if (SourceFormat is null)
+    {
+        <p class="mt-2 mb-3 text-[13px] text-[var(--jc-ink-secondary)]">
+            Add an image to unlock targets. The source format is hidden automatically.
+        </p>
+
+        <div class="flex flex-col gap-2" aria-label="Supported output formats">
+            @foreach (SupportedFormat format in AllFormats)
+            {
+                <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-[var(--jc-border-subtle)] bg-[var(--jc-surface-muted)] opacity-75">
+                    <span class="text-sm font-semibold text-[var(--jc-ink-secondary)]">@format.DisplayName</span>
+                    <span class="jc-mono text-xs text-[var(--jc-ink-muted)]">@FormatDisplayHelper.GetFormatDetail(format)</span>
+                </div>
+            }
+        </div>
+    }
+    else if (TargetFormats.Count == 0)
+    {
+        <div class="mt-3 p-3.5 rounded-md border border-[var(--jc-amber-border)] bg-[var(--jc-amber-tint)] text-[13px] text-[var(--jc-amber-ink)]">
+            No compatible target formats are registered for @SourceFormat.DisplayName.
+        </div>
+    }
+    else
+    {
+        <div class="mt-3 flex flex-col gap-2" role="radiogroup" aria-label="Target output format">
+            @foreach (SupportedFormat format in TargetFormats)
+            {
+                bool isSelected = SelectedTarget is not null &&
+                    string.Equals(SelectedTarget.Id, format.Id, StringComparison.OrdinalIgnoreCase);
+
+                <button type="button"
+                        role="radio"
+                        aria-checked="@isSelected"
+                        disabled="@Disabled"
+                        class="jc-format-option w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-md border-[1.5px] border-[var(--jc-border)] bg-[var(--jc-surface-muted)] text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed @(isSelected ? "jc-format-selected" : string.Empty)"
+                        @onclick="() => SelectFormatAsync(format)">
+                    <span class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 @(isSelected ? "border-[var(--jc-cobalt)] bg-[var(--jc-cobalt)]" : "border-[var(--jc-border-strong)] bg-white")"
+                              aria-hidden="true">
+                            @if (isSelected)
+                            {
+                                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+                            }
+                        </span>
+                        <span class="text-[15px] font-bold text-[var(--jc-ink)]">@format.DisplayName</span>
+                    </span>
+
+                    <span class="jc-mono text-xs @(isSelected ? "text-[var(--jc-cobalt)] font-semibold" : "text-[var(--jc-ink-secondary)]")">
+                        @FormatDisplayHelper.GetFormatDetail(format)
+                    </span>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public SupportedFormat? SourceFormat { get; set; }
+
+    [Parameter]
+    public IReadOnlyCollection<SupportedFormat> AllFormats { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyCollection<SupportedFormat> TargetFormats { get; set; } = [];
+
+    [Parameter]
+    public SupportedFormat? SelectedTarget { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public EventCallback<SupportedFormat> SelectedTargetChanged { get; set; }
+
+    private async Task SelectFormatAsync(SupportedFormat format)
+    {
+        if (Disabled)
+        {
+            return;
+        }
+
+        await SelectedTargetChanged.InvokeAsync(format);
+    }
+}

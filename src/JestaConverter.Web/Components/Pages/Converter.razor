@@ -1,0 +1,322 @@
+@page "/converter"
+@implements IAsyncDisposable
+@inject IConversionService ConversionService
+@inject IConversionWorkflowService WorkflowService
+
+<PageTitle>Converter — JestaConverter</PageTitle>
+
+<section class="jc-page">
+    <header class="jc-page-header">
+        <div class="min-w-0">
+            <h1 class="jc-page-title">Image Converter</h1>
+            <p class="jc-page-subtitle">
+                Convert images in your private session with byte-level format verification.
+            </p>
+        </div>
+
+        <div class="jc-header-pills">
+            @if (_stagedFile is not null && _selectedTarget is not null)
+            {
+                <span class="jc-pill jc-pill-cobalt jc-mono">
+                    @_stagedFile.DetectedFormat.DisplayName → @_selectedTarget.DisplayName
+                </span>
+            }
+            else
+            {
+                <span class="jc-pill jc-pill-neutral jc-mono">
+                    @_supportedFormatCount formats · Max @_maxFileSizeLabel
+                </span>
+            }
+
+            @if (_lastResult is { IsSuccess: true } && _deltaSummary is not null)
+            {
+                <span class="jc-pill jc-mono @(_deltaSummary.IsReduction ? "jc-pill-emerald" : "jc-pill-neutral")">
+                    @_deltaSummary.BadgeLabel
+                </span>
+            }
+        </div>
+    </header>
+
+    <div class="jc-workbench">
+        <FileDropZone StagedFile="_stagedFile"
+                      IsValidating="_isValidating"
+                      IsBusy="@(_isValidating || _isConverting)"
+                      OnFileSelected="HandleFileSelectedAsync"
+                      OnClearFile="HandleClearAsync" />
+
+        <aside class="jc-inspector" aria-label="Conversion controls and result">
+            <div class="jc-inspector-top">
+                <FormatSelector SourceFormat="_stagedFile?.DetectedFormat"
+                                AllFormats="_allSupportedFormats"
+                                TargetFormats="_compatibleTargets"
+                                SelectedTarget="_selectedTarget"
+                                Disabled="@(_isValidating || _isConverting)"
+                                SelectedTargetChanged="HandleTargetChanged" />
+
+                <ConversionStatusPanel StagedFile="_stagedFile"
+                                       SelectedTarget="_selectedTarget"
+                                       LastResult="_lastResult"
+                                       DeltaSummary="_deltaSummary"
+                                       IsValidating="_isValidating"
+                                       IsConverting="_isConverting"
+                                       ErrorMessage="@_errorMessage"
+                                       MaxFileSizeLabel="@_maxFileSizeLabel"
+                                       OnConvert="HandleConvertAsync"
+                                       OnCancel="HandleCancel"
+                                       OnConvertOtherFormat="HandleConvertOtherFormat"
+                                       OnConvertAnotherFile="HandleClearAsync" />
+            </div>
+        </aside>
+    </div>
+</section>
+
+@code {
+    private StagedFile? _stagedFile;
+    private IReadOnlyCollection<SupportedFormat> _allSupportedFormats = [];
+    private IReadOnlyCollection<SupportedFormat> _compatibleTargets = [];
+    private SupportedFormat? _selectedTarget;
+    private ConversionResult? _lastResult;
+    private FormatDisplayHelper.SizeDeltaSummary? _deltaSummary;
+
+    private bool _isValidating;
+    private bool _isConverting;
+    private string? _errorMessage;
+
+    private int _supportedFormatCount;
+    private string _maxFileSizeLabel = "50 MB";
+    private CancellationTokenSource? _activeCts;
+
+    protected override void OnInitialized()
+    {
+        _allSupportedFormats = ConversionService.GetSupportedFormats();
+        _supportedFormatCount = _allSupportedFormats.Count;
+        long maxMb = Math.Max(1, WorkflowService.MaxUploadFileSizeBytes / (1024 * 1024));
+        _maxFileSizeLabel = $"{maxMb} MB";
+    }
+
+    private async Task HandleFileSelectedAsync(IBrowserFile file)
+    {
+        if (_isValidating || _isConverting)
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        _lastResult = null;
+        _deltaSummary = null;
+
+        if (file.Size <= 0)
+        {
+            _errorMessage = "The selected file is empty.";
+            return;
+        }
+
+        if (file.Size > WorkflowService.MaxUploadFileSizeBytes)
+        {
+            _errorMessage = $"The selected file exceeds the {_maxFileSizeLabel} limit.";
+            return;
+        }
+
+        _isValidating = true;
+        StateHasChanged();
+
+        StagedFile? previousFile = _stagedFile;
+        CancellationTokenSource cts = ReplaceActiveCts();
+
+        try
+        {
+            await using Stream uploadStream = file.OpenReadStream(WorkflowService.MaxUploadFileSizeBytes, cts.Token);
+            StageUploadResult stageResult = await WorkflowService.StageUploadAsync(
+                uploadStream,
+                file.Name,
+                file.Size,
+                cts.Token);
+
+            if (!stageResult.IsSuccess || stageResult.File is null)
+            {
+                _errorMessage = stageResult.ErrorMessage ?? "The selected file could not be staged.";
+                return;
+            }
+
+            _stagedFile = stageResult.File;
+            _compatibleTargets = ConversionService.GetSupportedTargetFormats(_stagedFile.DetectedFormat);
+            _selectedTarget = _compatibleTargets.FirstOrDefault();
+
+            if (previousFile is not null)
+            {
+                await WorkflowService.DiscardStagedFileAsync(previousFile);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _errorMessage = "File validation was cancelled.";
+        }
+        catch (IOException)
+        {
+            _errorMessage = $"The selected file could not be read or exceeds the {_maxFileSizeLabel} limit.";
+        }
+        catch (Exception)
+        {
+            _errorMessage = "The selected file could not be read.";
+        }
+        finally
+        {
+            _isValidating = false;
+            StateHasChanged();
+        }
+    }
+
+    private void HandleTargetChanged(SupportedFormat target)
+    {
+        if (_isConverting || _isValidating)
+        {
+            return;
+        }
+
+        _selectedTarget = target;
+        _errorMessage = null;
+
+        // Switching target clears prior completed output banner so user can convert to the new format cleanly.
+        if (_lastResult is not null)
+        {
+            _lastResult = null;
+            _deltaSummary = null;
+        }
+    }
+
+    private async Task HandleConvertAsync()
+    {
+        if (_stagedFile is null || _selectedTarget is null || _isConverting || _isValidating)
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        _lastResult = null;
+        _deltaSummary = null;
+        _isConverting = true;
+        StateHasChanged();
+
+        CancellationTokenSource cts = ReplaceActiveCts();
+
+        try
+        {
+            ConversionResult result = await WorkflowService.ExecuteConversionAsync(
+                _stagedFile,
+                _selectedTarget,
+                cts.Token);
+
+            _lastResult = result;
+
+            if (result.IsSuccess && result.OutputFileSizeBytes is long outputBytes)
+            {
+                _deltaSummary = FormatDisplayHelper.ComputeDelta(_stagedFile.FileSizeBytes, outputBytes);
+            }
+            else if (result.Status == ConversionStatus.Failed)
+            {
+                _errorMessage = result.ErrorMessage ?? "The image could not be converted.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _lastResult = new ConversionResult
+            {
+                RequestId = Guid.Empty,
+                Status = ConversionStatus.Cancelled,
+                StartedAtUtc = DateTimeOffset.UtcNow,
+                CompletedAtUtc = DateTimeOffset.UtcNow
+            };
+        }
+        catch (Exception)
+        {
+            _errorMessage = "The image could not be converted. Please try again.";
+        }
+        finally
+        {
+            _isConverting = false;
+            StateHasChanged();
+        }
+    }
+
+    private void HandleCancel()
+    {
+        try
+        {
+            _activeCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore if already disposed.
+        }
+    }
+
+    private void HandleConvertOtherFormat()
+    {
+        _lastResult = null;
+        _deltaSummary = null;
+        _errorMessage = null;
+
+        if (_compatibleTargets.Count > 1 && _selectedTarget is not null)
+        {
+            SupportedFormat? next = _compatibleTargets.FirstOrDefault(
+                format => !string.Equals(format.Id, _selectedTarget.Id, StringComparison.OrdinalIgnoreCase));
+
+            if (next is not null)
+            {
+                _selectedTarget = next;
+            }
+        }
+    }
+
+    private async Task HandleClearAsync()
+    {
+        if (_isValidating || _isConverting)
+        {
+            return;
+        }
+
+        StagedFile? toDiscard = _stagedFile;
+        _stagedFile = null;
+        _compatibleTargets = [];
+        _selectedTarget = null;
+        _lastResult = null;
+        _deltaSummary = null;
+        _errorMessage = null;
+
+        if (toDiscard is not null)
+        {
+            await WorkflowService.DiscardStagedFileAsync(toDiscard);
+        }
+    }
+
+    private CancellationTokenSource ReplaceActiveCts()
+    {
+        _activeCts?.Cancel();
+        _activeCts?.Dispose();
+        _activeCts = new CancellationTokenSource();
+        return _activeCts;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_activeCts is not null)
+        {
+            try
+            {
+                await _activeCts.CancelAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            _activeCts.Dispose();
+            _activeCts = null;
+        }
+
+        if (_stagedFile is not null)
+        {
+            await WorkflowService.DiscardStagedFileAsync(_stagedFile);
+            _stagedFile = null;
+        }
+    }
+}

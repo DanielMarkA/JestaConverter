@@ -1,60 +1,274 @@
-html, body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+@layer mudblazor, theme, utilities;
+@import url("/_content/MudBlazor/MudBlazor.min.css") layer(mudblazor);
+
+/* Self-hosted variable fonts (offline-capable) */
+@font-face {
+    font-family: "Work Sans";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("/fonts/work-sans-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-a, .btn-link {
-    color: #006bb7;
+@font-face {
+    font-family: "Work Sans";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("/fonts/work-sans-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-.btn-primary {
-    color: #fff;
-    background-color: #1b6ec2;
-    border-color: #1861ac;
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 100 800;
+    font-display: swap;
+    src: url("/fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+@font-face {
+    font-family: "JetBrains Mono";
+    font-style: normal;
+    font-weight: 100 800;
+    font-display: swap;
+    src: url("/fonts/jetbrains-mono-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-.content {
-    padding-top: 1.1rem;
+:root {
+    --jc-font-sans: "Work Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --jc-font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+    /* Design system tokens */
+    --jc-rail-bg: #252a2e;
+    --jc-rail-surface: #1d2124;
+    --jc-rail-hover: #2f363c;
+    --jc-rail-border: #343b41;
+    --jc-rail-text: #ffffff;
+    --jc-rail-muted: #b6c0c8;
+    --jc-rail-emerald: #7ee2b8;
+
+    --jc-canvas: #eef0ec;
+    --jc-surface: #ffffff;
+    --jc-surface-subtle: #f7f9f7;
+    --jc-surface-muted: #fafbfa;
+
+    --jc-well-light: #e4e7e4;
+    --jc-well-dark: #d6dad6;
+    --jc-well-border: #c5cbc5;
+
+    --jc-border: #d4d9d4;
+    --jc-border-subtle: #e5e8e5;
+    --jc-border-strong: #bcc4bc;
+
+    --jc-ink: #191d20;
+    --jc-ink-secondary: #4c555c;
+    --jc-ink-muted: #59636a;
+
+    --jc-cobalt: #1e50a2;
+    --jc-cobalt-hover: #173f82;
+    --jc-cobalt-tint: #eef3fb;
+    --jc-cobalt-border: #b9cef0;
+
+    --jc-emerald: #1e7a50;
+    --jc-emerald-tint: #ebf7f1;
+    --jc-emerald-border: #b7e2cd;
+    --jc-emerald-ink: #145335;
+
+    --jc-amber: #a85d0a;
+    --jc-amber-tint: #fef6eb;
+    --jc-amber-border: #f0d3a8;
+    --jc-amber-ink: #7c4205;
+
+    --jc-danger: #b42318;
+    --jc-danger-tint: #fef2f2;
+    --jc-danger-border: #f5c2c0;
+    --jc-danger-ink: #8a1b13;
+
+    --jc-radius-sm: 4px;
+    --jc-radius-md: 6px;
+    --jc-radius-lg: 8px;
+
+    --jc-shadow-panel: 0 1px 2px rgba(25, 29, 32, 0.05);
+    --jc-shadow-proof: 0 10px 26px rgba(25, 29, 32, 0.11);
+    --jc-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-h1:focus {
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family: var(--jc-font-sans);
+    color: var(--jc-ink);
+    background-color: var(--jc-canvas);
+    caret-color: var(--jc-cobalt);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+::selection {
+    background-color: #d6e4fa;
+    color: var(--jc-ink);
+}
+
+a {
+    color: var(--jc-cobalt);
+    text-underline-offset: 3px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--jc-cobalt);
+    outline-offset: 2px;
+}
+
+/* Suppress programmatic FocusOnNavigate ring on page headings */
+h1:focus,
+h1[tabindex="-1"]:focus {
     outline: none;
 }
 
-.valid.modified:not([type=checkbox]) {
-    outline: 1px solid #26b050;
+/* Custom scrollbars matched to the neutral proofing palette */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: #bcc4bc transparent;
 }
 
-.invalid {
-    outline: 1px solid #e50000;
+*::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
 }
 
-.validation-message {
-    color: #e50000;
+*::-webkit-scrollbar-track {
+    background: transparent;
 }
 
-.blazor-error-boundary {
-    background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=) no-repeat 1rem/1.8rem, #b32121;
-    padding: 1rem 1rem 1rem 3.7rem;
-    color: white;
+*::-webkit-scrollbar-thumb {
+    background-color: #c2c9c2;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
 }
 
-    .blazor-error-boundary::after {
-        content: "An error has occurred."
+*::-webkit-scrollbar-thumb:hover {
+    background-color: #9da69d;
+}
+
+/* Utility typography classes */
+.jc-mono {
+    font-family: var(--jc-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.jc-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Neutral checkerboard surface for image inspection */
+.jc-checkerboard {
+    background-color: var(--jc-well-light);
+    background-image:
+        linear-gradient(45deg, var(--jc-well-dark) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--jc-well-dark) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--jc-well-dark) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--jc-well-dark) 75%);
+    background-size: 18px 18px;
+    background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+}
+
+/* Subtle recessed checkerboard mat for empty drop surface */
+.jc-checkerboard-subtle {
+    background-color: #f3f5f2;
+    background-image:
+        linear-gradient(45deg, #eaede9 25%, transparent 25%),
+        linear-gradient(-45deg, #eaede9 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eaede9 75%),
+        linear-gradient(-45deg, transparent 75%, #eaede9 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+/* Animated byte-delta meter fill */
+.jc-meter-fill {
+    transition: width 320ms var(--jc-ease), background-color 220ms var(--jc-ease);
+}
+
+/* Drop zone interactive feedback */
+.jc-drop-surface {
+    transition: border-color 160ms var(--jc-ease), background-color 160ms var(--jc-ease), box-shadow 160ms var(--jc-ease);
+}
+
+.jc-drop-surface.jc-drag-active {
+    border-color: var(--jc-cobalt);
+    background-color: var(--jc-cobalt-tint);
+    box-shadow: inset 0 0 0 2px var(--jc-cobalt);
+}
+
+/* Format option radio card */
+.jc-format-option {
+    transition: border-color 140ms var(--jc-ease), background-color 140ms var(--jc-ease), box-shadow 140ms var(--jc-ease);
+}
+
+.jc-format-option:hover:not(:disabled) {
+    border-color: #9fb3d4;
+    background-color: #f4f7fc;
+}
+
+.jc-format-option.jc-format-selected {
+    border-color: var(--jc-cobalt);
+    background-color: var(--jc-cobalt-tint);
+    box-shadow: inset 0 0 0 1px var(--jc-cobalt);
+}
+
+/* Proofing image entrance */
+.jc-proof-img {
+    box-shadow: var(--jc-shadow-proof);
+    transition: transform 240ms var(--jc-ease), box-shadow 240ms var(--jc-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jc-meter-fill,
+    .jc-drop-surface,
+    .jc-format-option,
+    .jc-proof-img {
+        transition: none;
     }
-
-.darker-border-checkbox.form-check-input {
-    border-color: #929292;
 }
 
-.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
-    color: var(--bs-secondary-color);
-    text-align: end;
+/* Blazor unhandled error banner */
+#blazor-error-ui {
+    background: var(--jc-danger-tint);
+    border-top: 1px solid var(--jc-danger-border);
+    color: var(--jc-danger-ink);
+    bottom: 0;
+    box-shadow: 0 -2px 10px rgba(25, 29, 32, 0.08);
+    display: none;
+    left: 0;
+    padding: 0.75rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 2000;
+    font-size: 0.875rem;
 }
 
-.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
-    text-align: start;
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 1rem;
+    top: 0.65rem;
+}
+
+/* MudBlazor typography and control alignment */
+.mud-typography,
+.mud-button-label {
+    font-family: var(--jc-font-sans);
+}
+
+.mud-button-root {
+    text-transform: none;
+    font-weight: 600;
+    letter-spacing: -0.005em;
 }

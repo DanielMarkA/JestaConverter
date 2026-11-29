@@ -1,0 +1,189 @@
+<div class="jc-light-table">
+    <div class="jc-well-header">
+        <div class="flex items-center gap-2 min-w-0">
+            @if (StagedFile is not null)
+            {
+                <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--jc-ink)] min-w-0">
+                    <MudIcon Icon="@Icons.Material.Outlined.Image" Size="Size.Small" Style="color: var(--jc-cobalt);" />
+                    <span class="truncate" title="@StagedFile.OriginalFileName">@StagedFile.OriginalFileName</span>
+                </span>
+            }
+            else
+            {
+                <span class="text-sm font-semibold text-[var(--jc-ink)]">Source image</span>
+            }
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+            @if (StagedFile is not null)
+            {
+                <label for="@_inputId"
+                       class="text-[13px] font-semibold text-[var(--jc-cobalt)] hover:underline cursor-pointer @(IsBusy ? "pointer-events-none opacity-50" : string.Empty)">
+                    Replace file
+                </label>
+                <button type="button"
+                        class="text-[13px] font-medium text-[var(--jc-ink-secondary)] hover:text-[var(--jc-ink)] bg-transparent border-0 p-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled="@IsBusy"
+                        @onclick="OnClearFile">
+                    Clear
+                </button>
+            }
+            else
+            {
+                <span class="text-xs font-medium text-[var(--jc-ink-muted)]">Byte-verified on load</span>
+            }
+        </div>
+    </div>
+
+    <div class="jc-well jc-drop-surface @(StagedFile is not null ? "jc-checkerboard" : "jc-checkerboard-subtle jc-well-idle") @(_isDragActive ? "jc-drag-active" : string.Empty)"
+         @ondragenter="HandleDragEnter"
+         @ondragleave="HandleDragLeave"
+         @ondragover="HandleDragOver"
+         @ondrop="HandleDrop">
+
+        <InputFile id="@_inputId"
+                   OnChange="HandleInputChange"
+                   accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"
+                   disabled="@IsBusy"
+                   class="jc-file-overlay"
+                   aria-label="Choose or drop an image file to convert" />
+
+        @if (IsValidating)
+        {
+            <div class="jc-well-empty" role="status" aria-live="polite">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Medium" />
+                <p class="text-[15px] font-semibold text-[var(--jc-ink)] mt-4 mb-1">Inspecting file bytes…</p>
+                <p class="text-[13px] text-[var(--jc-ink-secondary)] m-0">Checking file size and verifying image signature.</p>
+            </div>
+        }
+        else if (StagedFile is not null)
+        {
+            <div class="jc-proof-stage">
+                <img src="@($"/api/conversions/staged/{StagedFile.Id}/preview")"
+                     alt="@($"Preview of {StagedFile.OriginalFileName}")"
+                     class="jc-proof-img" />
+            </div>
+
+            @if (_isDragActive)
+            {
+                <div class="jc-drop-scrim" aria-hidden="true">
+                    <MudIcon Icon="@Icons.Material.Outlined.UploadFile" Size="Size.Large" Style="color: var(--jc-cobalt);" />
+                    <span class="text-sm font-semibold text-[var(--jc-cobalt)] mt-2">Drop image to replace current file</span>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="jc-well-empty">
+                <div class="jc-drop-icon-box" aria-hidden="true">
+                    <MudIcon Icon="@Icons.Material.Outlined.AddPhotoAlternate" Size="Size.Large" Style="color: var(--jc-cobalt);" />
+                </div>
+                <p class="text-base font-semibold text-[var(--jc-ink)] mt-4 mb-1">
+                    @(_isDragActive ? "Release to inspect image" : "Drop an image here to convert")
+                </p>
+                <p class="text-[13px] text-[var(--jc-ink-secondary)] m-0 max-w-[38ch] text-center">
+                    Click anywhere in this area to choose a file. Format is verified from file bytes, not its extension.
+                </p>
+                <div class="mt-4">
+                    <span class="jc-idle-chip">Choose image</span>
+                </div>
+            </div>
+        }
+    </div>
+
+    <dl class="jc-meta-strip">
+        <div class="min-w-0">
+            <dt class="jc-meta-k">File</dt>
+            <dd class="jc-meta-v truncate @(StagedFile is not null ? "jc-mono" : "text-[var(--jc-ink-muted)] font-medium")"
+                title="@(StagedFile?.OriginalFileName ?? string.Empty)">
+                @(StagedFile?.OriginalFileName ?? "No file staged")
+            </dd>
+        </div>
+        <div class="min-w-0">
+            <dt class="jc-meta-k">Byte signature</dt>
+            <dd class="jc-meta-v jc-mono @(StagedFile is not null ? "text-[var(--jc-emerald)]" : "text-[var(--jc-ink-muted)]")">
+                @(StagedFile is not null ? $"{StagedFile.DetectedFormat.DisplayName} (Verified)" : "—")
+            </dd>
+        </div>
+        <div class="min-w-0">
+            <dt class="jc-meta-k">Original size</dt>
+            <dd class="jc-meta-v jc-mono @(StagedFile is null ? "text-[var(--jc-ink-muted)]" : string.Empty)">
+                @(StagedFile is not null ? FormatDisplayHelper.FormatBytes(StagedFile.FileSizeBytes) : "—")
+            </dd>
+        </div>
+        <div class="min-w-0">
+            <dt class="jc-meta-k">Dimensions</dt>
+            <dd class="jc-meta-v jc-mono @(StagedFile is null ? "text-[var(--jc-ink-muted)]" : string.Empty)">
+                @(StagedFile is not null ? FormatDisplayHelper.FormatDimensions(StagedFile.Width, StagedFile.Height) : "—")
+            </dd>
+        </div>
+    </dl>
+</div>
+
+@code {
+    private readonly string _inputId = $"jc-upload-{Guid.NewGuid():N}";
+    private int _dragDepth;
+    private bool _isDragActive;
+
+    [Parameter]
+    public StagedFile? StagedFile { get; set; }
+
+    [Parameter]
+    public bool IsValidating { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public EventCallback<IBrowserFile> OnFileSelected { get; set; }
+
+    [Parameter]
+    public EventCallback OnClearFile { get; set; }
+
+    private void HandleDragEnter()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _dragDepth++;
+        _isDragActive = true;
+    }
+
+    private void HandleDragLeave()
+    {
+        _dragDepth = Math.Max(0, _dragDepth - 1);
+        if (_dragDepth == 0)
+        {
+            _isDragActive = false;
+        }
+    }
+
+    private void HandleDragOver()
+    {
+        if (!IsBusy)
+        {
+            _isDragActive = true;
+        }
+    }
+
+    private void HandleDrop()
+    {
+        _dragDepth = 0;
+        _isDragActive = false;
+    }
+
+    private async Task HandleInputChange(InputFileChangeEventArgs args)
+    {
+        _dragDepth = 0;
+        _isDragActive = false;
+
+        if (IsBusy || args.FileCount == 0)
+        {
+            return;
+        }
+
+        await OnFileSelected.InvokeAsync(args.File);
+    }
+}

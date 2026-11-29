@@ -1,19 +1,11 @@
 ﻿@page "/"
+@inject NavigationManager Navigation
 
-<PageTitle>Home</PageTitle>
+<PageTitle>JestaConverter</PageTitle>
 
-<div class="min-h-screen bg-gray-950 flex items-center justify-center">
-    <div class="bg-gray-900 p-10 rounded-2xl shadow-xl text-center">
-        <h1 class="text-4xl font-bold text-white mb-4">
-            JestaConverter
-        </h1>
-
-        <p class="text-gray-400 mb-6">
-            Tailwind CSS is working!
-        </p>
-
-        <button class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg transition">
-            Test Button
-        </button>
-    </div>
-</div>
+@code {
+    protected override void OnInitialized()
+    {
+        Navigation.NavigateTo("/converter", replace: true);
+    }
+}
