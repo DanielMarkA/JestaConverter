@@ -16,4 +16,8 @@ public interface IConversionHistoryService
     ConversionHistoryEntry? GetByRequestId(Guid requestId);
 
     void Clear();
+
+    IReadOnlyList<ConversionHistoryEntry> ClearAndReturnAll();
+
+    IReadOnlyList<ConversionHistoryEntry> TrimToMaxCount(int maxCount);
 }
