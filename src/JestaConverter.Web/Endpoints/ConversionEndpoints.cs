@@ -18,8 +18,15 @@ public static class ConversionEndpoints
                     return Results.NotFound();
                 }
 
+                FileStream? stream = TryOpenReadStream(filePath);
+                if (stream is null)
+                {
+                    return Results.NotFound();
+                }
+
                 httpContext.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-                return Results.File(filePath, contentType: contentType);
+                httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                return Results.File(stream, contentType: contentType);
             });
 
         endpoints.MapGet(
@@ -35,14 +42,39 @@ public static class ConversionEndpoints
                     return Results.NotFound();
                 }
 
+                FileStream? stream = TryOpenReadStream(filePath);
+                if (stream is null)
+                {
+                    return Results.NotFound();
+                }
+
                 httpContext.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+                httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 return Results.File(
-                    filePath,
+                    stream,
                     contentType: contentType,
                     fileDownloadName: downloadFileName,
                     enableRangeProcessing: false);
             });
 
         return endpoints;
+    }
+
+    private static FileStream? TryOpenReadStream(string filePath)
+    {
+        try
+        {
+            return new FileStream(
+                filePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete,
+                bufferSize: 65536,
+                options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
     }
 }

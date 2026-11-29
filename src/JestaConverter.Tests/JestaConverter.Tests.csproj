@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\JestaConverter.Core\JestaConverter.Core.csproj" />
     <ProjectReference Include="..\JestaConverter.Infrastructure\JestaConverter.Infrastructure.csproj" />
+    <ProjectReference Include="..\JestaConverter.Web\JestaConverter.Web.csproj" />
   </ItemGroup>
 
 </Project>
