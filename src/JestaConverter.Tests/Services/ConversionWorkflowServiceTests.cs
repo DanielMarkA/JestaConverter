@@ -41,6 +41,7 @@ public class ConversionWorkflowServiceTests
             Assert.Equal("png", stageResult.File.DetectedFormat.Id);
             Assert.Equal(8, stageResult.File.Width);
             Assert.Equal(8, stageResult.File.Height);
+            Assert.NotNull(workflow.GetStagedFile(stageResult.File.Id));
 
             bool previewAvailable = workflow.TryGetStagedPreview(
                 stageResult.File.Id,
@@ -68,6 +69,7 @@ public class ConversionWorkflowServiceTests
             Assert.True(File.Exists(conversionResult.OutputFilePath));
 
             await workflow.DiscardStagedFileAsync(stageResult.File);
+            Assert.Null(workflow.GetStagedFile(stageResult.File.Id));
             Assert.False(workflow.TryGetStagedPreview(stageResult.File.Id, out _, out _));
 
             bool downloadable = workflow.TryGetDownloadableOutput(
@@ -85,6 +87,8 @@ public class ConversionWorkflowServiceTests
             Assert.NotNull(entry);
             Assert.Equal(ConversionStatus.Completed, entry.Status);
             Assert.Equal("vacation photo.jpg", entry.OutputFileName);
+            Assert.Equal(pngStream.Length, entry.SourceFileSizeBytes);
+            Assert.NotNull(entry.Duration);
         }
         finally
         {

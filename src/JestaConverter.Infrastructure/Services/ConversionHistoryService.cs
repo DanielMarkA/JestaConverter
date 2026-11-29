@@ -19,6 +19,7 @@ public sealed class ConversionHistoryService : IConversionHistoryService
         {
             RequestId = request.Id,
             SourceFileName = request.SourceFileName,
+            SourceFileSizeBytes = request.SourceFileSizeBytes,
             SourceFormat = request.SourceFormat,
             TargetFormat = request.TargetFormat,
             Status = ConversionStatus.Pending,

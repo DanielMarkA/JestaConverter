@@ -19,6 +19,8 @@ public interface IConversionWorkflowService
 
     Task DiscardStagedFileAsync(StagedFile? stagedFile);
 
+    StagedFile? GetStagedFile(Guid stagedFileId);
+
     Task ClearHistoryAsync(CancellationToken cancellationToken = default);
 
     bool TryGetStagedPreview(
