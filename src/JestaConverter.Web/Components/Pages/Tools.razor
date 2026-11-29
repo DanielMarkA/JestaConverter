@@ -1,10 +1,204 @@
 @page "/tools"
+@inject IConversionService ConversionService
 
 <PageTitle>Tools — JestaConverter</PageTitle>
 
-<PhasePlaceholder Title="Tools"
-                  Subtitle="Discover installed conversion engines without unimplemented promises."
-                  Heading="Tools catalog arrives in Phase 4"
-                  Description="JestaConverter only lists utilities backed by tested, installed engines. Today, single-file image conversion (PNG, JPEG, WebP, BMP) is live in the Converter."
-                  Icon="@Icons.Material.Outlined.Construction"
-                  PlannedItems="@(new[] { "Live engine inventory queried from IConversionService", "Verified format capability matrix per engine", "Direct launch into each active utility" })" />
+<section class="jc-page">
+    <header class="jc-page-header">
+        <div class="min-w-0">
+            <h1 class="jc-page-title">Tools</h1>
+            <p class="jc-page-subtitle">
+                Installed conversion engines and byte-verified format capabilities.
+            </p>
+        </div>
+
+        <div class="jc-header-pills">
+            <span class="jc-pill jc-pill-neutral jc-mono">
+                @_converters.Count active @(_converters.Count == 1 ? "engine" : "engines")
+            </span>
+            <span class="jc-pill jc-pill-cobalt jc-mono">
+                @_totalPairCount verified pairs
+            </span>
+        </div>
+    </header>
+
+    <div class="jc-content">
+        <div class="jc-tools-stack">
+            @foreach (ConverterInfo converter in _converters)
+            {
+                SupportedFormat[] formats = converter.SupportedFormats.ToArray();
+                string[] categories = formats
+                    .Select(format => FormatDisplayHelper.GetCategoryDisplayName(format.Category))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                <article class="jc-panel flex flex-col gap-5">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div class="flex items-start gap-3.5 min-w-0">
+                            <div class="jc-engine-badge" aria-hidden="true">
+                                <MudIcon Icon="@Icons.Material.Outlined.Image" Size="Size.Medium" Style="color: var(--jc-cobalt);" />
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h2 class="text-lg font-bold text-[var(--jc-ink)] m-0 tracking-[-0.015em]">
+                                        @converter.Name
+                                    </h2>
+                                    <span class="jc-pill jc-pill-emerald jc-mono">
+                                        Installed &amp; verified
+                                    </span>
+                                    @foreach (string category in categories)
+                                    {
+                                        <span class="jc-pill jc-pill-neutral jc-mono">@category</span>
+                                    }
+                                </div>
+                                <p class="text-[13px] text-[var(--jc-ink-secondary)] m-0 mt-1.5 max-w-[62ch]">
+                                    Single-file image conversion with byte-signature verification, dimension inspection, and non-destructive output encoding across @formats.Length formats (@converter.SupportedPairs.Count verified pairs).
+                                </p>
+                            </div>
+                        </div>
+
+                        <a href="/converter" class="jc-btn-primary shrink-0">
+                            <MudIcon Icon="@Icons.Material.Outlined.Transform" Size="Size.Small" />
+                            <span>Launch Converter</span>
+                        </a>
+                    </div>
+
+                    @* Supported formats summary cards *@
+                    <div>
+                        <h3 class="jc-section-label">Supported formats</h3>
+                        <div class="jc-formats-grid mt-3">
+                            @foreach (SupportedFormat format in formats)
+                            {
+                                <div class="jc-format-card">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[15px] font-bold text-[var(--jc-ink)]">@format.DisplayName</span>
+                                        <span class="jc-mono text-xs font-semibold text-[var(--jc-ink-muted)]">@format.Extension</span>
+                                    </div>
+                                    <div class="mt-1 jc-mono text-xs text-[var(--jc-ink-secondary)]">
+                                        @FormatDisplayHelper.GetFormatDetail(format)
+                                    </div>
+                                    <div class="mt-1 jc-mono text-[11px] text-[var(--jc-ink-muted)]">
+                                        @format.MimeType
+                                    </div>
+                                    <div class="mt-3 pt-2.5 border-t border-[var(--jc-border-subtle)]">
+                                        <a href="@($"/converter?target={format.Id}")"
+                                           class="text-xs font-semibold text-[var(--jc-cobalt)] hover:underline">
+                                            Convert to @format.DisplayName →
+                                        </a>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    @* Verified source -> target capability matrix *@
+                    <div class="pt-4 border-t border-[var(--jc-border-subtle)]">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="jc-section-label">Verified format matrix</h3>
+                            <span class="text-xs text-[var(--jc-ink-muted)]">
+                                Source rows → target columns · Click any verified cell to pre-select that target
+                            </span>
+                        </div>
+
+                        <div class="jc-matrix-wrap mt-3">
+                            <table class="jc-matrix" aria-label="@($"{converter.Name} format compatibility matrix")">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" class="jc-matrix-corner jc-mono">Source ↓ / Target →</th>
+                                        @foreach (SupportedFormat target in formats)
+                                        {
+                                            <th scope="col" class="jc-mono">@target.DisplayName</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (SupportedFormat source in formats)
+                                    {
+                                        <tr>
+                                            <th scope="row" class="jc-matrix-rowhead jc-mono">@source.DisplayName</th>
+                                            @foreach (SupportedFormat target in formats)
+                                            {
+                                                bool isSame = string.Equals(source.Id, target.Id, StringComparison.OrdinalIgnoreCase);
+                                                bool isSupported = !isSame && converter.SupportedPairs.Any(pair =>
+                                                    string.Equals(pair.Source.Id, source.Id, StringComparison.OrdinalIgnoreCase) &&
+                                                    string.Equals(pair.Target.Id, target.Id, StringComparison.OrdinalIgnoreCase));
+
+                                                <td>
+                                                    @if (isSame)
+                                                    {
+                                                        <span class="jc-matrix-same jc-mono" title="Same format hidden in Converter">—</span>
+                                                    }
+                                                    else if (isSupported)
+                                                    {
+                                                        <a href="@($"/converter?target={target.Id}")"
+                                                           class="jc-matrix-ok jc-mono"
+                                                           aria-label="@($"Convert {source.DisplayName} to {target.DisplayName}")"
+                                                           title="@($"Open Converter targeting {target.DisplayName}")">
+                                                            <MudIcon Icon="@Icons.Material.Outlined.Check" Size="Size.Small" Style="font-size: 15px;" />
+                                                            <span>Verified</span>
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="jc-matrix-no jc-mono" title="Not supported">×</span>
+                                                    }
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </article>
+            }
+
+            @* Planned expansion — clearly marked unavailable *@
+            <section class="jc-panel jc-planned-panel">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="jc-section-label">Planned expansion</h2>
+                    <span class="jc-pill jc-pill-neutral jc-mono">Not installed in this release</span>
+                </div>
+
+                <p class="text-[13px] text-[var(--jc-ink-secondary)] mt-2.5 mb-0 max-w-[68ch]">
+                    JestaConverter only activates tools backed by tested <span class="jc-mono text-xs">IFileConverter</span> engines. Future categories plug into the same registry and appear above once implemented and verified.
+                </p>
+
+                <div class="jc-planned-grid mt-4">
+                    @foreach (PlannedUtility item in PlannedUtilities)
+                    {
+                        <div class="jc-planned-card">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-sm font-semibold text-[var(--jc-ink-secondary)]">@item.Name</span>
+                                <span class="jc-mono text-[11px] text-[var(--jc-ink-muted)]">Planned</span>
+                            </div>
+                            <div class="mt-1 jc-mono text-xs text-[var(--jc-ink-muted)]">@item.Scope</div>
+                        </div>
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+</section>
+
+@code {
+    private static readonly PlannedUtility[] PlannedUtilities =
+    [
+        new("Image Utilities", "Resize · Compress"),
+        new("Documents", "DOCX · PDF · TXT · RTF"),
+        new("Spreadsheets", "XLSX · CSV"),
+        new("Archives", "ZIP create & extract"),
+        new("Audio & Video", "MP3 · WAV · MP4 · MKV")
+    ];
+
+    private IReadOnlyCollection<ConverterInfo> _converters = [];
+    private int _totalPairCount;
+
+    protected override void OnInitialized()
+    {
+        _converters = ConversionService.GetRegisteredConverters();
+        _totalPairCount = _converters.Sum(converter => converter.SupportedPairs.Count);
+    }
+
+    private sealed record PlannedUtility(string Name, string Scope);
+}

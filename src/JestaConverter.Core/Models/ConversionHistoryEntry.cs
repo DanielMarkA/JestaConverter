@@ -9,6 +9,8 @@ public sealed record ConversionHistoryEntry
 
     public required string SourceFileName { get; init; }
 
+    public long? SourceFileSizeBytes { get; init; }
+
     public required SupportedFormat SourceFormat { get; init; }
 
     public required SupportedFormat TargetFormat { get; init; }
@@ -29,4 +31,9 @@ public sealed record ConversionHistoryEntry
 
     public bool IsSuccess =>
         Status == ConversionStatus.Completed;
+
+    public TimeSpan? Duration =>
+        CompletedAtUtc.HasValue
+            ? CompletedAtUtc.Value - StartedAtUtc
+            : null;
 }

@@ -71,6 +71,13 @@
 </section>
 
 @code {
+    [SupplyParameterFromQuery(Name = "staged")]
+    public Guid? StagedFileId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "target")]
+    public string? PreferredTargetId { get; set; }
+
+    private Guid? _appliedStagedId;
     private StagedFile? _stagedFile;
     private IReadOnlyCollection<SupportedFormat> _allSupportedFormats = [];
     private IReadOnlyCollection<SupportedFormat> _compatibleTargets = [];
@@ -92,6 +99,39 @@
         _supportedFormatCount = _allSupportedFormats.Count;
         long maxMb = Math.Max(1, WorkflowService.MaxUploadFileSizeBytes / (1024 * 1024));
         _maxFileSizeLabel = $"{maxMb} MB";
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (StagedFileId is Guid stagedId && stagedId != _appliedStagedId && _stagedFile is null)
+        {
+            _appliedStagedId = stagedId;
+            StagedFile? handedOff = WorkflowService.GetStagedFile(stagedId);
+            if (handedOff is not null)
+            {
+                _stagedFile = handedOff;
+                _compatibleTargets = ConversionService.GetSupportedTargetFormats(_stagedFile.DetectedFormat);
+                _selectedTarget = SelectInitialTarget(_compatibleTargets, PreferredTargetId);
+            }
+        }
+    }
+
+    private static SupportedFormat? SelectInitialTarget(
+        IReadOnlyCollection<SupportedFormat> compatibleTargets,
+        string? preferredTargetId)
+    {
+        if (!string.IsNullOrWhiteSpace(preferredTargetId))
+        {
+            SupportedFormat? preferred = compatibleTargets.FirstOrDefault(
+                format => string.Equals(format.Id, preferredTargetId, StringComparison.OrdinalIgnoreCase));
+
+            if (preferred is not null)
+            {
+                return preferred;
+            }
+        }
+
+        return compatibleTargets.FirstOrDefault();
     }
 
     private async Task HandleFileSelectedAsync(IBrowserFile file)
@@ -140,7 +180,7 @@
 
             _stagedFile = stageResult.File;
             _compatibleTargets = ConversionService.GetSupportedTargetFormats(_stagedFile.DetectedFormat);
-            _selectedTarget = _compatibleTargets.FirstOrDefault();
+            _selectedTarget = SelectInitialTarget(_compatibleTargets, PreferredTargetId);
 
             if (previousFile is not null)
             {

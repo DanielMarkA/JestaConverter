@@ -1,11 +1,14 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject AppearanceState Appearance
+@inject IJSRuntime JS
 
-<MudThemeProvider Theme="_theme" />
+<MudThemeProvider Theme="_theme" IsDarkMode="@Appearance.IsDarkMode" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<div class="jc-shell">
+<div class="jc-shell" data-theme="@Appearance.ThemeKey">
     @* Mobile header bar (shown below desktop breakpoint) *@
     <header class="jc-mobile-bar">
         <button type="button"
@@ -71,6 +74,25 @@
             LinesDefault = "#d4d9d4",
             TableLines = "#e5e8e5"
         },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#5c92e8",
+            PrimaryDarken = "#477ed6",
+            PrimaryLighten = "#7ba9ef",
+            Secondary = "#2b3036",
+            Success = "#4cc38a",
+            Warning = "#e2a246",
+            Error = "#f0655b",
+            Info = "#5c92e8",
+            Background = "#181b1e",
+            Surface = "#202428",
+            DrawerBackground = "#16191c",
+            DrawerText = "#edf1f4",
+            TextPrimary = "#edf1f4",
+            TextSecondary = "#b4bec6",
+            LinesDefault = "#31373d",
+            TableLines = "#292e34"
+        },
         LayoutProperties = new LayoutProperties
         {
             DefaultBorderRadius = "6px"
@@ -84,7 +106,56 @@
         }
     };
 
+    protected override void OnInitialized()
+    {
+        Appearance.Changed += HandleAppearanceChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            string storedTheme = await JS.InvokeAsync<string>("jestaTheme.get");
+            Appearance.SetDarkMode(string.Equals(storedTheme, "dark", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private async void HandleAppearanceChanged()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("jestaTheme.set", Appearance.ThemeKey);
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
     private void ToggleMobileDrawer() => _mobileDrawerOpen = !_mobileDrawerOpen;
 
     private void CloseMobileDrawer() => _mobileDrawerOpen = false;
+
+    public void Dispose()
+    {
+        Appearance.Changed -= HandleAppearanceChanged;
+    }
 }

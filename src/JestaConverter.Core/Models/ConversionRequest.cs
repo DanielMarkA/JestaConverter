@@ -8,6 +8,7 @@ public sealed record ConversionRequest
     public required string SourceFilePath { get; init; }
     public required string SourceFileName { get; init; }
     public required string OutputFilePath { get; init; }
+    public long? SourceFileSizeBytes { get; init; }
 
     public required SupportedFormat SourceFormat { get; init; }
     public required SupportedFormat TargetFormat { get; init; }

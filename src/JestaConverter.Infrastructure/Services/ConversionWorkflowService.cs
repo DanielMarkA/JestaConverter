@@ -149,6 +149,7 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
             SourceFilePath = stagedFile.TempFilePath,
             SourceFileName = stagedFile.OriginalFileName,
             OutputFilePath = outputPath,
+            SourceFileSizeBytes = stagedFile.FileSizeBytes,
             SourceFormat = stagedFile.DetectedFormat,
             TargetFormat = targetFormat
         };
@@ -197,6 +198,19 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
 
         _stagedFiles.TryRemove(stagedFile.Id, out _);
         await TryDeleteTempFileAsync(stagedFile.TempFilePath);
+    }
+
+    public StagedFile? GetStagedFile(Guid stagedFileId)
+    {
+        if (!_stagedFiles.TryGetValue(stagedFileId, out StagedFile? stagedFile) ||
+            string.IsNullOrWhiteSpace(stagedFile.TempFilePath) ||
+            !_temporaryFileManager.IsManagedFile(stagedFile.TempFilePath) ||
+            !File.Exists(stagedFile.TempFilePath))
+        {
+            return null;
+        }
+
+        return stagedFile;
     }
 
     public async Task ClearHistoryAsync(CancellationToken cancellationToken = default)

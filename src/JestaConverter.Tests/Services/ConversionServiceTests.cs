@@ -134,4 +134,23 @@ public class ConversionServiceTests
         Assert.Equal(ConversionStatus.Failed, result.Status);
         Assert.NotNull(result.ErrorMessage);
     }
+
+    [Fact]
+    public void GetRegisteredConverters_ShouldExposeCapabilitiesAndExcludeSameFormatPairs()
+    {
+        // Arrange
+        var service = new ConversionService([new FakeConverter()]);
+
+        // Act
+        IReadOnlyCollection<ConverterInfo> converters = service.GetRegisteredConverters();
+
+        // Assert
+        ConverterInfo converter = Assert.Single(converters);
+        Assert.Equal("FakeConverter", converter.Name);
+        Assert.Equal(2, converter.SupportedFormats.Count);
+        Assert.Equal(2, converter.SupportedPairs.Count);
+        Assert.Contains(converter.SupportedPairs, pair => pair.Source.Id == "png" && pair.Target.Id == "jpeg");
+        Assert.Contains(converter.SupportedPairs, pair => pair.Source.Id == "jpeg" && pair.Target.Id == "png");
+        Assert.DoesNotContain(converter.SupportedPairs, pair => pair.Source.Id == pair.Target.Id);
+    }
 }
