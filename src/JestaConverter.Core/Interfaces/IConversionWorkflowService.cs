@@ -21,6 +21,11 @@ public interface IConversionWorkflowService
 
     Task ClearHistoryAsync(CancellationToken cancellationToken = default);
 
+    bool TryGetStagedPreview(
+        Guid stagedFileId,
+        out string filePath,
+        out string contentType);
+
     bool TryGetDownloadableOutput(
         Guid requestId,
         out string filePath,

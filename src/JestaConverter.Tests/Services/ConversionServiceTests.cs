@@ -84,8 +84,9 @@ public class ConversionServiceTests
         var formats = service.GetSupportedTargetFormats(Png);
 
         // Assert
-        Assert.Equal(2, formats.Count);
+        Assert.Single(formats);
         Assert.Contains(formats, format => format.Id == "jpeg");
+        Assert.DoesNotContain(formats, format => format.Id == "png");
     }
 
     [Fact]

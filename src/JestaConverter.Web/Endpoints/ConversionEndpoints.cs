@@ -7,8 +7,24 @@ public static class ConversionEndpoints
     public static IEndpointRouteBuilder MapConversionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet(
+            "/api/conversions/staged/{stagedFileId:guid}/preview",
+            (Guid stagedFileId, HttpContext httpContext, IConversionWorkflowService workflowService) =>
+            {
+                if (!workflowService.TryGetStagedPreview(
+                    stagedFileId,
+                    out string filePath,
+                    out string contentType))
+                {
+                    return Results.NotFound();
+                }
+
+                httpContext.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+                return Results.File(filePath, contentType: contentType);
+            });
+
+        endpoints.MapGet(
             "/api/conversions/{requestId:guid}/download",
-            (Guid requestId, IConversionWorkflowService workflowService) =>
+            (Guid requestId, HttpContext httpContext, IConversionWorkflowService workflowService) =>
             {
                 if (!workflowService.TryGetDownloadableOutput(
                     requestId,
@@ -19,6 +35,7 @@ public static class ConversionEndpoints
                     return Results.NotFound();
                 }
 
+                httpContext.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
                 return Results.File(
                     filePath,
                     contentType: contentType,

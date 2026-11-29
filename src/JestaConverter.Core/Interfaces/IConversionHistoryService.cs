@@ -5,6 +5,8 @@ namespace JestaConverter.Core.Interfaces;
 
 public interface IConversionHistoryService
 {
+    event Action? Changed;
+
     ConversionHistoryEntry Add(ConversionRequest request);
 
     bool Update(ConversionResult result);

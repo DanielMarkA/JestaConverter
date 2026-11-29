@@ -19,6 +19,8 @@ public sealed record ConversionHistoryEntry
 
     public string? OutputFileName { get; init; }
 
+    public long? OutputFileSizeBytes { get; init; }
+
     public string? ErrorMessage { get; init; }
 
     public DateTimeOffset StartedAtUtc { get; init; }

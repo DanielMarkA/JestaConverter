@@ -11,6 +11,8 @@ public sealed class ConversionHistoryService : IConversionHistoryService
 
     private readonly Lock _lock = new();
 
+    public event Action? Changed;
+
     public ConversionHistoryEntry Add(ConversionRequest request)
     {
         var entry = new ConversionHistoryEntry
@@ -32,11 +34,14 @@ public sealed class ConversionHistoryService : IConversionHistoryService
             }
         }
 
+        Changed?.Invoke();
         return entry;
     }
 
     public bool Update(ConversionResult result)
     {
+        bool updated;
+
         lock (_lock)
         {
             if (!_entries.TryGetValue(result.RequestId, out var existing))
@@ -49,13 +54,21 @@ public sealed class ConversionHistoryService : IConversionHistoryService
                 Status = result.Status,
                 OutputFilePath = result.OutputFilePath,
                 OutputFileName = result.OutputFileName,
+                OutputFileSizeBytes = result.OutputFileSizeBytes,
                 ErrorMessage = result.ErrorMessage,
                 StartedAtUtc = result.StartedAtUtc,
                 CompletedAtUtc = result.CompletedAtUtc
             };
 
-            return true;
+            updated = true;
         }
+
+        if (updated)
+        {
+            Changed?.Invoke();
+        }
+
+        return updated;
     }
 
     public IReadOnlyList<ConversionHistoryEntry> GetAll()
@@ -84,5 +97,7 @@ public sealed class ConversionHistoryService : IConversionHistoryService
         {
             _entries.Clear();
         }
+
+        Changed?.Invoke();
     }
 }

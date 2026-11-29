@@ -40,8 +40,9 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
                 bufferSize: 4096,
                 options: FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-            IImageFormat? imageFormat = await Image.DetectFormatAsync(stream, cancellationToken);
-            if (imageFormat is null)
+            ImageInfo? imageInfo = await Image.IdentifyAsync(stream, cancellationToken);
+            IImageFormat? imageFormat = imageInfo?.Metadata.DecodedImageFormat;
+            if (imageInfo is null || imageFormat is null)
             {
                 return FileDetectionResult.Unsupported("This file format is not supported.");
             }
@@ -57,7 +58,7 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
                 return FileDetectionResult.Unsupported("This file format is not supported.");
             }
 
-            return FileDetectionResult.Supported(matchedFormat);
+            return FileDetectionResult.Supported(matchedFormat, imageInfo.Width, imageInfo.Height);
         }
         catch (OperationCanceledException)
         {
