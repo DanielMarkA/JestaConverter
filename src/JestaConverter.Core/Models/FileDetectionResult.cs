@@ -1,3 +1,5 @@
+using JestaConverter.Core.Enums;
+
 namespace JestaConverter.Core.Models;
 
 public sealed record FileDetectionResult
@@ -10,6 +12,8 @@ public sealed record FileDetectionResult
 
     public int? Height { get; init; }
 
+    public ConversionErrorCode ErrorCode { get; init; } = ConversionErrorCode.None;
+
     public string? ErrorMessage { get; init; }
 
     public static FileDetectionResult Supported(
@@ -21,13 +25,17 @@ public sealed record FileDetectionResult
             IsSupported = true,
             DetectedFormat = format,
             Width = width,
-            Height = height
+            Height = height,
+            ErrorCode = ConversionErrorCode.None
         };
 
-    public static FileDetectionResult Unsupported(string errorMessage) =>
+    public static FileDetectionResult Unsupported(
+        string errorMessage,
+        ConversionErrorCode errorCode = ConversionErrorCode.UnsupportedSourceFormat) =>
         new()
         {
             IsSupported = false,
+            ErrorCode = errorCode,
             ErrorMessage = errorMessage
         };
 }
