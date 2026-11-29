@@ -30,6 +30,9 @@ public sealed class ConversionService : IConversionService
                     sourceFormat.Id,
                     StringComparison.OrdinalIgnoreCase)))
             .SelectMany(converter => converter.SupportedFormats)
+            .Where(format => !format.Id.Equals(
+                sourceFormat.Id,
+                StringComparison.OrdinalIgnoreCase))
             .DistinctBy(format => format.Id)
             .ToArray();
     }

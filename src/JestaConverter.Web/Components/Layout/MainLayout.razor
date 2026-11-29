@@ -1,28 +1,90 @@
 ﻿@inherits LayoutComponentBase
 
-<MudThemeProvider />
+<MudThemeProvider Theme="_theme" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<div class="jc-shell">
+    @* Mobile header bar (shown below desktop breakpoint) *@
+    <header class="jc-mobile-bar">
+        <button type="button"
+                class="jc-mobile-menu-btn"
+                aria-label="Open navigation menu"
+                aria-expanded="@_mobileDrawerOpen"
+                @onclick="ToggleMobileDrawer">
+            <MudIcon Icon="@Icons.Material.Outlined.Menu" Size="Size.Small" />
+        </button>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+        <div class="jc-mobile-brand">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="4" fill="#1e50a2" />
+                <rect x="6" y="6" width="12" height="12" rx="1.5" stroke="#ffffff" stroke-width="1.8" />
+                <path d="M9.5 14.5L14.5 9.5M14.5 9.5H10.5M14.5 9.5V13.5" stroke="#7ee2b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>JestaConverter</span>
         </div>
+    </header>
 
-        <article class="content px-4">
-            @Body
-        </article>
+    @* Mobile slide-over navigation drawer *@
+    @if (_mobileDrawerOpen)
+    {
+        <div class="jc-drawer-backdrop" @onclick="CloseMobileDrawer" aria-hidden="true"></div>
+    }
+
+    <aside class="jc-sidebar @(_mobileDrawerOpen ? "jc-sidebar-open" : string.Empty)" aria-label="Primary navigation">
+        <NavMenu OnNavigate="CloseMobileDrawer" />
+    </aside>
+
+    <main class="jc-main" id="main-content">
+        @Body
     </main>
 </div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    An unexpected error occurred in the application session.
+    <a href="." class="reload font-semibold underline ml-2">Reload</a>
+    <button type="button" class="dismiss" aria-label="Dismiss error">×</button>
 </div>
+
+@code {
+    private bool _mobileDrawerOpen;
+
+    private static readonly MudTheme _theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#1e50a2",
+            PrimaryDarken = "#173f82",
+            PrimaryLighten = "#3265b8",
+            Secondary = "#252a2e",
+            Success = "#1e7a50",
+            Warning = "#a85d0a",
+            Error = "#b42318",
+            Info = "#1e50a2",
+            Background = "#eef0ec",
+            Surface = "#ffffff",
+            DrawerBackground = "#252a2e",
+            DrawerText = "#ffffff",
+            TextPrimary = "#191d20",
+            TextSecondary = "#4c555c",
+            LinesDefault = "#d4d9d4",
+            TableLines = "#e5e8e5"
+        },
+        LayoutProperties = new LayoutProperties
+        {
+            DefaultBorderRadius = "6px"
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography
+            {
+                FontFamily = ["Work Sans", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"]
+            }
+        }
+    };
+
+    private void ToggleMobileDrawer() => _mobileDrawerOpen = !_mobileDrawerOpen;
+
+    private void CloseMobileDrawer() => _mobileDrawerOpen = false;
+}

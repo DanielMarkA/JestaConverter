@@ -1,0 +1,70 @@
+<section class="flex-1 flex flex-col">
+    <header class="bg-[var(--jc-surface)] border-b border-[var(--jc-border)] px-6 md:px-9 py-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold tracking-[-0.02em] text-[var(--jc-ink)] m-0">@Title</h1>
+            <p class="text-[13px] text-[var(--jc-ink-secondary)] mt-1 mb-0">@Subtitle</p>
+        </div>
+        <span class="jc-mono text-xs font-semibold px-3 py-1.5 rounded bg-[var(--jc-cobalt-tint)] text-[var(--jc-cobalt)] border border-[var(--jc-cobalt-border)]">
+            Scheduled for Phase 4
+        </span>
+    </header>
+
+    <div class="p-6 md:p-9 max-w-[780px]">
+        <div class="bg-[var(--jc-surface)] border border-[var(--jc-border)] rounded-lg p-6 md:p-7 shadow-[var(--jc-shadow-panel)]">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-md bg-[var(--jc-canvas)] border border-[var(--jc-border)] flex items-center justify-center shrink-0 text-[var(--jc-cobalt)]">
+                    <MudIcon Icon="@Icon" Size="Size.Medium" />
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-semibold text-[var(--jc-ink)] m-0">@Heading</h2>
+                    <p class="text-sm text-[var(--jc-ink-secondary)] leading-relaxed mt-2 mb-0 max-w-[62ch]">
+                        @Description
+                    </p>
+                </div>
+            </div>
+
+            @if (PlannedItems.Count > 0)
+            {
+                <ul class="mt-5 pt-5 border-t border-[var(--jc-border-subtle)] grid gap-2.5 list-none p-0 m-0">
+                    @foreach (string item in PlannedItems)
+                    {
+                        <li class="flex items-center gap-2.5 text-sm text-[var(--jc-ink)]">
+                            <MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Size="Size.Small" Style="color: var(--jc-emerald);" />
+                            <span>@item</span>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <div class="mt-6 pt-5 border-t border-[var(--jc-border-subtle)] flex flex-wrap items-center gap-3">
+                <MudButton Href="/converter"
+                           Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Outlined.Transform"
+                           DropShadow="false">
+                    Open Image Converter
+                </MudButton>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Subtitle { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Heading { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = Icons.Material.Outlined.Construction;
+
+    [Parameter]
+    public IReadOnlyList<string> PlannedItems { get; set; } = [];
+}

@@ -1,18 +1,103 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">JestaConverter</a>
+﻿@implements IDisposable
+@inject IConversionHistoryService HistoryService
+
+<div class="jc-rail">
+    <div class="jc-rail-top">
+        <a href="/converter" class="jc-brand" @onclick="HandleNavigate">
+            <div class="jc-brand-mark" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <rect x="2" y="2" width="20" height="20" rx="4" fill="#1e50a2" />
+                    <rect x="6" y="6" width="12" height="12" rx="1.5" stroke="#ffffff" stroke-width="1.8" />
+                    <path d="M9.5 14.5L14.5 9.5M14.5 9.5H10.5M14.5 9.5V13.5" stroke="#7ee2b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </div>
+            <div>
+                <div class="jc-brand-name">JestaConverter</div>
+                <p class="jc-brand-tagline">file conversion, kept close to home.</p>
+            </div>
+        </a>
+
+        <nav class="jc-nav" aria-label="Workspace sections">
+            <NavLink href="/dashboard" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
+                <span class="jc-nav-left">
+                    <MudIcon Icon="@Icons.Material.Outlined.Dashboard" Size="Size.Small" />
+                    <span>Dashboard</span>
+                </span>
+            </NavLink>
+
+            <NavLink href="/converter" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
+                <span class="jc-nav-left">
+                    <MudIcon Icon="@Icons.Material.Outlined.Transform" Size="Size.Small" />
+                    <span>Converter</span>
+                </span>
+            </NavLink>
+
+            <NavLink href="/tools" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
+                <span class="jc-nav-left">
+                    <MudIcon Icon="@Icons.Material.Outlined.Construction" Size="Size.Small" />
+                    <span>Tools</span>
+                </span>
+            </NavLink>
+
+            <NavLink href="/history" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
+                <span class="jc-nav-left">
+                    <MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Small" />
+                    <span>History</span>
+                </span>
+                @if (_historyCount > 0)
+                {
+                    <span class="jc-nav-count jc-mono" aria-label="@($"{_historyCount} session conversions")">@_historyCount</span>
+                }
+            </NavLink>
+
+            <NavLink href="/settings" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
+                <span class="jc-nav-left">
+                    <MudIcon Icon="@Icons.Material.Outlined.Tune" Size="Size.Small" />
+                    <span>Settings</span>
+                </span>
+            </NavLink>
+        </nav>
+    </div>
+
+    <div class="jc-rail-footer">
+        <div class="jc-session-status">
+            <div class="jc-session-title">
+                <MudIcon Icon="@Icons.Material.Outlined.Shield" Size="Size.Small" Class="jc-session-icon" />
+                <span>Private session</span>
+            </div>
+            <p class="jc-session-detail">No account · Auto-cleaned</p>
+        </div>
     </div>
 </div>
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+@code {
+    [Parameter]
+    public EventCallback OnNavigate { get; set; }
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
-    </nav>
-</div>
+    private int _historyCount;
 
+    protected override void OnInitialized()
+    {
+        _historyCount = HistoryService.GetAll().Count;
+        HistoryService.Changed += HandleHistoryChanged;
+    }
+
+    private void HandleHistoryChanged()
+    {
+        _historyCount = HistoryService.GetAll().Count;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleNavigate()
+    {
+        if (OnNavigate.HasDelegate)
+        {
+            await OnNavigate.InvokeAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        HistoryService.Changed -= HandleHistoryChanged;
+    }
+}

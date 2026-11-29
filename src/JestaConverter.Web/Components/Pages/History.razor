@@ -1,0 +1,20 @@
+@page "/history"
+@inject IConversionHistoryService HistoryService
+
+<PageTitle>History — JestaConverter</PageTitle>
+
+<PhasePlaceholder Title="History"
+                  Subtitle="Current-session conversions retained in temporary storage for re-download."
+                  Heading="@(_count == 0 ? "Session history view arrives in Phase 4" : $"{_count} conversion{(_count == 1 ? string.Empty : "s")} recorded this session")"
+                  Description="Conversions completed in this session are already tracked in memory and cleaned up automatically when cleared or when the app closes. The full table with re-download and clear controls ships in Phase 4."
+                  Icon="@Icons.Material.Outlined.History"
+                  PlannedItems="@(new[] { "Chronological list of current-session conversions", "Status badges, format pairs, and size metrics", "One-click re-download and Clear History cleanup" })" />
+
+@code {
+    private int _count;
+
+    protected override void OnInitialized()
+    {
+        _count = HistoryService.GetAll().Count;
+    }
+}

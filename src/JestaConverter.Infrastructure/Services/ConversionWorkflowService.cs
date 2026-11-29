@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
@@ -11,6 +12,7 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
     private readonly ITemporaryFileManager _temporaryFileManager;
     private readonly IConversionHistoryService _historyService;
     private readonly ConversionWorkflowOptions _options;
+    private readonly ConcurrentDictionary<Guid, StagedFile> _stagedFiles = new();
 
     public ConversionWorkflowService(
         IConversionService conversionService,
@@ -109,8 +111,12 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
                 TempFilePath = tempInputPath,
                 OriginalFileName = safeOriginalName,
                 FileSizeBytes = totalBytesWritten,
-                DetectedFormat = detection.DetectedFormat
+                DetectedFormat = detection.DetectedFormat,
+                Width = detection.Width,
+                Height = detection.Height
             };
+
+            _stagedFiles[stagedFile.Id] = stagedFile;
 
             return StageUploadResult.Success(stagedFile);
         }
@@ -163,9 +169,18 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
             ? BuildFriendlyOutputFileName(stagedFile.OriginalFileName, targetFormat.Extension)
             : null;
 
+        long? outputFileSizeBytes = null;
+        if (rawResult.IsSuccess &&
+            !string.IsNullOrWhiteSpace(rawResult.OutputFilePath) &&
+            File.Exists(rawResult.OutputFilePath))
+        {
+            outputFileSizeBytes = new FileInfo(rawResult.OutputFilePath).Length;
+        }
+
         ConversionResult finalResult = rawResult with
         {
-            OutputFileName = friendlyOutputName
+            OutputFileName = friendlyOutputName,
+            OutputFileSizeBytes = outputFileSizeBytes
         };
 
         _historyService.Update(finalResult);
@@ -180,6 +195,7 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
             return;
         }
 
+        _stagedFiles.TryRemove(stagedFile.Id, out _);
         await TryDeleteTempFileAsync(stagedFile.TempFilePath);
     }
 
@@ -198,6 +214,30 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService
                 await TryDeleteTempFileAsync(entry.OutputFilePath);
             }
         }
+    }
+
+    public bool TryGetStagedPreview(
+        Guid stagedFileId,
+        out string filePath,
+        out string contentType)
+    {
+        filePath = string.Empty;
+        contentType = string.Empty;
+
+        if (!_stagedFiles.TryGetValue(stagedFileId, out StagedFile? stagedFile) ||
+            string.IsNullOrWhiteSpace(stagedFile.TempFilePath) ||
+            !_temporaryFileManager.IsManagedFile(stagedFile.TempFilePath) ||
+            !File.Exists(stagedFile.TempFilePath))
+        {
+            return false;
+        }
+
+        filePath = stagedFile.TempFilePath;
+        contentType = string.IsNullOrWhiteSpace(stagedFile.DetectedFormat.MimeType)
+            ? "application/octet-stream"
+            : stagedFile.DetectedFormat.MimeType;
+
+        return true;
     }
 
     public bool TryGetDownloadableOutput(
