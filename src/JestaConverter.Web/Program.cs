@@ -1,4 +1,5 @@
 using JestaConverter.Core.Interfaces;
+using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.DependencyInjection;
 using JestaConverter.Web.Components;
 using JestaConverter.Web.Endpoints;
@@ -7,6 +8,14 @@ using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Bind and validate conversion workflow options
+var workflowOptions = builder.Configuration.GetSection("ConversionWorkflow").Get<ConversionWorkflowOptions>() ?? new ConversionWorkflowOptions();
+workflowOptions.Validate();
+
+// Configure Kestrel and FormOptions limits aligned with workflowOptions
+builder.WebHost.ConfigureKestrel(options => { options.Limits.MaxRequestBodySize = workflowOptions.MaxUploadFileSizeBytes; });
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => { options.MultipartBodyLengthLimit = workflowOptions.MaxUploadFileSizeBytes; });
+
 // Add UI and framework services
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -14,26 +23,12 @@ builder.Services.AddMudServices();
 builder.Services.AddScoped<AppearanceState>();
 
 // Add JestaConverter infrastructure services and conversion engines
-builder.Services.AddJestaConverterInfrastructure();
+builder.Services.AddJestaConverterInfrastructure(workflowOptions);
+
+// Register temporary storage lifecycle hosted service
+builder.Services.AddHostedService<TemporaryStorageLifecycleHostedService>();
 
 var app = builder.Build();
-
-// Clear session history and temporary files when the application shuts down
-app.Lifetime.ApplicationStopping.Register(() =>
-{
-    try
-    {
-        var historyService = app.Services.GetRequiredService<IConversionHistoryService>();
-        var temporaryFileManager = app.Services.GetRequiredService<ITemporaryFileManager>();
-
-        historyService.Clear();
-        temporaryFileManager.CleanupAsync().GetAwaiter().GetResult();
-    }
-    catch (Exception ex)
-    {
-        app.Logger.LogWarning(ex, "Failed to clean up temporary files during shutdown.");
-    }
-});
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -53,3 +48,5 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+public partial class Program;

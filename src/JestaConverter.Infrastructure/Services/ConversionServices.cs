@@ -1,16 +1,23 @@
 
+using JestaConverter.Core.Enums;
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace JestaConverter.Infrastructure.Services;
 
 public sealed class ConversionService : IConversionService
 {
     private readonly IReadOnlyCollection<IFileConverter> _converters;
+    private readonly ILogger<ConversionService> _logger;
 
-    public ConversionService(IEnumerable<IFileConverter> converters)
+    public ConversionService(
+        IEnumerable<IFileConverter> converters,
+        ILogger<ConversionService>? logger = null)
     {
         _converters = converters.ToArray();
+        _logger = logger ?? NullLogger<ConversionService>.Instance;
     }
 
     public IReadOnlyCollection<ConverterInfo> GetRegisteredConverters()
@@ -76,13 +83,33 @@ public sealed class ConversionService : IConversionService
 
         if (converter is null)
         {
+            bool sourceSupported = _converters.Any(candidate =>
+                candidate.SupportedFormats.Any(format =>
+                    string.Equals(format.Id, request.SourceFormat.Id, StringComparison.OrdinalIgnoreCase)));
+
+            ConversionErrorCode errorCode = sourceSupported
+                ? ConversionErrorCode.UnsupportedTargetFormat
+                : ConversionErrorCode.UnsupportedSourceFormat;
+
+            string errorMessage = sourceSupported
+                ? "No available converter supports the requested target format for this file."
+                : "No available converter supports the source file format.";
+
+            _logger.LogWarning(
+                "No converter available for request {RequestId} ({SourceFormat} -> {TargetFormat}). ErrorCode={ErrorCode}.",
+                request.Id,
+                request.SourceFormat.Id,
+                request.TargetFormat.Id,
+                errorCode);
+
             DateTimeOffset now = DateTimeOffset.UtcNow;
 
             return new ConversionResult
             {
                 RequestId = request.Id,
-                Status = JestaConverter.Core.Enums.ConversionStatus.Failed,
-                ErrorMessage = "No available converter supports this format combination.",
+                Status = ConversionStatus.Failed,
+                ErrorCode = errorCode,
+                ErrorMessage = errorMessage,
                 StartedAtUtc = now,
                 CompletedAtUtc = now
             };

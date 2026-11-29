@@ -23,6 +23,8 @@ public sealed record ConversionHistoryEntry
 
     public long? OutputFileSizeBytes { get; init; }
 
+    public ConversionErrorCode ErrorCode { get; init; } = ConversionErrorCode.None;
+
     public string? ErrorMessage { get; init; }
 
     public DateTimeOffset StartedAtUtc { get; init; }

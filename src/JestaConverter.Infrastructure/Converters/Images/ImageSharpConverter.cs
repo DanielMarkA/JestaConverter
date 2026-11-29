@@ -2,6 +2,8 @@
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Bmp;
@@ -13,6 +15,17 @@ namespace JestaConverter.Infrastructure.Converters.Images;
 
 public sealed class ImageSharpConverter : IFileConverter
 {
+    private readonly ConversionWorkflowOptions _options;
+    private readonly ILogger<ImageSharpConverter> _logger;
+
+    public ImageSharpConverter(
+        ConversionWorkflowOptions? options = null,
+        ILogger<ImageSharpConverter>? logger = null)
+    {
+        _options = options ?? new ConversionWorkflowOptions();
+        _logger = logger ?? NullLogger<ImageSharpConverter>.Instance;
+    }
+
     private static readonly IReadOnlyCollection<SupportedFormat> Formats =
         Array.AsReadOnly(new[]
         {
@@ -77,6 +90,8 @@ public sealed class ImageSharpConverter : IFileConverter
         ConversionRequest request,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
+
         DateTimeOffset startedAt = DateTimeOffset.UtcNow;
 
         if (!CanConvert(request.SourceFormat, request.TargetFormat))
@@ -85,7 +100,30 @@ public sealed class ImageSharpConverter : IFileConverter
                 request,
                 ConversionStatus.Failed,
                 startedAt,
+                ConversionErrorCode.UnsupportedTargetFormat,
                 "The requested image conversion is not supported.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.SourceFilePath) || !File.Exists(request.SourceFilePath))
+        {
+            _logger.LogWarning("Source file was missing for conversion request {RequestId}.", request.Id);
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.InvalidOrMalformedInput,
+                "The source image file could not be found.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.OutputFilePath))
+        {
+            _logger.LogWarning("Output file path was empty for conversion request {RequestId}.", request.Id);
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.OutputWriteFailed,
+                "Unable to read or write temporary conversion files.");
         }
 
         string outputPath = Path.GetFullPath(request.OutputFilePath);
@@ -95,12 +133,61 @@ public sealed class ImageSharpConverter : IFileConverter
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            var sourceInfo = new FileInfo(request.SourceFilePath);
+            if (sourceInfo.Length == 0)
+            {
+                _logger.LogWarning("Source file was empty for conversion request {RequestId}.", request.Id);
+                return CreateResult(
+                    request,
+                    ConversionStatus.Failed,
+                    startedAt,
+                    ConversionErrorCode.EmptyInput,
+                    "The source image file is empty.");
+            }
+
             string? outputDirectory = Path.GetDirectoryName(outputPath);
 
             if (string.IsNullOrWhiteSpace(outputDirectory) ||
                 !Directory.Exists(outputDirectory))
             {
                 throw new DirectoryNotFoundException();
+            }
+
+            ImageInfo? info = await Image.IdentifyAsync(request.SourceFilePath, cancellationToken);
+            if (info is null || info.Width <= 0 || info.Height <= 0)
+            {
+                _logger.LogWarning(
+                    "Invalid image metadata or dimensions detected before loading conversion request {RequestId}.",
+                    request.Id);
+
+                return CreateResult(
+                    request,
+                    ConversionStatus.Failed,
+                    startedAt,
+                    ConversionErrorCode.InvalidOrMalformedInput,
+                    "The source file appears to be corrupted or is not a valid image.");
+            }
+
+            long pixelCount = (long)info.Width * info.Height;
+            if (info.Width > _options.MaxImageDimension ||
+                info.Height > _options.MaxImageDimension ||
+                pixelCount > _options.MaxImagePixelCount)
+            {
+                _logger.LogWarning(
+                    "Conversion {RequestId} rejected because image dimensions {Width}x{Height} ({PixelCount} px) exceed limits ({MaxDimension}px / {MaxPixelCount} px).",
+                    request.Id,
+                    info.Width,
+                    info.Height,
+                    pixelCount,
+                    _options.MaxImageDimension,
+                    _options.MaxImagePixelCount);
+
+                return CreateResult(
+                    request,
+                    ConversionStatus.Failed,
+                    startedAt,
+                    ConversionErrorCode.ImageDimensionsExceeded,
+                    $"Image dimensions exceed the maximum allowed limit ({_options.MaxImageDimension:N0}px per side / {_options.MaxImagePixelCount / 1_000_000:N0} MP).");
             }
 
             using Image image = await Image.LoadAsync(
@@ -110,26 +197,61 @@ public sealed class ImageSharpConverter : IFileConverter
             IImageEncoder encoder = GetEncoder(request.TargetFormat.Id);
 
             // CreateNew prevents accidentally overwriting an existing file.
-            await using var outputStream = new FileStream(
+            await using (var outputStream = new FileStream(
                 outputPath,
                 FileMode.CreateNew,
                 FileAccess.Write,
                 FileShare.None,
                 bufferSize: 81920,
-                options: FileOptions.Asynchronous);
+                options: FileOptions.Asynchronous))
+            {
+                outputCreated = true;
 
-            outputCreated = true;
+                await image.SaveAsync(
+                    outputStream,
+                    encoder,
+                    cancellationToken);
+            }
 
-            await image.SaveAsync(
-                outputStream,
-                encoder,
-                cancellationToken);
+            var outputInfo = new FileInfo(outputPath);
+            if (!outputInfo.Exists || outputInfo.Length <= 0)
+            {
+                DeleteIncompleteOutput(outputPath, outputCreated);
+                _logger.LogWarning("Conversion {RequestId} produced an empty or missing output file.", request.Id);
+
+                return CreateResult(
+                    request,
+                    ConversionStatus.Failed,
+                    startedAt,
+                    ConversionErrorCode.OutputWriteFailed,
+                    "Conversion produced an empty output file.");
+            }
+
+            if (outputInfo.Length > _options.MaxOutputFileSizeBytes)
+            {
+                DeleteIncompleteOutput(outputPath, outputCreated);
+                long maxOutputMb = Math.Max(1, _options.MaxOutputFileSizeBytes / (1024 * 1024));
+                _logger.LogWarning(
+                    "Conversion {RequestId} output ({OutputBytes} bytes) exceeded max output size ({MaxBytes} bytes).",
+                    request.Id,
+                    outputInfo.Length,
+                    _options.MaxOutputFileSizeBytes);
+
+                return CreateResult(
+                    request,
+                    ConversionStatus.Failed,
+                    startedAt,
+                    ConversionErrorCode.OutputSizeLimitExceeded,
+                    $"The converted output exceeds the {maxOutputMb} MB size limit.");
+            }
 
             return CreateResult(
                 request,
                 ConversionStatus.Completed,
                 startedAt,
-                outputPath: outputPath);
+                ConversionErrorCode.None,
+                outputPath: outputPath,
+                outputFileSizeBytes: outputInfo.Length);
         }
         catch (OperationCanceledException)
         {
@@ -139,17 +261,80 @@ public sealed class ImageSharpConverter : IFileConverter
                 request,
                 ConversionStatus.Cancelled,
                 startedAt,
+                ConversionErrorCode.Cancelled,
                 "The conversion was cancelled.");
         }
-        catch (Exception)
+        catch (UnknownImageFormatException ex)
         {
             DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "Unsupported source image format for conversion {RequestId}.", request.Id);
 
             return CreateResult(
                 request,
                 ConversionStatus.Failed,
                 startedAt,
-                "The image could not be converted. Check that the source file is valid and the output location is available.");
+                ConversionErrorCode.UnsupportedSourceFormat,
+                "The source image format is not supported.");
+        }
+        catch (InvalidImageContentException ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "Invalid image content for conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.InvalidOrMalformedInput,
+                "The source file appears to be corrupted or is not a valid image.");
+        }
+        catch (OutOfMemoryException ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "Out of memory during conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.ImageDimensionsExceeded,
+                "The image is too large to process within available memory.");
+        }
+        catch (IOException ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "I/O error during conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.OutputWriteFailed,
+                "Unable to read or write temporary conversion files.");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "Access denied during conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.OutputWriteFailed,
+                "Unable to read or write temporary conversion files.");
+        }
+        catch (Exception ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogError(ex, "Unexpected failure during conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.ConversionEngineFailure,
+                "Conversion failed due to an unexpected image processing error.");
         }
     }
 
@@ -180,8 +365,10 @@ public sealed class ImageSharpConverter : IFileConverter
         ConversionRequest request,
         ConversionStatus status,
         DateTimeOffset startedAt,
+        ConversionErrorCode errorCode,
         string? errorMessage = null,
-        string? outputPath = null)
+        string? outputPath = null,
+        long? outputFileSizeBytes = null)
     {
         return new ConversionResult
         {
@@ -191,13 +378,15 @@ public sealed class ImageSharpConverter : IFileConverter
             OutputFileName = outputPath is null
                 ? null
                 : Path.GetFileName(outputPath),
+            OutputFileSizeBytes = outputFileSizeBytes,
+            ErrorCode = errorCode,
             ErrorMessage = errorMessage,
             StartedAtUtc = startedAt,
             CompletedAtUtc = DateTimeOffset.UtcNow
         };
     }
 
-    private static void DeleteIncompleteOutput(
+    private void DeleteIncompleteOutput(
         string outputPath,
         bool outputCreated)
     {
@@ -213,9 +402,10 @@ public sealed class ImageSharpConverter : IFileConverter
                 File.Delete(outputPath);
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Cleanup failure must not hide the original conversion error.
+            _logger.LogWarning(ex, "Failed to delete incomplete output file.");
         }
     }
 }

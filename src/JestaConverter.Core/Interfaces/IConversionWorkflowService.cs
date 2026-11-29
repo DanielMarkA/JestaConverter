@@ -6,6 +6,8 @@ public interface IConversionWorkflowService
 {
     long MaxUploadFileSizeBytes { get; }
 
+    ConversionWorkflowOptions Options { get; }
+
     Task<StageUploadResult> StageUploadAsync(
         Stream fileStream,
         string originalFileName,

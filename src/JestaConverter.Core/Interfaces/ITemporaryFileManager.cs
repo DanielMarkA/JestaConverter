@@ -16,4 +16,8 @@ public interface ITemporaryFileManager
     Task DeleteFileAsync(string filePath);
 
     Task CleanupAsync();
+
+    Task<int> CleanupStaleSessionsAsync(
+        TimeSpan maxAge,
+        CancellationToken cancellationToken = default);
 }
