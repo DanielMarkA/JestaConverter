@@ -38,7 +38,7 @@
             </div>
         </div>
 
-        <div class="h-[7px] rounded-full bg-[#dde2dd] mt-3 overflow-hidden" aria-hidden="true">
+        <div class="h-[7px] rounded-full bg-[var(--jc-border)] mt-3 overflow-hidden" aria-hidden="true">
             @if (HasCompletedOutput && DeltaSummary is not null)
             {
                 string barColor = DeltaSummary.IsReduction

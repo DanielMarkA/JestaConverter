@@ -2,6 +2,7 @@ using JestaConverter.Core.Interfaces;
 using JestaConverter.Infrastructure.DependencyInjection;
 using JestaConverter.Web.Components;
 using JestaConverter.Web.Endpoints;
+using JestaConverter.Web.Services;
 using MudBlazor.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddMudServices();
+builder.Services.AddScoped<AppearanceState>();
 
 // Add JestaConverter infrastructure services and conversion engines
 builder.Services.AddJestaConverterInfrastructure();

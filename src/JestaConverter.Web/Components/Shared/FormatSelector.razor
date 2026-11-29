@@ -48,7 +48,7 @@
                         class="jc-format-option w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-md border-[1.5px] border-[var(--jc-border)] bg-[var(--jc-surface-muted)] text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed @(isSelected ? "jc-format-selected" : string.Empty)"
                         @onclick="() => SelectFormatAsync(format)">
                     <span class="flex items-center gap-2.5 min-w-0">
-                        <span class="w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 @(isSelected ? "border-[var(--jc-cobalt)] bg-[var(--jc-cobalt)]" : "border-[var(--jc-border-strong)] bg-white")"
+                        <span class="w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 @(isSelected ? "border-[var(--jc-cobalt)] bg-[var(--jc-cobalt)]" : "border-[var(--jc-border-strong)] bg-[var(--jc-surface)]")"
                               aria-hidden="true">
                             @if (isSelected)
                             {

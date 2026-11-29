@@ -1,10 +1,25 @@
 using System.Globalization;
+using JestaConverter.Core.Enums;
 using JestaConverter.Core.Models;
 
 namespace JestaConverter.Web.Components.Shared;
 
 public static class FormatDisplayHelper
 {
+    public static string GetCategoryDisplayName(ConversionCategory category) =>
+        category switch
+        {
+            ConversionCategory.Image => "Images",
+            ConversionCategory.Document => "Documents",
+            ConversionCategory.Spreadsheet => "Spreadsheets",
+            ConversionCategory.Archive => "Archives",
+            ConversionCategory.Audio => "Audio",
+            ConversionCategory.Video => "Video",
+            _ => category.ToString()
+        };
+
+    public static string FormatTimestamp(DateTimeOffset utcTimestamp) =>
+        utcTimestamp.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public static string FormatBytes(long bytes)
     {
         if (bytes < 0)

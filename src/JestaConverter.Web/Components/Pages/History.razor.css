@@ -1,0 +1,188 @@
+.jc-history-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    max-width: 1240px;
+}
+
+.jc-confirm-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: var(--jc-radius-md);
+    border: 1px solid var(--jc-danger-border);
+    background-color: var(--jc-danger-tint);
+}
+
+.jc-notice-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--jc-radius-md);
+    border: 1px solid var(--jc-emerald-border);
+    background-color: var(--jc-emerald-tint);
+}
+
+.jc-history-empty {
+    padding: 40px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.jc-history-empty-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 10px;
+    background-color: var(--jc-surface-subtle);
+    border: 1px solid var(--jc-border);
+    display: grid;
+    place-items: center;
+}
+
+.jc-history-toolbar {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--jc-border-subtle);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background-color: var(--jc-surface-muted);
+}
+
+.jc-filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.jc-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--jc-radius-sm);
+    border: 1px solid var(--jc-border);
+    background-color: var(--jc-surface);
+    color: var(--jc-ink-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 140ms var(--jc-ease), background-color 140ms var(--jc-ease), color 140ms var(--jc-ease);
+}
+
+.jc-filter-btn:hover {
+    border-color: var(--jc-border-strong);
+    color: var(--jc-ink);
+}
+
+.jc-filter-btn.jc-filter-active {
+    border-color: var(--jc-cobalt);
+    background-color: var(--jc-cobalt-tint);
+    color: var(--jc-cobalt);
+}
+
+.jc-search-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: var(--jc-radius-md);
+    border: 1px solid var(--jc-border);
+    background-color: var(--jc-surface);
+    min-width: 220px;
+    flex: 0 1 280px;
+}
+
+.jc-search-wrap:focus-within {
+    border-color: var(--jc-cobalt);
+    box-shadow: inset 0 0 0 1px var(--jc-cobalt);
+}
+
+.jc-search-input {
+    border: 0;
+    background: transparent;
+    color: var(--jc-ink);
+    font-size: 13px;
+    width: 100%;
+    outline: none;
+}
+
+.jc-search-input::placeholder {
+    color: var(--jc-ink-muted);
+}
+
+.jc-table-wrap {
+    overflow-x: auto;
+}
+
+.jc-history-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.jc-history-table thead th {
+    padding: 11px 16px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--jc-ink-muted);
+    background-color: var(--jc-surface-subtle);
+    border-bottom: 1px solid var(--jc-border);
+    white-space: nowrap;
+}
+
+.jc-history-table tbody td {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--jc-border-subtle);
+    vertical-align: middle;
+}
+
+.jc-history-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.jc-history-table tbody tr:hover td {
+    background-color: var(--jc-surface-muted);
+}
+
+.jc-file-cell {
+    min-width: 200px;
+}
+
+.jc-row-download {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: var(--jc-radius-md);
+    background-color: var(--jc-cobalt);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 140ms var(--jc-ease);
+}
+
+.jc-row-download:hover {
+    background-color: var(--jc-cobalt-hover);
+    color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .jc-filter-btn,
+    .jc-row-download {
+        transition: none;
+    }
+}
