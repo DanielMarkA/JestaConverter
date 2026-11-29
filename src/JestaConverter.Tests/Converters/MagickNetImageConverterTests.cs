@@ -1,16 +1,14 @@
-
+using ImageMagick;
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.Converters.Images;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
 namespace JestaConverter.Tests.Converters;
 
-public class ImageSharpConverterTests
+public class MagickNetImageConverterTests
 {
-    private readonly ImageSharpConverter _converter = new();
+    private readonly MagickNetImageConverter _converter = new();
 
     private static SupportedFormat Png => new()
     {
@@ -30,6 +28,15 @@ public class ImageSharpConverterTests
         Category = ConversionCategory.Image
     };
 
+    private static SupportedFormat Webp => new()
+    {
+        Id = "webp",
+        DisplayName = "WebP",
+        Extension = ".webp",
+        MimeType = "image/webp",
+        Category = ConversionCategory.Image
+    };
+
     private static SupportedFormat Bmp => new()
     {
         Id = "bmp",
@@ -43,20 +50,15 @@ public class ImageSharpConverterTests
     public async Task ConvertAsync_ShouldConvertPngToJpeg()
     {
         // Arrange
-        string directory = Path.Combine(
-            Path.GetTempPath(),
-            $"jesta-test-{Guid.NewGuid():N}");
-
-        Directory.CreateDirectory(directory);
-
+        string directory = CreateIsolatedTempDirectory();
         string sourcePath = Path.Combine(directory, "input.png");
         string outputPath = Path.Combine(directory, "output.jpg");
 
         try
         {
-            using (var image = new Image<Rgba32>(100, 100))
+            using (var image = new MagickImage(MagickColors.SteelBlue, 100, 100))
             {
-                await image.SaveAsPngAsync(sourcePath);
+                await image.WriteAsync(sourcePath, MagickFormat.Png);
             }
 
             var request = new ConversionRequest
@@ -75,13 +77,78 @@ public class ImageSharpConverterTests
             Assert.Equal(ConversionStatus.Completed, result.Status);
             Assert.True(File.Exists(outputPath));
             Assert.Equal("output.jpg", result.OutputFileName);
+
+            var outputInfo = new MagickImageInfo(outputPath);
+            Assert.Equal(MagickFormat.Jpeg, outputInfo.Format);
+            Assert.Equal(100u, outputInfo.Width);
+            Assert.Equal(100u, outputInfo.Height);
         }
         finally
         {
-            if (Directory.Exists(directory))
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
+    public async Task ConvertAsync_ShouldSupportFullImageFormatMatrix()
+    {
+        string directory = CreateIsolatedTempDirectory();
+
+        try
+        {
+            var formats = new (SupportedFormat Format, MagickFormat MagickFormat)[]
             {
-                Directory.Delete(directory, recursive: true);
+                (Png, MagickFormat.Png),
+                (Jpeg, MagickFormat.Jpeg),
+                (Webp, MagickFormat.WebP),
+                (Bmp, MagickFormat.Bmp)
+            };
+
+            foreach (var (sourceFormat, sourceMagick) in formats)
+            {
+                string sourcePath = Path.Combine(directory, $"source-{sourceFormat.Id}{sourceFormat.Extension}");
+                using (var image = new MagickImage(MagickColors.Teal, 16, 12))
+                {
+                    await image.WriteAsync(sourcePath, sourceMagick);
+                }
+
+                foreach (var (targetFormat, targetMagick) in formats)
+                {
+                    if (sourceFormat.Id == targetFormat.Id)
+                    {
+                        continue;
+                    }
+
+                    string outputPath = Path.Combine(
+                        directory,
+                        $"out-{sourceFormat.Id}-to-{targetFormat.Id}{targetFormat.Extension}");
+
+                    var request = new ConversionRequest
+                    {
+                        SourceFilePath = sourcePath,
+                        SourceFileName = Path.GetFileName(sourcePath),
+                        OutputFilePath = outputPath,
+                        SourceFormat = sourceFormat,
+                        TargetFormat = targetFormat
+                    };
+
+                    ConversionResult result = await _converter.ConvertAsync(request);
+
+                    Assert.Equal(ConversionStatus.Completed, result.Status);
+                    Assert.Equal(ConversionErrorCode.None, result.ErrorCode);
+                    Assert.True(File.Exists(outputPath));
+                    Assert.True(result.OutputFileSizeBytes > 0);
+
+                    var outputInfo = new MagickImageInfo(outputPath);
+                    Assert.Equal(targetMagick, outputInfo.Format);
+                    Assert.Equal(16u, outputInfo.Width);
+                    Assert.Equal(12u, outputInfo.Height);
+                }
             }
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
         }
     }
 
@@ -89,12 +156,7 @@ public class ImageSharpConverterTests
     public async Task ConvertAsync_ShouldFailForInvalidImage()
     {
         // Arrange
-        string directory = Path.Combine(
-            Path.GetTempPath(),
-            $"jesta-test-{Guid.NewGuid():N}");
-
-        Directory.CreateDirectory(directory);
-
+        string directory = CreateIsolatedTempDirectory();
         string sourcePath = Path.Combine(directory, "invalid.png");
         string outputPath = Path.Combine(directory, "output.jpg");
 
@@ -121,10 +183,7 @@ public class ImageSharpConverterTests
         }
         finally
         {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
+            DeleteDirectoryIfExists(directory);
         }
     }
 
@@ -132,20 +191,15 @@ public class ImageSharpConverterTests
     public async Task ConvertAsync_ShouldNotOverwriteExistingOutput()
     {
         // Arrange
-        string directory = Path.Combine(
-            Path.GetTempPath(),
-            $"jesta-test-{Guid.NewGuid():N}");
-
-        Directory.CreateDirectory(directory);
-
+        string directory = CreateIsolatedTempDirectory();
         string sourcePath = Path.Combine(directory, "input.png");
         string outputPath = Path.Combine(directory, "output.jpg");
 
         try
         {
-            using (var image = new Image<Rgba32>(100, 100))
+            using (var image = new MagickImage(MagickColors.SteelBlue, 100, 100))
             {
-                await image.SaveAsPngAsync(sourcePath);
+                await image.WriteAsync(sourcePath, MagickFormat.Png);
             }
 
             await File.WriteAllTextAsync(outputPath, "existing content");
@@ -170,10 +224,7 @@ public class ImageSharpConverterTests
         }
         finally
         {
-            if (Directory.Exists(directory))
-            {
-                Directory.Delete(directory, recursive: true);
-            }
+            DeleteDirectoryIfExists(directory);
         }
     }
 
@@ -187,16 +238,16 @@ public class ImageSharpConverterTests
             MaxImageDimension = 8,
             MaxImagePixelCount = 10_000
         };
-        var converter = new ImageSharpConverter(options);
+        var converter = new MagickNetImageConverter(options);
 
         string sourcePath = Path.Combine(directory, "wide.png");
         string outputPath = Path.Combine(directory, "output.jpg");
 
         try
         {
-            using (var image = new Image<Rgba32>(16, 16))
+            using (var image = new MagickImage(MagickColors.SteelBlue, 16, 16))
             {
-                await image.SaveAsPngAsync(sourcePath);
+                await image.WriteAsync(sourcePath, MagickFormat.Png);
             }
 
             var request = new ConversionRequest
@@ -233,16 +284,16 @@ public class ImageSharpConverterTests
             MaxImageDimension = 1000,
             MaxImagePixelCount = 100
         };
-        var converter = new ImageSharpConverter(options);
+        var converter = new MagickNetImageConverter(options);
 
         string sourcePath = Path.Combine(directory, "too-many-pixels.png");
         string outputPath = Path.Combine(directory, "output.jpg");
 
         try
         {
-            using (var image = new Image<Rgba32>(16, 16))
+            using (var image = new MagickImage(MagickColors.SteelBlue, 16, 16))
             {
-                await image.SaveAsPngAsync(sourcePath);
+                await image.WriteAsync(sourcePath, MagickFormat.Png);
             }
 
             var request = new ConversionRequest
@@ -278,16 +329,16 @@ public class ImageSharpConverterTests
         {
             MaxOutputFileSizeBytes = 256
         };
-        var converter = new ImageSharpConverter(options);
+        var converter = new MagickNetImageConverter(options);
 
         string sourcePath = Path.Combine(directory, "input.png");
         string outputPath = Path.Combine(directory, "output.bmp");
 
         try
         {
-            using (var image = new Image<Rgba32>(64, 64))
+            using (var image = new MagickImage(MagickColors.SteelBlue, 64, 64))
             {
-                await image.SaveAsPngAsync(sourcePath);
+                await image.WriteAsync(sourcePath, MagickFormat.Png);
             }
 
             var request = new ConversionRequest
@@ -372,9 +423,9 @@ public class ImageSharpConverterTests
 
         try
         {
-            using (var image = new Image<Rgba32>(16, 16))
+            using (var image = new MagickImage(MagickColors.SteelBlue, 16, 16))
             {
-                await image.SaveAsPngAsync(sourcePath);
+                await image.WriteAsync(sourcePath, MagickFormat.Png);
             }
 
             var request = new ConversionRequest

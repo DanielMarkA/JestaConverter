@@ -21,11 +21,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(options);
 
         // Conversion engines
-        services.AddSingleton<IFileConverter, ImageSharpConverter>();
+        services.AddSingleton<IFileConverter, MagickNetImageConverter>();
 
         // Core application services
         services.AddSingleton<IConversionService, ConversionService>();
-        services.AddSingleton<IFileFormatDetector, ImageSharpFormatDetector>();
+        services.AddSingleton<IFileFormatDetector, MagickNetFormatDetector>();
         services.AddSingleton<ITemporaryFileManager, TemporaryFileManager>();
         services.AddSingleton<IConversionHistoryService, ConversionHistoryService>();
         services.AddSingleton<IConversionWorkflowService, ConversionWorkflowService>();

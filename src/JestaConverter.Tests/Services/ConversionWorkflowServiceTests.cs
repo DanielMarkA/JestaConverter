@@ -1,10 +1,9 @@
+using ImageMagick;
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.Converters.Images;
 using JestaConverter.Infrastructure.Services;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace JestaConverter.Tests.Services;
 
@@ -13,8 +12,8 @@ public class ConversionWorkflowServiceTests
     private static async Task<MemoryStream> CreatePngStreamAsync()
     {
         var stream = new MemoryStream();
-        using var image = new Image<Rgba32>(8, 8);
-        await image.SaveAsPngAsync(stream);
+        using var image = new MagickImage(MagickColors.CornflowerBlue, 8, 8);
+        await image.WriteAsync(stream, MagickFormat.Png);
         stream.Position = 0;
         return stream;
     }
@@ -23,8 +22,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageAndConvert_ShouldExecuteEndToEnd_AndExposeDownloadableOutput()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -101,8 +100,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageUploadAsync_ShouldRejectUnsupportedFile_AndNotLeaveTempFile()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -129,8 +128,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageUploadAsync_ShouldRejectOversizedFile()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var options = new ConversionWorkflowOptions { MaxUploadFileSizeBytes = 1024 };
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history, options);
@@ -159,8 +158,8 @@ public class ConversionWorkflowServiceTests
     public async Task ClearHistoryAsync_ShouldClearEntriesAndDeleteOutputFiles()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -194,8 +193,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageUploadAsync_EmptyFile_ReturnsEmptyInputErrorCode_AndLeavesNoTempFiles()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -218,8 +217,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageUploadAsync_OversizedStream_ReturnsInputSizeLimitExceeded_AndDeletesPartialTempFile()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var options = new ConversionWorkflowOptions { MaxUploadFileSizeBytes = 50 };
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history, options);
@@ -247,8 +246,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageUploadAsync_SanitizesCrossPlatformTraversalFileNames(string inputName)
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -275,8 +274,8 @@ public class ConversionWorkflowServiceTests
     public async Task StageUploadAsync_RejectsDotOnlyFileNames(string inputName)
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -325,7 +324,7 @@ public class ConversionWorkflowServiceTests
     {
         var manager = new TemporaryFileManager();
         var faultyService = new FaultyConversionService(new InvalidOperationException("internal secret path C:\\secret"), writePartialOutput: true);
-        var detector = new ImageSharpFormatDetector(new ConversionService([new ImageSharpConverter()]));
+        var detector = new MagickNetFormatDetector(new ConversionService([new MagickNetImageConverter()]));
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(faultyService, detector, manager, history);
 
@@ -384,7 +383,7 @@ public class ConversionWorkflowServiceTests
     {
         var manager = new TemporaryFileManager();
         var slowService = new SlowConversionService();
-        var detector = new ImageSharpFormatDetector(new ConversionService([new ImageSharpConverter()]));
+        var detector = new MagickNetFormatDetector(new ConversionService([new MagickNetImageConverter()]));
         var history = new ConversionHistoryService();
         var options = new ConversionWorkflowOptions { ConversionTimeout = TimeSpan.FromMilliseconds(80) };
         var workflow = new ConversionWorkflowService(slowService, detector, manager, history, options);
@@ -437,7 +436,7 @@ public class ConversionWorkflowServiceTests
     {
         var manager = new TemporaryFileManager();
         var cancelledService = new CancelledConversionService();
-        var detector = new ImageSharpFormatDetector(new ConversionService([new ImageSharpConverter()]));
+        var detector = new MagickNetFormatDetector(new ConversionService([new MagickNetImageConverter()]));
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(cancelledService, detector, manager, history);
 
@@ -474,8 +473,8 @@ public class ConversionWorkflowServiceTests
     public async Task ExecuteConversionAsync_WhenStagedFileWasDiscarded_ReturnsStorageUnavailable()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 
@@ -506,8 +505,8 @@ public class ConversionWorkflowServiceTests
     public async Task ExecuteConversionAsync_EnforcesMaxHistoryEntries_AndDeletesEvictedOutputFiles()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var options = new ConversionWorkflowOptions { MaxHistoryEntries = 2 };
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history, options);
@@ -551,8 +550,8 @@ public class ConversionWorkflowServiceTests
     public async Task ClearHistoryAsync_ClearsHistoryAndDeletesAllOutputFiles()
     {
         var manager = new TemporaryFileManager();
-        var conversionService = new ConversionService([new ImageSharpConverter()]);
-        var detector = new ImageSharpFormatDetector(conversionService);
+        var conversionService = new ConversionService([new MagickNetImageConverter()]);
+        var detector = new MagickNetFormatDetector(conversionService);
         var history = new ConversionHistoryService();
         var workflow = new ConversionWorkflowService(conversionService, detector, manager, history);
 

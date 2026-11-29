@@ -1,29 +1,23 @@
-
+using ImageMagick;
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Bmp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats.Webp;
 
 namespace JestaConverter.Infrastructure.Converters.Images;
 
-public sealed class ImageSharpConverter : IFileConverter
+public sealed class MagickNetImageConverter : IFileConverter
 {
     private readonly ConversionWorkflowOptions _options;
-    private readonly ILogger<ImageSharpConverter> _logger;
+    private readonly ILogger<MagickNetImageConverter> _logger;
 
-    public ImageSharpConverter(
+    public MagickNetImageConverter(
         ConversionWorkflowOptions? options = null,
-        ILogger<ImageSharpConverter>? logger = null)
+        ILogger<MagickNetImageConverter>? logger = null)
     {
         _options = options ?? new ConversionWorkflowOptions();
-        _logger = logger ?? NullLogger<ImageSharpConverter>.Instance;
+        _logger = logger ?? NullLogger<MagickNetImageConverter>.Instance;
     }
 
     private static readonly IReadOnlyCollection<SupportedFormat> Formats =
@@ -63,7 +57,7 @@ public sealed class ImageSharpConverter : IFileConverter
             }
         });
 
-    public string Name => "ImageSharp";
+    public string Name => "Magick.NET";
 
     public IReadOnlyCollection<SupportedFormat> SupportedFormats => Formats;
 
@@ -153,8 +147,31 @@ public sealed class ImageSharpConverter : IFileConverter
                 throw new DirectoryNotFoundException();
             }
 
-            ImageInfo? info = await Image.IdentifyAsync(request.SourceFilePath, cancellationToken);
-            if (info is null || info.Width <= 0 || info.Height <= 0)
+            await using var sourceStream = new FileStream(
+                request.SourceFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 81920,
+                options: FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+            var info = new MagickImageInfo(sourceStream);
+            if (NormalizeFormatId(info.Format) is null)
+            {
+                _logger.LogWarning(
+                    "Unsupported source image format {DetectedFormat} for conversion request {RequestId}.",
+                    info.Format,
+                    request.Id);
+
+                return CreateResult(
+                    request,
+                    ConversionStatus.Failed,
+                    startedAt,
+                    ConversionErrorCode.UnsupportedSourceFormat,
+                    "The source image format is not supported.");
+            }
+
+            if (info.Width == 0 || info.Height == 0)
             {
                 _logger.LogWarning(
                     "Invalid image metadata or dimensions detected before loading conversion request {RequestId}.",
@@ -169,8 +186,8 @@ public sealed class ImageSharpConverter : IFileConverter
             }
 
             long pixelCount = (long)info.Width * info.Height;
-            if (info.Width > _options.MaxImageDimension ||
-                info.Height > _options.MaxImageDimension ||
+            if (info.Width > (uint)_options.MaxImageDimension ||
+                info.Height > (uint)_options.MaxImageDimension ||
                 pixelCount > _options.MaxImagePixelCount)
             {
                 _logger.LogWarning(
@@ -190,11 +207,13 @@ public sealed class ImageSharpConverter : IFileConverter
                     $"Image dimensions exceed the maximum allowed limit ({_options.MaxImageDimension:N0}px per side / {_options.MaxImagePixelCount / 1_000_000:N0} MP).");
             }
 
-            using Image image = await Image.LoadAsync(
-                request.SourceFilePath,
-                cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            sourceStream.Position = 0;
 
-            IImageEncoder encoder = GetEncoder(request.TargetFormat.Id);
+            using var image = new MagickImage();
+            await image.ReadAsync(sourceStream, cancellationToken);
+
+            MagickFormat targetFormat = ConfigureEncoder(image, request.TargetFormat.Id);
 
             // CreateNew prevents accidentally overwriting an existing file.
             await using (var outputStream = new FileStream(
@@ -207,9 +226,9 @@ public sealed class ImageSharpConverter : IFileConverter
             {
                 outputCreated = true;
 
-                await image.SaveAsync(
+                await image.WriteAsync(
                     outputStream,
-                    encoder,
+                    targetFormat,
                     cancellationToken);
             }
 
@@ -264,7 +283,7 @@ public sealed class ImageSharpConverter : IFileConverter
                 ConversionErrorCode.Cancelled,
                 "The conversion was cancelled.");
         }
-        catch (UnknownImageFormatException ex)
+        catch (MagickMissingDelegateErrorException ex)
         {
             DeleteIncompleteOutput(outputPath, outputCreated);
             _logger.LogWarning(ex, "Unsupported source image format for conversion {RequestId}.", request.Id);
@@ -276,7 +295,7 @@ public sealed class ImageSharpConverter : IFileConverter
                 ConversionErrorCode.UnsupportedSourceFormat,
                 "The source image format is not supported.");
         }
-        catch (InvalidImageContentException ex)
+        catch (MagickCorruptImageErrorException ex)
         {
             DeleteIncompleteOutput(outputPath, outputCreated);
             _logger.LogWarning(ex, "Invalid image content for conversion {RequestId}.", request.Id);
@@ -287,6 +306,30 @@ public sealed class ImageSharpConverter : IFileConverter
                 startedAt,
                 ConversionErrorCode.InvalidOrMalformedInput,
                 "The source file appears to be corrupted or is not a valid image.");
+        }
+        catch (MagickCoderErrorException ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "Image decoder/encoder error for conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.InvalidOrMalformedInput,
+                "The source file appears to be corrupted or is not a valid image.");
+        }
+        catch (MagickResourceLimitErrorException ex)
+        {
+            DeleteIncompleteOutput(outputPath, outputCreated);
+            _logger.LogWarning(ex, "Image resource limit exceeded during conversion {RequestId}.", request.Id);
+
+            return CreateResult(
+                request,
+                ConversionStatus.Failed,
+                startedAt,
+                ConversionErrorCode.ImageDimensionsExceeded,
+                "The image is too large to process within available memory.");
         }
         catch (OutOfMemoryException ex)
         {
@@ -338,26 +381,38 @@ public sealed class ImageSharpConverter : IFileConverter
         }
     }
 
-    private static IImageEncoder GetEncoder(string formatId)
+    private static MagickFormat ConfigureEncoder(MagickImage image, string formatId)
     {
         return formatId.ToLowerInvariant() switch
         {
-            "png" => new PngEncoder(),
+            "png" => MagickFormat.Png,
 
-            "jpeg" => new JpegEncoder
-            {
-                Quality = 85
-            },
+            "jpeg" => ConfigureQuality(image, 85, MagickFormat.Jpeg),
 
-            "webp" => new WebpEncoder
-            {
-                Quality = 80
-            },
+            "webp" => ConfigureQuality(image, 80, MagickFormat.WebP),
 
-            "bmp" => new BmpEncoder(),
+            "bmp" => MagickFormat.Bmp,
 
             _ => throw new NotSupportedException(
                 $"The image format '{formatId}' is not supported.")
+        };
+    }
+
+    private static MagickFormat ConfigureQuality(MagickImage image, uint quality, MagickFormat format)
+    {
+        image.Quality = quality;
+        return format;
+    }
+
+    internal static string? NormalizeFormatId(MagickFormat format)
+    {
+        return format switch
+        {
+            MagickFormat.Jpeg or MagickFormat.Jpg or MagickFormat.Jpe or MagickFormat.Pjpeg => "jpeg",
+            MagickFormat.Png or MagickFormat.Png00 or MagickFormat.Png8 or MagickFormat.Png24 or MagickFormat.Png32 or MagickFormat.Png48 or MagickFormat.Png64 => "png",
+            MagickFormat.WebP => "webp",
+            MagickFormat.Bmp or MagickFormat.Bmp2 or MagickFormat.Bmp3 => "bmp",
+            _ => null
         };
     }
 

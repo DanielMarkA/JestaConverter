@@ -1,27 +1,27 @@
+using ImageMagick;
 using JestaConverter.Core.Enums;
 using JestaConverter.Core.Interfaces;
 using JestaConverter.Core.Models;
+using JestaConverter.Infrastructure.Converters.Images;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
 
 namespace JestaConverter.Infrastructure.Services;
 
-public sealed class ImageSharpFormatDetector : IFileFormatDetector
+public sealed class MagickNetFormatDetector : IFileFormatDetector
 {
     private readonly IConversionService _conversionService;
     private readonly ConversionWorkflowOptions _options;
-    private readonly ILogger<ImageSharpFormatDetector> _logger;
+    private readonly ILogger<MagickNetFormatDetector> _logger;
 
-    public ImageSharpFormatDetector(
+    public MagickNetFormatDetector(
         IConversionService conversionService,
         ConversionWorkflowOptions? options = null,
-        ILogger<ImageSharpFormatDetector>? logger = null)
+        ILogger<MagickNetFormatDetector>? logger = null)
     {
         _conversionService = conversionService ?? throw new ArgumentNullException(nameof(conversionService));
         _options = options ?? new ConversionWorkflowOptions();
-        _logger = logger ?? NullLogger<ImageSharpFormatDetector>.Instance;
+        _logger = logger ?? NullLogger<MagickNetFormatDetector>.Instance;
     }
 
     public async Task<FileDetectionResult> DetectAsync(
@@ -39,6 +39,8 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var fileInfo = new FileInfo(filePath);
             if (fileInfo.Length == 0)
             {
@@ -55,16 +57,16 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
                 bufferSize: 4096,
                 options: FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-            ImageInfo? imageInfo = await Image.IdentifyAsync(stream, cancellationToken);
-            IImageFormat? imageFormat = imageInfo?.Metadata.DecodedImageFormat;
-            if (imageInfo is null || imageFormat is null)
+            var imageInfo = new MagickImageInfo(stream);
+            string? normalizedId = MagickNetImageConverter.NormalizeFormatId(imageInfo.Format);
+            if (normalizedId is null)
             {
                 return FileDetectionResult.Unsupported(
                     "This file format is not supported.",
                     ConversionErrorCode.UnsupportedSourceFormat);
             }
 
-            if (imageInfo.Width <= 0 || imageInfo.Height <= 0)
+            if (imageInfo.Width == 0 || imageInfo.Height == 0)
             {
                 _logger.LogWarning(
                     "Detected invalid image dimensions ({Width}x{Height}) during format detection.",
@@ -77,8 +79,8 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
             }
 
             long pixelCount = (long)imageInfo.Width * imageInfo.Height;
-            if (imageInfo.Width > _options.MaxImageDimension ||
-                imageInfo.Height > _options.MaxImageDimension ||
+            if (imageInfo.Width > (uint)_options.MaxImageDimension ||
+                imageInfo.Height > (uint)_options.MaxImageDimension ||
                 pixelCount > _options.MaxImagePixelCount)
             {
                 _logger.LogWarning(
@@ -94,7 +96,6 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
                     ConversionErrorCode.ImageDimensionsExceeded);
             }
 
-            string normalizedId = NormalizeFormatId(imageFormat.Name);
             SupportedFormat? matchedFormat = _conversionService
                 .GetSupportedFormats()
                 .FirstOrDefault(format =>
@@ -107,24 +108,38 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
                     ConversionErrorCode.UnsupportedSourceFormat);
             }
 
-            return FileDetectionResult.Supported(matchedFormat, imageInfo.Width, imageInfo.Height);
+            return FileDetectionResult.Supported(matchedFormat, (int)imageInfo.Width, (int)imageInfo.Height);
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (UnknownImageFormatException)
+        catch (MagickMissingDelegateErrorException)
         {
             return FileDetectionResult.Unsupported(
                 "This file format is not supported.",
                 ConversionErrorCode.UnsupportedSourceFormat);
         }
-        catch (InvalidImageContentException ex)
+        catch (MagickCorruptImageErrorException ex)
         {
             _logger.LogWarning(ex, "Invalid image content encountered during format detection.");
             return FileDetectionResult.Unsupported(
                 "The file appears to be corrupted or is not a valid image.",
                 ConversionErrorCode.InvalidOrMalformedInput);
+        }
+        catch (MagickCoderErrorException ex)
+        {
+            _logger.LogWarning(ex, "Image decoder error encountered during format detection.");
+            return FileDetectionResult.Unsupported(
+                "The file appears to be corrupted or is not a valid image.",
+                ConversionErrorCode.InvalidOrMalformedInput);
+        }
+        catch (MagickResourceLimitErrorException ex)
+        {
+            _logger.LogWarning(ex, "Image resource limit exceeded during format detection.");
+            return FileDetectionResult.Unsupported(
+                $"Image dimensions exceed the maximum allowed limit ({_options.MaxImageDimension:N0}px per side / {_options.MaxImagePixelCount / 1_000_000:N0} MP).",
+                ConversionErrorCode.ImageDimensionsExceeded);
         }
         catch (IOException ex)
         {
@@ -147,17 +162,5 @@ public sealed class ImageSharpFormatDetector : IFileFormatDetector
                 "The file appears to be corrupted or is not a valid image.",
                 ConversionErrorCode.InvalidOrMalformedInput);
         }
-    }
-
-    private static string NormalizeFormatId(string imageSharpName)
-    {
-        return imageSharpName.ToLowerInvariant() switch
-        {
-            "jpg" or "jpeg" => "jpeg",
-            "png" => "png",
-            "webp" => "webp",
-            "bmp" => "bmp",
-            var other => other
-        };
     }
 }
