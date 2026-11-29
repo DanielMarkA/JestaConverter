@@ -1,4 +1,6 @@
 
+using JestaConverter.Core.Models;
+
 namespace JestaConverter.Core.Interfaces;
 
 public interface ITemporaryFileManager
@@ -8,6 +10,8 @@ public interface ITemporaryFileManager
     string CreateOutputFilePath(string originalFileName, string targetExtension);
 
     bool IsManagedFile(string filePath);
+
+    TemporaryStorageSummary GetStorageSummary();
 
     Task DeleteFileAsync(string filePath);
 

@@ -1,5 +1,6 @@
 
 using JestaConverter.Core.Interfaces;
+using JestaConverter.Core.Models;
 
 namespace JestaConverter.Infrastructure.Services;
 
@@ -66,6 +67,19 @@ public sealed class TemporaryFileManager : ITemporaryFileManager, IAsyncDisposab
         {
             return false;
         }
+    }
+
+    public TemporaryStorageSummary GetStorageSummary()
+    {
+        (int inputCount, long inputBytes) = InspectDirectory(_inputDirectory);
+        (int outputCount, long outputBytes) = InspectDirectory(_outputDirectory);
+
+        return new TemporaryStorageSummary
+        {
+            InputFileCount = inputCount,
+            OutputFileCount = outputCount,
+            TotalSizeBytes = inputBytes + outputBytes
+        };
     }
 
     public async Task DeleteFileAsync(string filePath)
@@ -153,6 +167,43 @@ public sealed class TemporaryFileManager : ITemporaryFileManager, IAsyncDisposab
         }
 
         return normalized.ToLowerInvariant();
+    }
+
+    private static (int Count, long TotalBytes) InspectDirectory(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return (0, 0);
+        }
+
+        int count = 0;
+        long totalBytes = 0;
+
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    var info = new FileInfo(file);
+                    if (info.Exists)
+                    {
+                        count++;
+                        totalBytes += info.Length;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Skip files concurrently removed or locked.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (count, totalBytes);
+        }
+
+        return (count, totalBytes);
     }
 
     private bool IsInsideRootDirectory(string fullPath)

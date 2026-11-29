@@ -1,4 +1,5 @@
 
+using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.Services;
 using Xunit;
 
@@ -137,5 +138,45 @@ public class TemporaryFileManagerTests
         {
             await manager.CleanupAsync();
         }
+    }
+
+    [Fact]
+    public async Task GetStorageSummary_ShouldTrackInputsOutputsAndTotalBytes()
+    {
+        var manager = new TemporaryFileManager();
+
+        try
+        {
+            TemporaryStorageSummary initial = manager.GetStorageSummary();
+            Assert.Equal(0, initial.TotalFileCount);
+            Assert.Equal(0, initial.TotalSizeBytes);
+
+            string inputPath = manager.CreateInputFilePath("photo.png");
+            string outputPath = manager.CreateOutputFilePath("photo.png", ".webp");
+
+            await File.WriteAllBytesAsync(inputPath, new byte[120]);
+            await File.WriteAllBytesAsync(outputPath, new byte[45]);
+
+            TemporaryStorageSummary active = manager.GetStorageSummary();
+            Assert.Equal(1, active.InputFileCount);
+            Assert.Equal(1, active.OutputFileCount);
+            Assert.Equal(2, active.TotalFileCount);
+            Assert.Equal(165, active.TotalSizeBytes);
+
+            await manager.DeleteFileAsync(outputPath);
+
+            TemporaryStorageSummary afterDelete = manager.GetStorageSummary();
+            Assert.Equal(1, afterDelete.InputFileCount);
+            Assert.Equal(0, afterDelete.OutputFileCount);
+            Assert.Equal(120, afterDelete.TotalSizeBytes);
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+
+        TemporaryStorageSummary afterCleanup = manager.GetStorageSummary();
+        Assert.Equal(0, afterCleanup.TotalFileCount);
+        Assert.Equal(0, afterCleanup.TotalSizeBytes);
     }
 }
