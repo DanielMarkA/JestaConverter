@@ -38,6 +38,7 @@
         drawerBackdrop: document.getElementById("jc-drawer-backdrop"),
         sidebar: document.getElementById("jc-sidebar"),
         main: document.getElementById("main-content"),
+        historyCount: document.getElementById("jc-history-count"),
         headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceLabel: document.getElementById("jc-source-label"),
@@ -434,31 +435,82 @@
 
         var startedAt = performance.now();
         var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
+        var currentStaged = state.stagedFile;
+        var currentTarget = state.selectedTarget;
 
         Promise.resolve()
             .then(function () {
-                return engine.convert(state.stagedFile, state.selectedTarget, signal);
+                return engine.convert(currentStaged, currentTarget, signal);
             })
             .then(function (result) {
                 if (!result || !result.blob) {
                     throw new Error("Conversion did not produce output data.");
                 }
                 var outputUrl = URL.createObjectURL(result.blob);
+                var outputFileName = result.fileName || buildOutputFileName(currentStaged.name, currentTarget);
+                var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
                 state.lastResult = {
                     status: "completed",
                     outputBlob: result.blob,
                     outputUrl: outputUrl,
-                    outputFileName: result.fileName || buildOutputFileName(state.stagedFile.name, state.selectedTarget),
+                    outputFileName: outputFileName,
                     outputSizeBytes: result.blob.size,
-                    durationMs: typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt)
+                    durationMs: durationMs
                 };
+
+                recordHistoryEntry({
+                    sourceFileName: currentStaged.name,
+                    sourceFormatId: currentStaged.format.id,
+                    sourceFormatName: currentStaged.format.displayName,
+                    targetFormatId: currentTarget.id,
+                    targetFormatName: currentTarget.displayName,
+                    width: currentStaged.width,
+                    height: currentStaged.height,
+                    sourceSizeBytes: currentStaged.size,
+                    outputSizeBytes: result.blob.size,
+                    outputFileName: outputFileName,
+                    durationMs: durationMs,
+                    status: "completed",
+                    outputBlob: result.blob
+                });
             })
             .catch(function (err) {
                 if (err && err.name === "AbortError") {
                     state.lastResult = { status: "cancelled" };
+                    recordHistoryEntry({
+                        sourceFileName: currentStaged.name,
+                        sourceFormatId: currentStaged.format.id,
+                        sourceFormatName: currentStaged.format.displayName,
+                        targetFormatId: currentTarget.id,
+                        targetFormatName: currentTarget.displayName,
+                        width: currentStaged.width,
+                        height: currentStaged.height,
+                        sourceSizeBytes: currentStaged.size,
+                        outputSizeBytes: null,
+                        outputFileName: null,
+                        durationMs: performance.now() - startedAt,
+                        status: "cancelled",
+                        outputBlob: null
+                    });
                 } else {
                     state.errorMessage = (err && err.userMessage) || "The image could not be converted. Please try again.";
                     state.errorHint = (err && err.userHint) || "Your original file was not modified. Retry or pick another target format.";
+                    recordHistoryEntry({
+                        sourceFileName: currentStaged.name,
+                        sourceFormatId: currentStaged.format.id,
+                        sourceFormatName: currentStaged.format.displayName,
+                        targetFormatId: currentTarget.id,
+                        targetFormatName: currentTarget.displayName,
+                        width: currentStaged.width,
+                        height: currentStaged.height,
+                        sourceSizeBytes: currentStaged.size,
+                        outputSizeBytes: null,
+                        outputFileName: null,
+                        durationMs: performance.now() - startedAt,
+                        status: "failed",
+                        errorMessage: state.errorMessage,
+                        outputBlob: null
+                    });
                 }
             })
             .finally(function () {
@@ -1040,6 +1092,38 @@
         });
     }
 
+    function updateHistoryBadge(count) {
+        if (!els.historyCount) {
+            return;
+        }
+        var n = Number(count) || 0;
+        els.historyCount.hidden = n <= 0;
+        els.historyCount.textContent = String(n);
+        els.historyCount.setAttribute("aria-label", n + " session conversions");
+    }
+
+    function refreshHistoryCount() {
+        if (!window.JestaLocalHistory) {
+            return;
+        }
+        window.JestaLocalHistory.getCount().then(updateHistoryBadge).catch(function () {
+            updateHistoryBadge(0);
+        });
+    }
+
+    function recordHistoryEntry(entry) {
+        if (!window.JestaLocalHistory) {
+            return;
+        }
+        window.JestaLocalHistory.add(entry).then(function (res) {
+            if (res && typeof res.count === "number") {
+                updateHistoryBadge(res.count);
+            }
+        }).catch(function () {
+            // Non-fatal: conversion output is still directly downloadable in-page.
+        });
+    }
+
     initFromQuery();
     bindEvents();
     if (window.JestaConverterEngine && typeof window.JestaConverterEngine.onStatusChange === "function") {
@@ -1049,6 +1133,15 @@
                 render();
             }
         });
+    }
+    if (window.JestaLocalHistory) {
+        window.JestaLocalHistory.init().then(function (info) {
+            if (info && typeof info.count === "number") {
+                updateHistoryBadge(info.count);
+            }
+        }).catch(function () {
+        });
+        window.JestaLocalHistory.onChange(refreshHistoryCount);
     }
     render();
 })();
