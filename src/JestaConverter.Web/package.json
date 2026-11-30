@@ -5,13 +5,15 @@
   "main": "index.js",
   "scripts": {
     "tailwind:watch": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --watch",
-    "tailwind:build": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --minify"
+    "tailwind:build": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --minify",
+    "wasm:sync": "node scripts/sync-wasm.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "@imagemagick/magick-wasm": "^0.0.46",
     "@tailwindcss/cli": "^4.3.5",
     "tailwindcss": "^4.3.5"
   }
