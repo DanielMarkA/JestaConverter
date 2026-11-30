@@ -8,8 +8,8 @@ public static class StaticWorkbenchEndpoints
 
     public static IEndpointRouteBuilder MapStaticWorkbenchEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        // Endpoint routing matches both /converter and /converter/ with a single route template.
         endpoints.MapGet("/converter", ServeStaticConverter);
-        endpoints.MapGet("/converter/", ServeStaticConverter);
 
         return endpoints;
     }
