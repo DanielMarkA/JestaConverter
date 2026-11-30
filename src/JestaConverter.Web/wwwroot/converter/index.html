@@ -147,6 +147,7 @@
                 <header class="jc-page-header">
                     <div class="jc-min-w-0">
                         <h1 class="jc-page-title">Image Converter</h1>
+                        <p class="jc-page-subtitle">Convert images in your browser and save the results to your device. Your files and filenames are never uploaded.</p>
                     </div>
 
                     <div class="jc-header-pills">
@@ -208,8 +209,8 @@
                             <!-- Validating state -->
                             <div class="jc-well-empty" id="jc-well-validating" role="status" aria-live="polite" hidden>
                                 <div class="jc-spinner" aria-hidden="true"></div>
-                                <p class="jc-drop-heading">Inspecting file bytes…</p>
-                                <p class="jc-drop-sub">Checking file size and verifying image signature locally.</p>
+                                <p class="jc-drop-heading" id="jc-validating-heading">Inspecting file bytes…</p>
+                                <p class="jc-drop-sub" id="jc-validating-sub">Checking file size and verifying image signature locally.</p>
                             </div>
 
                             <!-- Staged proof preview -->
@@ -341,6 +342,9 @@
         </main>
     </div>
 
+    <script src="/js/sw-register.js" defer></script>
+    <script src="/js/local-history-store.js" defer></script>
+    <script src="/converter/converter-engine.js" defer></script>
     <script src="/converter/converter.js" defer></script>
 </body>
 </html>

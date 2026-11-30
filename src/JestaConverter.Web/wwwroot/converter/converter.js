@@ -22,6 +22,7 @@
         selectedTarget: null,
         isValidating: false,
         isConverting: false,
+        engineStatus: "idle",
         lastResult: null, // { outputBlob, outputUrl, outputFileName, outputSizeBytes, durationMs, status }
         errorMessage: null,
         errorHint: null,
@@ -37,6 +38,7 @@
         drawerBackdrop: document.getElementById("jc-drawer-backdrop"),
         sidebar: document.getElementById("jc-sidebar"),
         main: document.getElementById("main-content"),
+        historyCount: document.getElementById("jc-history-count"),
         headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceLabel: document.getElementById("jc-source-label"),
@@ -50,6 +52,8 @@
         wellEmpty: document.getElementById("jc-well-empty"),
         dropHeading: document.getElementById("jc-drop-heading"),
         wellValidating: document.getElementById("jc-well-validating"),
+        validatingHeading: document.getElementById("jc-validating-heading"),
+        validatingSub: document.getElementById("jc-validating-sub"),
         proofStage: document.getElementById("jc-proof-stage"),
         proofImg: document.getElementById("jc-proof-img"),
         dropScrim: document.getElementById("jc-drop-scrim"),
@@ -302,57 +306,81 @@
         }
 
         state.isValidating = true;
+        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
         render();
 
         var previewUrl = URL.createObjectURL(file);
+        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
+        var engine = window.JestaConverterEngine;
 
-        readHeaderBytes(file).then(function (headerBytes) {
-            var detected = detectFormatFromMagicBytes(headerBytes);
-            if (!detected) {
+        var inspectPromise = (engine && typeof engine.inspect === "function")
+            ? engine.inspect(file, signal).then(function (info) {
+                var detected = findFormatById(info && info.formatId);
+                if (!detected) {
+                    throw {
+                        userMessage: "Unsupported or unrecognized image format.",
+                        userHint: "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + "."
+                    };
+                }
+                return {
+                    format: detected,
+                    width: info.width,
+                    height: info.height
+                };
+            })
+            : readHeaderBytes(file).then(function (headerBytes) {
+                var detected = detectFormatFromMagicBytes(headerBytes);
+                if (!detected) {
+                    throw {
+                        userMessage: "Unsupported or unrecognized image format.",
+                        userHint: "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + "."
+                    };
+                }
+                return readImageDimensions(file, previewUrl).then(function (dims) {
+                    return { format: detected, width: dims.width, height: dims.height };
+                });
+            });
+
+        inspectPromise.then(function (inspected) {
+            if (!inspected.width || !inspected.height) {
                 throw {
-                    userMessage: "Unsupported or unrecognized image format.",
-                    userHint: "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + "."
+                    userMessage: "The image dimensions could not be verified.",
+                    userHint: "The file may be damaged or incomplete."
+                };
+            }
+            if (inspected.width > MAX_IMAGE_DIMENSION || inspected.height > MAX_IMAGE_DIMENSION) {
+                throw {
+                    userMessage: "Image dimensions exceed the " + MAX_IMAGE_DIMENSION.toLocaleString() + " px side limit.",
+                    userHint: "Resize the image before converting."
+                };
+            }
+            if ((inspected.width * inspected.height) > MAX_IMAGE_PIXELS) {
+                throw {
+                    userMessage: "Image exceeds the 100 megapixel safety limit.",
+                    userHint: "Resize the image to stay within browser memory limits."
                 };
             }
 
-            return readImageDimensions(file, previewUrl).then(function (dims) {
-                if (!dims.width || !dims.height) {
-                    throw {
-                        userMessage: "The image dimensions could not be verified.",
-                        userHint: "The file may be damaged or incomplete."
-                    };
-                }
-                if (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION) {
-                    throw {
-                        userMessage: "Image dimensions exceed the " + MAX_IMAGE_DIMENSION.toLocaleString() + " px side limit.",
-                        userHint: "Resize the image before converting."
-                    };
-                }
-                if ((dims.width * dims.height) > MAX_IMAGE_PIXELS) {
-                    throw {
-                        userMessage: "Image exceeds the 100 megapixel safety limit.",
-                        userHint: "Resize the image to stay within browser memory limits."
-                    };
-                }
-
-                revokeStagedPreview();
-                state.stagedFile = {
-                    file: file,
-                    name: file.name,
-                    size: file.size,
-                    format: detected,
-                    width: dims.width,
-                    height: dims.height,
-                    previewUrl: previewUrl
-                };
-                state.compatibleTargets = FORMATS.filter(function (f) {
-                    return f.id !== detected.id;
-                });
-                state.selectedTarget = selectInitialTarget(state.compatibleTargets, state.preferredTarget);
+            revokeStagedPreview();
+            state.stagedFile = {
+                file: file,
+                name: file.name,
+                size: file.size,
+                format: inspected.format,
+                width: inspected.width,
+                height: inspected.height,
+                previewUrl: previewUrl
+            };
+            state.compatibleTargets = FORMATS.filter(function (f) {
+                return f.id !== inspected.format.id;
             });
+            state.selectedTarget = selectInitialTarget(state.compatibleTargets, state.preferredTarget);
         }).catch(function (err) {
             URL.revokeObjectURL(previewUrl);
-            if (err && err.userMessage) {
+            if (err && err.name === "AbortError") {
+                state.errorMessage = "File validation was cancelled.";
+                state.errorHint = "Choose a file again whenever you're ready.";
+            } else if (err && err.userMessage) {
                 state.errorMessage = err.userMessage;
                 state.errorHint = err.userHint || null;
             } else {
@@ -361,6 +389,7 @@
             }
         }).finally(function () {
             state.isValidating = false;
+            state.activeAbortController = null;
             els.fileInput.value = "";
             render();
         });
@@ -406,31 +435,82 @@
 
         var startedAt = performance.now();
         var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
+        var currentStaged = state.stagedFile;
+        var currentTarget = state.selectedTarget;
 
         Promise.resolve()
             .then(function () {
-                return engine.convert(state.stagedFile, state.selectedTarget, signal);
+                return engine.convert(currentStaged, currentTarget, signal);
             })
             .then(function (result) {
                 if (!result || !result.blob) {
                     throw new Error("Conversion did not produce output data.");
                 }
                 var outputUrl = URL.createObjectURL(result.blob);
+                var outputFileName = result.fileName || buildOutputFileName(currentStaged.name, currentTarget);
+                var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
                 state.lastResult = {
                     status: "completed",
                     outputBlob: result.blob,
                     outputUrl: outputUrl,
-                    outputFileName: result.fileName || buildOutputFileName(state.stagedFile.name, state.selectedTarget),
+                    outputFileName: outputFileName,
                     outputSizeBytes: result.blob.size,
-                    durationMs: typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt)
+                    durationMs: durationMs
                 };
+
+                recordHistoryEntry({
+                    sourceFileName: currentStaged.name,
+                    sourceFormatId: currentStaged.format.id,
+                    sourceFormatName: currentStaged.format.displayName,
+                    targetFormatId: currentTarget.id,
+                    targetFormatName: currentTarget.displayName,
+                    width: currentStaged.width,
+                    height: currentStaged.height,
+                    sourceSizeBytes: currentStaged.size,
+                    outputSizeBytes: result.blob.size,
+                    outputFileName: outputFileName,
+                    durationMs: durationMs,
+                    status: "completed",
+                    outputBlob: result.blob
+                });
             })
             .catch(function (err) {
                 if (err && err.name === "AbortError") {
                     state.lastResult = { status: "cancelled" };
+                    recordHistoryEntry({
+                        sourceFileName: currentStaged.name,
+                        sourceFormatId: currentStaged.format.id,
+                        sourceFormatName: currentStaged.format.displayName,
+                        targetFormatId: currentTarget.id,
+                        targetFormatName: currentTarget.displayName,
+                        width: currentStaged.width,
+                        height: currentStaged.height,
+                        sourceSizeBytes: currentStaged.size,
+                        outputSizeBytes: null,
+                        outputFileName: null,
+                        durationMs: performance.now() - startedAt,
+                        status: "cancelled",
+                        outputBlob: null
+                    });
                 } else {
                     state.errorMessage = (err && err.userMessage) || "The image could not be converted. Please try again.";
                     state.errorHint = (err && err.userHint) || "Your original file was not modified. Retry or pick another target format.";
+                    recordHistoryEntry({
+                        sourceFileName: currentStaged.name,
+                        sourceFormatId: currentStaged.format.id,
+                        sourceFormatName: currentStaged.format.displayName,
+                        targetFormatId: currentTarget.id,
+                        targetFormatName: currentTarget.displayName,
+                        width: currentStaged.width,
+                        height: currentStaged.height,
+                        sourceSizeBytes: currentStaged.size,
+                        outputSizeBytes: null,
+                        outputFileName: null,
+                        durationMs: performance.now() - startedAt,
+                        status: "failed",
+                        errorMessage: state.errorMessage,
+                        outputBlob: null
+                    });
                 }
             })
             .finally(function () {
@@ -552,6 +632,15 @@
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
+        if (state.isValidating && els.validatingHeading && els.validatingSub) {
+            if (state.engineStatus === "loading") {
+                els.validatingHeading.textContent = "Preparing local engine…";
+                els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
+            } else {
+                els.validatingHeading.textContent = "Inspecting file bytes…";
+                els.validatingSub.textContent = "Checking file size and verifying image signature locally.";
+            }
+        }
         els.proofStage.hidden = state.isValidating || !staged;
         els.wellEmpty.hidden = state.isValidating || Boolean(staged);
         els.dropScrim.hidden = !(staged && state.dragDepth > 0 && !busy);
@@ -795,7 +884,9 @@
             convRow.className = "jc-status-card-cobalt-row";
             convRow.appendChild(createSvgIcon('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'));
             var convSpan = document.createElement("span");
-            convSpan.textContent = "Converting " + staged.format.displayName + " to " + state.selectedTarget.displayName + "…";
+            convSpan.textContent = state.engineStatus === "loading"
+                ? "Preparing local engine…"
+                : "Converting " + staged.format.displayName + " to " + state.selectedTarget.displayName + "…";
             convRow.appendChild(convSpan);
             var bar = document.createElement("div");
             bar.className = "jc-progress-bar";
@@ -809,7 +900,9 @@
             valRow.className = "jc-status-card-cobalt-row";
             valRow.appendChild(createSvgIcon('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'));
             var valSpan = document.createElement("span");
-            valSpan.textContent = "Verifying file signature…";
+            valSpan.textContent = state.engineStatus === "loading"
+                ? "Preparing local engine…"
+                : "Verifying file signature…";
             valRow.appendChild(valSpan);
             var valBar = document.createElement("div");
             valBar.className = "jc-progress-bar";
@@ -999,7 +1092,56 @@
         });
     }
 
+    function updateHistoryBadge(count) {
+        if (!els.historyCount) {
+            return;
+        }
+        var n = Number(count) || 0;
+        els.historyCount.hidden = n <= 0;
+        els.historyCount.textContent = String(n);
+        els.historyCount.setAttribute("aria-label", n + " session conversions");
+    }
+
+    function refreshHistoryCount() {
+        if (!window.JestaLocalHistory) {
+            return;
+        }
+        window.JestaLocalHistory.getCount().then(updateHistoryBadge).catch(function () {
+            updateHistoryBadge(0);
+        });
+    }
+
+    function recordHistoryEntry(entry) {
+        if (!window.JestaLocalHistory) {
+            return;
+        }
+        window.JestaLocalHistory.add(entry).then(function (res) {
+            if (res && typeof res.count === "number") {
+                updateHistoryBadge(res.count);
+            }
+        }).catch(function () {
+            // Non-fatal: conversion output is still directly downloadable in-page.
+        });
+    }
+
     initFromQuery();
     bindEvents();
+    if (window.JestaConverterEngine && typeof window.JestaConverterEngine.onStatusChange === "function") {
+        window.JestaConverterEngine.onStatusChange(function (status) {
+            state.engineStatus = status;
+            if (isBusy()) {
+                render();
+            }
+        });
+    }
+    if (window.JestaLocalHistory) {
+        window.JestaLocalHistory.init().then(function (info) {
+            if (info && typeof info.count === "number") {
+                updateHistoryBadge(info.count);
+            }
+        }).catch(function () {
+        });
+        window.JestaLocalHistory.onChange(refreshHistoryCount);
+    }
     render();
 })();

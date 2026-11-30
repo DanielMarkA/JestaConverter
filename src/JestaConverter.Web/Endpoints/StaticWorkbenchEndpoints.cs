@@ -5,18 +5,26 @@ namespace JestaConverter.Web.Endpoints;
 public static class StaticWorkbenchEndpoints
 {
     public const string ConverterIndexRelativePath = "converter/index.html";
+    public const string HistoryIndexRelativePath = "history/index.html";
 
     public static IEndpointRouteBuilder MapStaticWorkbenchEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        // Endpoint routing matches both /converter and /converter/ with a single route template.
-        endpoints.MapGet("/converter", ServeStaticConverter);
+        // Endpoint routing matches both /route and /route/ with a single route template.
+        endpoints.MapGet("/converter", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, ConverterIndexRelativePath));
+
+        endpoints.MapGet("/history", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, HistoryIndexRelativePath));
 
         return endpoints;
     }
 
-    private static IResult ServeStaticConverter(HttpContext httpContext, IWebHostEnvironment environment)
+    private static IResult ServeStaticHtml(
+        HttpContext httpContext,
+        IWebHostEnvironment environment,
+        string relativePath)
     {
-        IFileInfo fileInfo = environment.WebRootFileProvider.GetFileInfo(ConverterIndexRelativePath);
+        IFileInfo fileInfo = environment.WebRootFileProvider.GetFileInfo(relativePath);
         if (!fileInfo.Exists || fileInfo.IsDirectory)
         {
             return Results.NotFound();

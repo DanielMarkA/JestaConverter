@@ -31,6 +31,15 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
+    public void HistoryRazorComponent_MovesOffPublicHistoryRoute()
+    {
+        var routes = typeof(History).GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToArray();
+
+        Assert.DoesNotContain("/history", routes);
+        Assert.Contains("/self-hosted/history", routes);
+    }
+
+    [Fact]
     public void MapConversionEndpoints_SkipsRouteRegistration_WhenDisabled()
     {
         var app = WebApplication.CreateBuilder().Build();
@@ -64,7 +73,7 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
-    public void MapStaticWorkbenchEndpoints_RegistersConverterRoutes()
+    public void MapStaticWorkbenchEndpoints_RegistersConverterAndHistoryRoutes()
     {
         var app = WebApplication.CreateBuilder().Build();
         app.MapStaticWorkbenchEndpoints();
@@ -75,8 +84,9 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Single(routePatterns);
+        Assert.Equal(2, routePatterns.Count);
         Assert.Contains("/converter", routePatterns);
+        Assert.Contains("/history", routePatterns);
     }
 
     [Fact]
@@ -100,7 +110,123 @@ public class StaticWorkbenchTests
         Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter.css", html, StringComparison.Ordinal);
         Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
+        Assert.Contains("/js/local-history-store.js", html, StringComparison.Ordinal);
+        Assert.Contains("/converter/converter-engine.js", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter.js", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StaticHistoryPageAndStore_UseSameOriginAssetsAndSessionCookieGate()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string htmlPath = Path.Combine(wwwroot, "history", "index.html");
+        Assert.True(File.Exists(htmlPath), $"Expected static history HTML at {htmlPath}");
+
+        string html = File.ReadAllText(htmlPath);
+        Assert.DoesNotContain("blazor.web.js", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("_framework/", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("MudBlazor", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("http://", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
+        Assert.Contains("/converter/converter.css", html, StringComparison.Ordinal);
+        Assert.Contains("/history/history.css", html, StringComparison.Ordinal);
+        Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
+        Assert.Contains("/js/local-history-store.js", html, StringComparison.Ordinal);
+        Assert.Contains("/history/history.js", html, StringComparison.Ordinal);
+
+        string storePath = Path.Combine(wwwroot, "js", "local-history-store.js");
+        Assert.True(File.Exists(storePath), $"Expected local history store at {storePath}");
+
+        string storeJs = File.ReadAllText(storePath);
+        Assert.Contains("\"jestaconverter-local\"", storeJs, StringComparison.Ordinal);
+        Assert.Contains("\"jc_browser_session\"", storeJs, StringComparison.Ordinal);
+        Assert.Contains("SameSite=Strict", storeJs, StringComparison.Ordinal);
+        Assert.Contains("MAX_ENTRIES = 100", storeJs, StringComparison.Ordinal);
+        Assert.Contains("URL.createObjectURL", storeJs, StringComparison.Ordinal);
+        Assert.Contains("URL.revokeObjectURL", storeJs, StringComparison.Ordinal);
+        Assert.Contains("pagehide", storeJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("Expires=", storeJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Max-Age=", storeJs, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void WasmWorkerAssets_ExistAndEnforcePhase5Guardrails()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string magickJsPath = Path.Combine(wwwroot, "js", "wasm", "magick-wasm.js");
+        string magickWasmPath = Path.Combine(wwwroot, "js", "wasm", "magick.wasm");
+        string workerPath = Path.Combine(wwwroot, "js", "converter.worker.js");
+        string enginePath = Path.Combine(wwwroot, "converter", "converter-engine.js");
+
+        foreach (string assetPath in new[] { magickJsPath, magickWasmPath, workerPath, enginePath })
+        {
+            Assert.True(File.Exists(assetPath), $"Expected asset at {assetPath}");
+            Assert.True(new FileInfo(assetPath).Length > 0, $"Expected non-empty asset at {assetPath}");
+        }
+
+        string workerJs = File.ReadAllText(workerPath);
+        Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/js/wasm/magick-wasm.js", workerJs, StringComparison.Ordinal);
+        Assert.Contains("/js/wasm/magick.wasm", workerJs, StringComparison.Ordinal);
+        Assert.Contains("MagickImageInfo.create", workerJs, StringComparison.Ordinal);
+        Assert.Contains("50 * 1024 * 1024", workerJs, StringComparison.Ordinal);
+        Assert.Contains("100 * 1024 * 1024", workerJs, StringComparison.Ordinal);
+        Assert.Contains("16384", workerJs, StringComparison.Ordinal);
+        Assert.Contains("100_000_000", workerJs, StringComparison.Ordinal);
+
+        string engineJs = File.ReadAllText(enginePath);
+        Assert.Contains("worker.terminate()", engineJs, StringComparison.Ordinal);
+        Assert.Contains("60000", engineJs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ServiceWorker_PrecachesOfflineWorkbenchAndSkipsBlazorAndApi()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string swPath = Path.Combine(wwwroot, "sw.js");
+        string registerPath = Path.Combine(wwwroot, "js", "sw-register.js");
+        string converterHtmlPath = Path.Combine(wwwroot, "converter", "index.html");
+        string historyHtmlPath = Path.Combine(wwwroot, "history", "index.html");
+
+        Assert.True(File.Exists(swPath), $"Expected service worker at {swPath}");
+        Assert.True(File.Exists(registerPath), $"Expected service worker registration script at {registerPath}");
+
+        string swJs = File.ReadAllText(swPath);
+        string[] expectedPrecacheAssets =
+        [
+            "\"/converter\"",
+            "\"/history\"",
+            "\"/css/tokens.css\"",
+            "\"/js/converter.worker.js\"",
+            "\"/js/wasm/magick-wasm.js\"",
+            "\"/js/wasm/magick.wasm\"",
+            "\"/js/local-history-store.js\"",
+            "\"/fonts/work-sans-latin.woff2\"",
+            "\"/fonts/jetbrains-mono-latin.woff2\""
+        ];
+
+        foreach (string asset in expectedPrecacheAssets)
+        {
+            Assert.Contains(asset, swJs, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("\"/_blazor\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/api/\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("ignoreSearch: true", swJs, StringComparison.Ordinal);
+
+        string converterHtml = File.ReadAllText(converterHtmlPath);
+        string historyHtml = File.ReadAllText(historyHtmlPath);
+        Assert.Contains("/js/sw-register.js", converterHtml, StringComparison.Ordinal);
+        Assert.Contains("/js/sw-register.js", historyHtml, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()
