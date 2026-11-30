@@ -11,7 +11,7 @@
     position: sticky;
     top: 0;
     height: 100vh;
-    border-right: 1px solid #1d2124;
+    border-right: 1px solid var(--jc-rail-border);
     z-index: 40;
 }
 
@@ -54,8 +54,8 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 36px;
-        height: 36px;
+        width: 44px;
+        height: 44px;
         border: 1px solid var(--jc-rail-border);
         border-radius: 6px;
         background: var(--jc-rail-surface);
@@ -70,6 +70,8 @@
         font-size: 16px;
         font-weight: 700;
         letter-spacing: -0.01em;
+        color: var(--jc-rail-text);
+        text-decoration: none;
     }
 
     .jc-sidebar {
