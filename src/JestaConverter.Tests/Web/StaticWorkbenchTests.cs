@@ -186,6 +186,49 @@ public class StaticWorkbenchTests
         Assert.Contains("60000", engineJs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ServiceWorker_PrecachesOfflineWorkbenchAndSkipsBlazorAndApi()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string swPath = Path.Combine(wwwroot, "sw.js");
+        string registerPath = Path.Combine(wwwroot, "js", "sw-register.js");
+        string converterHtmlPath = Path.Combine(wwwroot, "converter", "index.html");
+        string historyHtmlPath = Path.Combine(wwwroot, "history", "index.html");
+
+        Assert.True(File.Exists(swPath), $"Expected service worker at {swPath}");
+        Assert.True(File.Exists(registerPath), $"Expected service worker registration script at {registerPath}");
+
+        string swJs = File.ReadAllText(swPath);
+        string[] expectedPrecacheAssets =
+        [
+            "\"/converter\"",
+            "\"/history\"",
+            "\"/css/tokens.css\"",
+            "\"/js/converter.worker.js\"",
+            "\"/js/wasm/magick-wasm.js\"",
+            "\"/js/wasm/magick.wasm\"",
+            "\"/js/local-history-store.js\"",
+            "\"/fonts/work-sans-latin.woff2\"",
+            "\"/fonts/jetbrains-mono-latin.woff2\""
+        ];
+
+        foreach (string asset in expectedPrecacheAssets)
+        {
+            Assert.Contains(asset, swJs, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("\"/_blazor\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/api/\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("ignoreSearch: true", swJs, StringComparison.Ordinal);
+
+        string converterHtml = File.ReadAllText(converterHtmlPath);
+        string historyHtml = File.ReadAllText(historyHtmlPath);
+        Assert.Contains("/js/sw-register.js", converterHtml, StringComparison.Ordinal);
+        Assert.Contains("/js/sw-register.js", historyHtml, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);
