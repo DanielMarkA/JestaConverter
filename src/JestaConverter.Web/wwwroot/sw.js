@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 
 const PRECACHE_URLS = [
     "/converter",
@@ -36,6 +36,12 @@ function isCacheableStaticPath(pathname) {
         }
     }
     return false;
+}
+
+function isImmutableAsset(pathname) {
+    return pathname.startsWith("/js/wasm/") ||
+        pathname.startsWith("/fonts/") ||
+        pathname === "/favicon.png";
 }
 
 function normalizeCachePath(pathname) {
@@ -93,18 +99,41 @@ self.addEventListener("fetch", (event) => {
 
     const cacheKey = normalizeCachePath(url.pathname);
 
+    if (isImmutableAsset(url.pathname)) {
+        // Cache-first for heavy/immutable assets (WASM binary, fonts, favicon).
+        event.respondWith(
+            caches.open(CACHE_NAME).then(async (cache) => {
+                const cached = await cache.match(cacheKey, { ignoreSearch: true });
+                if (cached) {
+                    return cached;
+                }
+
+                const networkResponse = await fetch(request);
+                if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
+                    cache.put(cacheKey, networkResponse.clone());
+                }
+                return networkResponse;
+            })
+        );
+        return;
+    }
+
+    // Network-first with offline cache fallback for HTML pages, CSS, and app JS.
     event.respondWith(
         caches.open(CACHE_NAME).then(async (cache) => {
-            const cached = await cache.match(cacheKey, { ignoreSearch: true });
-            if (cached) {
-                return cached;
+            try {
+                const networkResponse = await fetch(request);
+                if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
+                    cache.put(cacheKey, networkResponse.clone());
+                }
+                return networkResponse;
+            } catch {
+                const cached = await cache.match(cacheKey, { ignoreSearch: true });
+                if (cached) {
+                    return cached;
+                }
+                throw new Error("Offline and no cached copy available.");
             }
-
-            const networkResponse = await fetch(request);
-            if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
-                cache.put(cacheKey, networkResponse.clone());
-            }
-            return networkResponse;
         })
     );
 });
