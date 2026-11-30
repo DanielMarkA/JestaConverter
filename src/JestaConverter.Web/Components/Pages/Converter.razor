@@ -1,7 +1,9 @@
-@page "/converter"
+@page "/self-hosted/converter"
 @implements IAsyncDisposable
 @inject IConversionService ConversionService
 @inject IConversionWorkflowService WorkflowService
+@inject ServerConversionOptions ServerConversionOptions
+@inject NavigationManager Navigation
 
 <PageTitle>Converter — JestaConverter</PageTitle>
 
@@ -109,6 +111,12 @@
 
     protected override void OnInitialized()
     {
+        if (!ServerConversionOptions.Enabled)
+        {
+            Navigation.NavigateTo("/converter", forceLoad: true, replace: true);
+            return;
+        }
+
         _allSupportedFormats = ConversionService.GetSupportedFormats();
         _supportedFormatCount = _allSupportedFormats.Count;
         long maxMb = Math.Max(1, WorkflowService.MaxUploadFileSizeBytes / (1024 * 1024));

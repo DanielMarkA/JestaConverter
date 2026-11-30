@@ -54,7 +54,7 @@
                             </div>
                         </div>
 
-                        <a href="/converter" class="jc-btn-primary shrink-0">
+                        <a href="/converter" target="_top" class="jc-btn-primary shrink-0">
                             <MudIcon Icon="@Icons.Material.Outlined.Transform" Size="Size.Small" />
                             <span>Launch Converter</span>
                         </a>
@@ -76,6 +76,7 @@
                                     </div>
                                     <div class="mt-3 pt-2.5 border-t border-[var(--jc-border-subtle)]">
                                         <a href="@($"/converter?target={format.Id}")"
+                                           target="_top"
                                            class="text-xs font-semibold text-[var(--jc-cobalt)] hover:underline">
                                             Convert to @format.DisplayName →
                                         </a>
@@ -125,6 +126,7 @@
                                                     else if (isSupported)
                                                     {
                                                         <a href="@($"/converter?target={target.Id}")"
+                                                           target="_top"
                                                            class="jc-matrix-ok jc-mono"
                                                            aria-label="@($"Convert {source.DisplayName} to {target.DisplayName}")"
                                                            title="@($"Open Converter targeting {target.DisplayName}")">

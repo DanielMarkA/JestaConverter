@@ -1,11 +1,21 @@
 using JestaConverter.Core.Interfaces;
+using JestaConverter.Web.Services;
 
 namespace JestaConverter.Web.Endpoints;
 
 public static class ConversionEndpoints
 {
-    public static IEndpointRouteBuilder MapConversionEndpoints(this IEndpointRouteBuilder endpoints)
+    public static IEndpointRouteBuilder MapConversionEndpoints(
+        this IEndpointRouteBuilder endpoints,
+        ServerConversionOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (!options.Enabled)
+        {
+            return endpoints;
+        }
+
         endpoints.MapGet(
             "/api/conversions/staged/{stagedFileId:guid}/preview",
             (Guid stagedFileId, HttpContext httpContext, IConversionWorkflowService workflowService) =>

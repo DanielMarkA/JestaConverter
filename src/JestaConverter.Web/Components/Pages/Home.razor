@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IConversionService ConversionService
 @inject IConversionWorkflowService WorkflowService
+@inject ServerConversionOptions ServerConversionOptions
 @inject NavigationManager Navigation
 
 <PageTitle>JestaConverter — file conversion, kept close to home.</PageTitle>
@@ -19,53 +20,70 @@
             </p>
 
             <div class="landing-actions">
-                <a href="/converter" class="jc-btn-primary">Open Converter</a>
+                <a href="/converter" target="_top" class="jc-btn-primary">Open Converter</a>
                 <a href="/dashboard" class="jc-btn-secondary">Workspace Dashboard</a>
             </div>
         </div>
 
         <div class="jc-panel landing-preview">
             <div class="landing-preview-header">
-                <span class="jc-section-label jc-mono">QUICK DROP · IMAGES</span>
-                <span class="landing-preview-label">Byte-verified on load</span>
+                <span class="jc-section-label jc-mono">@(ServerConversionOptions.Enabled ? "QUICK DROP · IMAGES" : "BROWSER WORKBENCH · IMAGES")</span>
+                <span class="landing-preview-label">@(ServerConversionOptions.Enabled ? "Byte-verified on load" : "Runs locally · No uploads")</span>
             </div>
 
-            <div class="jc-checkerboard-subtle jc-drop-surface landing-drop @(_isDragActive ? "jc-drag-active" : string.Empty)"
-                 @ondragenter="HandleDragEnter"
-                 @ondragleave="HandleDragLeave"
-                 @ondragover="HandleDragOver"
-                 @ondragend="HandleDrop"
-                 @ondrop="HandleDrop">
+            @if (ServerConversionOptions.Enabled)
+            {
+                <div class="jc-checkerboard-subtle jc-drop-surface landing-drop @(_isDragActive ? "jc-drag-active" : string.Empty)"
+                     @ondragenter="HandleDragEnter"
+                     @ondragleave="HandleDragLeave"
+                     @ondragover="HandleDragOver"
+                     @ondragend="HandleDrop"
+                     @ondrop="HandleDrop">
 
-                <InputFile OnChange="HandleQuickDropAsync"
-                           accept="@_acceptAttribute"
-                           disabled="@_isStaging"
-                           class="landing-file-overlay"
-                           aria-label="Drop or choose an image to open in Converter" />
+                    <InputFile OnChange="HandleQuickDropAsync"
+                               accept="@_acceptAttribute"
+                               disabled="@_isStaging"
+                               class="landing-file-overlay"
+                               aria-label="Drop or choose an image to open in Converter" />
 
-                @if (_isStaging)
-                {
-                    <div class="landing-drop-inner" role="status" aria-live="polite">
-                        <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Medium" />
-                        <p class="landing-drop-title">Inspecting file bytes…</p>
-                        <p class="landing-drop-sub">Opening the Converter workbench once verified.</p>
-                    </div>
-                }
-                else
-                {
+                    @if (_isStaging)
+                    {
+                        <div class="landing-drop-inner" role="status" aria-live="polite">
+                            <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Medium" />
+                            <p class="landing-drop-title">Inspecting file bytes…</p>
+                            <p class="landing-drop-sub">Opening the Converter workbench once verified.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="landing-drop-inner">
+                            <div class="landing-drop-icon" aria-hidden="true">
+                                <MudIcon Icon="@Icons.Material.Outlined.AddPhotoAlternate" Size="Size.Medium" Style="color: var(--jc-cobalt);" />
+                            </div>
+                            <p class="landing-drop-title">
+                                @(_isDragActive ? "Release to stage in Converter" : "Drop an image here to start")
+                            </p>
+                            <p class="landing-drop-sub">
+                                Or click to choose a PNG, JPEG, WebP, or BMP file.
+                            </p>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <a href="/converter" target="_top" class="jc-checkerboard-subtle jc-drop-surface landing-drop no-underline" aria-label="Open the browser-only Image Converter">
                     <div class="landing-drop-inner">
                         <div class="landing-drop-icon" aria-hidden="true">
                             <MudIcon Icon="@Icons.Material.Outlined.AddPhotoAlternate" Size="Size.Medium" Style="color: var(--jc-cobalt);" />
                         </div>
-                        <p class="landing-drop-title">
-                            @(_isDragActive ? "Release to stage in Converter" : "Drop an image here to start")
-                        </p>
+                        <p class="landing-drop-title">Open the Image Converter</p>
                         <p class="landing-drop-sub">
-                            Or click to choose a PNG, JPEG, WebP, or BMP file.
+                            Drop PNG, JPEG, WebP, or BMP files directly in the browser workbench — files never leave your device.
                         </p>
                     </div>
-                }
-            </div>
+                </a>
+            }
 
             @if (!string.IsNullOrWhiteSpace(_dropError))
             {
@@ -244,7 +262,7 @@
                 return;
             }
 
-            Navigation.NavigateTo($"/converter?staged={result.File.Id}");
+            Navigation.NavigateTo($"/self-hosted/converter?staged={result.File.Id}");
         }
         catch (OperationCanceledException)
         {

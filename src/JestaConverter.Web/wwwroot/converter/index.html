@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Converter — JestaConverter</title>
+    <meta name="description" content="Convert PNG, JPEG, WebP, and BMP images locally in your browser with zero uploads." />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/converter/converter.css" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <script src="/js/theme.js"></script>
+</head>
+<body>
+    <div class="jc-shell" id="jc-shell">
+        <a href="#main-content" class="jc-skip-link">Skip to main content</a>
+
+        <!-- Mobile header bar -->
+        <header class="jc-mobile-bar">
+            <button type="button"
+                    class="jc-mobile-menu-btn"
+                    id="jc-mobile-menu-btn"
+                    aria-label="Open navigation menu"
+                    aria-expanded="false"
+                    aria-controls="jc-sidebar">
+                <svg id="jc-menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <line x1="3" y1="12" x2="21" y2="12" />
+                    <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+                <svg id="jc-close-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            </button>
+
+            <a href="/" class="jc-mobile-brand">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="2" y="2" width="20" height="20" rx="4" fill="#1e50a2" />
+                    <rect x="6" y="6" width="12" height="12" rx="1.5" stroke="#ffffff" stroke-width="1.8" />
+                    <path d="M9.5 14.5L14.5 9.5M14.5 9.5H10.5M14.5 9.5V13.5" stroke="#7ee2b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>JestaConverter</span>
+            </a>
+        </header>
+
+        <!-- Mobile drawer backdrop -->
+        <div class="jc-drawer-backdrop" id="jc-drawer-backdrop" hidden aria-hidden="true"></div>
+
+        <!-- Sidebar navigation rail -->
+        <aside class="jc-sidebar" id="jc-sidebar" aria-label="Primary navigation">
+            <div class="jc-rail">
+                <div class="jc-rail-top">
+                    <a href="/" class="jc-brand">
+                        <div class="jc-brand-mark" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                                <rect x="2" y="2" width="20" height="20" rx="4" fill="#1e50a2" />
+                                <rect x="6" y="6" width="12" height="12" rx="1.5" stroke="#ffffff" stroke-width="1.8" />
+                                <path d="M9.5 14.5L14.5 9.5M14.5 9.5H10.5M14.5 9.5V13.5" stroke="#7ee2b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="jc-brand-name">JestaConverter</div>
+                        </div>
+                    </a>
+
+                    <nav class="jc-nav" aria-label="Workspace sections">
+                        <a href="/dashboard" class="jc-nav-link">
+                            <span class="jc-nav-left">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="3" y="3" width="7" height="9" rx="1" />
+                                    <rect x="14" y="3" width="7" height="5" rx="1" />
+                                    <rect x="14" y="12" width="7" height="9" rx="1" />
+                                    <rect x="3" y="16" width="7" height="5" rx="1" />
+                                </svg>
+                                <span>Dashboard</span>
+                            </span>
+                        </a>
+
+                        <a href="/converter" class="jc-nav-link jc-nav-active" aria-current="page">
+                            <span class="jc-nav-left">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                                    <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                                </svg>
+                                <span>Converter</span>
+                            </span>
+                        </a>
+
+                        <a href="/tools" class="jc-nav-link">
+                            <span class="jc-nav-left">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                                </svg>
+                                <span>Tools</span>
+                            </span>
+                        </a>
+
+                        <a href="/history" class="jc-nav-link">
+                            <span class="jc-nav-left">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                                    <path d="M3 3v5h5" />
+                                    <path d="M12 7v5l4 2" />
+                                </svg>
+                                <span>History</span>
+                            </span>
+                            <span class="jc-nav-count jc-mono" id="jc-history-count" hidden>0</span>
+                        </a>
+
+                        <a href="/settings" class="jc-nav-link">
+                            <span class="jc-nav-left">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <line x1="4" y1="21" x2="4" y2="14" />
+                                    <line x1="4" y1="10" x2="4" y2="3" />
+                                    <line x1="12" y1="21" x2="12" y2="12" />
+                                    <line x1="12" y1="8" x2="12" y2="3" />
+                                    <line x1="20" y1="21" x2="20" y2="16" />
+                                    <line x1="20" y1="12" x2="20" y2="3" />
+                                    <line x1="1" y1="14" x2="7" y2="14" />
+                                    <line x1="9" y1="8" x2="15" y2="8" />
+                                    <line x1="17" y1="16" x2="23" y2="16" />
+                                </svg>
+                                <span>Settings</span>
+                            </span>
+                        </a>
+                    </nav>
+                </div>
+
+                <div class="jc-rail-footer">
+                    <div class="jc-session-status">
+                        <div class="jc-session-title">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            </svg>
+                            <span>Browser-only</span>
+                        </div>
+                        <p class="jc-session-detail">No uploads · Runs on device</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main workbench content -->
+        <main class="jc-main" id="main-content">
+            <section class="jc-page">
+                <header class="jc-page-header">
+                    <div class="jc-min-w-0">
+                        <h1 class="jc-page-title">Image Converter</h1>
+                    </div>
+
+                    <div class="jc-header-pills">
+                        <span class="jc-pill jc-pill-neutral jc-mono" id="jc-header-pill">
+                            4 formats · Max 50 MB
+                        </span>
+                        <span class="jc-pill jc-pill-neutral jc-mono" id="jc-delta-pill" hidden></span>
+                    </div>
+                </header>
+
+                <div class="jc-workbench">
+                    <!-- Left: Light-Table Drop Well & Proofing Surface -->
+                    <div class="jc-light-table">
+                        <div class="jc-well-header">
+                            <div class="jc-well-title-wrap">
+                                <span id="jc-source-label" class="jc-well-title">Source image</span>
+                                <span id="jc-source-filename-wrap" class="jc-source-filename" hidden>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                        <circle cx="8.5" cy="8.5" r="1.5" />
+                                        <polyline points="21 15 16 10 5 21" />
+                                    </svg>
+                                    <span id="jc-source-filename" class="jc-truncate"></span>
+                                </span>
+                            </div>
+
+                            <div class="jc-well-actions">
+                                <span id="jc-byte-verified-note" class="jc-well-hint">Byte-verified locally</span>
+                                <label for="jc-file-input" id="jc-replace-btn" class="jc-link-action" hidden>Replace file</label>
+                                <button type="button" id="jc-clear-btn" class="jc-clear-action" hidden>Clear</button>
+                            </div>
+                        </div>
+
+                        <div class="jc-well jc-drop-surface jc-checkerboard-subtle jc-well-idle" id="jc-drop-well">
+                            <input type="file"
+                                   id="jc-file-input"
+                                   class="jc-file-overlay"
+                                   accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"
+                                   aria-label="Choose or drop an image file to convert" />
+
+                            <!-- Idle empty state -->
+                            <div class="jc-well-empty" id="jc-well-empty">
+                                <div class="jc-drop-icon-box" aria-hidden="true">
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                        <circle cx="8.5" cy="8.5" r="1.5" />
+                                        <polyline points="21 15 16 10 5 21" />
+                                    </svg>
+                                </div>
+                                <p class="jc-drop-heading" id="jc-drop-heading">Drop an image here to convert</p>
+                                <p class="jc-drop-sub">
+                                    Click anywhere in this area to choose a file. Format is verified from file bytes locally in your browser.
+                                </p>
+                                <div class="jc-drop-cta-wrap">
+                                    <span class="jc-idle-chip">Choose image</span>
+                                </div>
+                            </div>
+
+                            <!-- Validating state -->
+                            <div class="jc-well-empty" id="jc-well-validating" role="status" aria-live="polite" hidden>
+                                <div class="jc-spinner" aria-hidden="true"></div>
+                                <p class="jc-drop-heading">Inspecting file bytes…</p>
+                                <p class="jc-drop-sub">Checking file size and verifying image signature locally.</p>
+                            </div>
+
+                            <!-- Staged proof preview -->
+                            <div class="jc-proof-stage" id="jc-proof-stage" hidden>
+                                <img id="jc-proof-img" class="jc-proof-img" alt="" decoding="async" />
+                            </div>
+
+                            <!-- Drag-over replacement scrim -->
+                            <div class="jc-drop-scrim" id="jc-drop-scrim" hidden aria-hidden="true">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                    <polyline points="17 8 12 3 7 8" />
+                                    <line x1="12" y1="3" x2="12" y2="15" />
+                                </svg>
+                                <span>Drop image to replace current file</span>
+                            </div>
+                        </div>
+
+                        <dl class="jc-meta-strip">
+                            <div class="jc-min-w-0">
+                                <dt class="jc-meta-k">File</dt>
+                                <dd class="jc-meta-v jc-truncate jc-meta-muted" id="jc-meta-file">No file staged</dd>
+                            </div>
+                            <div class="jc-min-w-0">
+                                <dt class="jc-meta-k">Byte signature</dt>
+                                <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-signature">—</dd>
+                            </div>
+                            <div class="jc-min-w-0">
+                                <dt class="jc-meta-k">Original size</dt>
+                                <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-size">—</dd>
+                            </div>
+                            <div class="jc-min-w-0">
+                                <dt class="jc-meta-k">Dimensions</dt>
+                                <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-dimensions">—</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <!-- Right: Inspector (Target Format + Before/After + Status + Actions) -->
+                    <aside class="jc-inspector" aria-label="Conversion controls and result">
+                        <div class="jc-inspector-top">
+                            <!-- Target format selector -->
+                            <div>
+                                <div class="jc-format-header">
+                                    <h2 id="jc-target-format-heading" class="jc-section-label">Compatible target format</h2>
+                                    <span class="jc-mono jc-format-count" id="jc-format-count" hidden></span>
+                                </div>
+
+                                <p class="jc-format-intro" id="jc-format-intro">
+                                    Add an image to unlock targets. The source format is hidden automatically.
+                                </p>
+
+                                <div class="jc-format-list" id="jc-format-list" aria-labelledby="jc-target-format-heading"></div>
+                            </div>
+
+                            <!-- Before / After size comparison + status region -->
+                            <div class="jc-status-section">
+                                <div>
+                                    <div class="jc-section-label">Before / After size</div>
+
+                                    <div class="jc-size-grid jc-mono">
+                                        <div class="jc-min-w-0">
+                                            <div class="jc-size-label" id="jc-source-size-label">Source</div>
+                                            <div class="jc-size-value jc-meta-muted" id="jc-source-size-value">—</div>
+                                        </div>
+
+                                        <svg class="jc-size-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="5" y1="12" x2="19" y2="12" />
+                                            <polyline points="12 5 19 12 12 19" />
+                                        </svg>
+
+                                        <div class="jc-min-w-0">
+                                            <div class="jc-size-label" id="jc-output-size-label">Output</div>
+                                            <div class="jc-size-value jc-meta-muted" id="jc-output-size-value">—</div>
+                                        </div>
+                                    </div>
+
+                                    <div class="jc-meter-track" aria-hidden="true">
+                                        <div class="jc-meter-fill" id="jc-meter-fill" style="width: 0%;"></div>
+                                    </div>
+
+                                    <div class="jc-meter-detail jc-tabular" id="jc-meter-detail">
+                                        Original file is never modified or uploaded.
+                                    </div>
+                                </div>
+
+                                <div id="jc-status-region" role="status" aria-live="polite"></div>
+                            </div>
+
+                            <!-- Action footer -->
+                            <div class="jc-actions-footer">
+                                <div class="jc-actions-stack" id="jc-actions-stack">
+                                    <button type="button" id="jc-convert-btn" class="jc-btn-primary jc-btn-lg jc-w-full" disabled>
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                                            <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                                        </svg>
+                                        <span id="jc-convert-btn-label">Convert image</span>
+                                    </button>
+
+                                    <button type="button" id="jc-cancel-btn" class="jc-btn-danger-outline jc-btn-lg jc-w-full" hidden>
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <line x1="18" y1="6" x2="6" y2="18" />
+                                            <line x1="6" y1="6" x2="18" y2="18" />
+                                        </svg>
+                                        <span id="jc-cancel-btn-label">Cancel conversion</span>
+                                    </button>
+
+                                    <div id="jc-completed-actions" class="jc-completed-actions" hidden>
+                                        <a id="jc-download-link" class="jc-download-cta" href="#" download>
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                                <polyline points="7 10 12 15 17 10" />
+                                                <line x1="12" y1="15" x2="12" y2="3" />
+                                            </svg>
+                                            <span id="jc-download-label" class="jc-truncate">Download</span>
+                                        </a>
+                                        <div class="jc-secondary-grid">
+                                            <button type="button" id="jc-other-format-btn" class="jc-secondary-btn">Other format</button>
+                                            <button type="button" id="jc-convert-another-btn" class="jc-secondary-btn">Convert another</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/converter/converter.js" defer></script>
+</body>
+</html>

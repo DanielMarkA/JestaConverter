@@ -12,6 +12,10 @@ var builder = WebApplication.CreateBuilder(args);
 var workflowOptions = builder.Configuration.GetSection("ConversionWorkflow").Get<ConversionWorkflowOptions>() ?? new ConversionWorkflowOptions();
 workflowOptions.Validate();
 
+// Bind server-side conversion gating options (disabled by default for public browser-only deployments)
+var serverConversionOptions = builder.Configuration.GetSection(ServerConversionOptions.SectionName).Get<ServerConversionOptions>() ?? new ServerConversionOptions();
+builder.Services.AddSingleton(serverConversionOptions);
+
 // Configure Kestrel and FormOptions limits aligned with workflowOptions
 builder.WebHost.ConfigureKestrel(options => { options.Limits.MaxRequestBodySize = workflowOptions.MaxUploadFileSizeBytes; });
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options => { options.MultipartBodyLengthLimit = workflowOptions.MaxUploadFileSizeBytes; });
@@ -25,8 +29,11 @@ builder.Services.AddScoped<AppearanceState>();
 // Add JestaConverter infrastructure services and conversion engines
 builder.Services.AddJestaConverterInfrastructure(workflowOptions);
 
-// Register temporary storage lifecycle hosted service
-builder.Services.AddHostedService<TemporaryStorageLifecycleHostedService>();
+// Register temporary storage lifecycle hosted service only when server-side conversion is enabled
+if (serverConversionOptions.Enabled)
+{
+    builder.Services.AddHostedService<TemporaryStorageLifecycleHostedService>();
+}
 
 var app = builder.Build();
 
@@ -43,7 +50,8 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-app.MapConversionEndpoints();
+app.MapStaticWorkbenchEndpoints();
+app.MapConversionEndpoints(serverConversionOptions);
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

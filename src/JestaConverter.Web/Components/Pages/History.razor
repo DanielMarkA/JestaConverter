@@ -97,7 +97,7 @@
                         History is held in memory only and cleared automatically when the app closes.
                     </p>
                     <div class="mt-5">
-                        <a href="/converter" class="jc-btn-primary">
+                        <a href="/converter" target="_top" class="jc-btn-primary">
                             <MudIcon Icon="@Icons.Material.Outlined.Transform" Size="Size.Small" />
                             <span>Open Image Converter</span>
                         </a>
@@ -274,6 +274,7 @@
                                                 else if (entry.Status is ConversionStatus.Failed or ConversionStatus.Cancelled)
                                                 {
                                                     <a href="@($"/converter?target={Uri.EscapeDataString(entry.TargetFormat.Id)}&retry={Uri.EscapeDataString(entry.SourceFileName)}")"
+                                                       target="_top"
                                                        class="jc-btn-secondary">
                                                         Retry
                                                     </a>

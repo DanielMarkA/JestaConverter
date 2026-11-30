@@ -25,7 +25,7 @@
 
             <nav class="jc-landing-nav" aria-label="Primary">
                 <NavLink href="/dashboard" class="jc-landing-link" ActiveClass="jc-landing-link-active">Dashboard</NavLink>
-                <NavLink href="/converter" class="jc-landing-link" ActiveClass="jc-landing-link-active">Converter</NavLink>
+                <a href="/converter" target="_top" class="jc-landing-link">Converter</a>
                 <NavLink href="/tools" class="jc-landing-link" ActiveClass="jc-landing-link-active">Tools</NavLink>
                 <NavLink href="/history" class="jc-landing-link" ActiveClass="jc-landing-link-active">History</NavLink>
                 <NavLink href="/settings" class="jc-landing-link" ActiveClass="jc-landing-link-active">Settings</NavLink>
@@ -39,7 +39,7 @@
                         @onclick="ToggleTheme">
                     <MudIcon Icon="@(Appearance.IsDarkMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)" Size="Size.Small" />
                 </button>
-                <a href="/converter" class="jc-btn-secondary jc-landing-open">Open Converter</a>
+                <a href="/converter" target="_top" class="jc-btn-secondary jc-landing-open">Open Converter</a>
             </div>
         </div>
     </header>
@@ -56,7 +56,7 @@
             </div>
             <p class="jc-landing-footer-note">Session-scoped processing · No account required · Automatic temp cleanup</p>
             <nav class="jc-landing-footer-links" aria-label="Footer">
-                <a href="/converter">Converter</a>
+                <a href="/converter" target="_top">Converter</a>
                 <a href="/dashboard">Dashboard</a>
                 <a href="/settings">Settings</a>
             </nav>
