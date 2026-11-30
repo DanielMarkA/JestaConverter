@@ -31,6 +31,15 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
+    public void HistoryRazorComponent_MovesOffPublicHistoryRoute()
+    {
+        var routes = typeof(History).GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToArray();
+
+        Assert.DoesNotContain("/history", routes);
+        Assert.Contains("/self-hosted/history", routes);
+    }
+
+    [Fact]
     public void MapConversionEndpoints_SkipsRouteRegistration_WhenDisabled()
     {
         var app = WebApplication.CreateBuilder().Build();
@@ -64,7 +73,7 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
-    public void MapStaticWorkbenchEndpoints_RegistersConverterRoutes()
+    public void MapStaticWorkbenchEndpoints_RegistersConverterAndHistoryRoutes()
     {
         var app = WebApplication.CreateBuilder().Build();
         app.MapStaticWorkbenchEndpoints();
@@ -75,8 +84,9 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Single(routePatterns);
+        Assert.Equal(2, routePatterns.Count);
         Assert.Contains("/converter", routePatterns);
+        Assert.Contains("/history", routePatterns);
     }
 
     [Fact]
@@ -100,8 +110,47 @@ public class StaticWorkbenchTests
         Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter.css", html, StringComparison.Ordinal);
         Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
+        Assert.Contains("/js/local-history-store.js", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter-engine.js", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter.js", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StaticHistoryPageAndStore_UseSameOriginAssetsAndSessionCookieGate()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string htmlPath = Path.Combine(wwwroot, "history", "index.html");
+        Assert.True(File.Exists(htmlPath), $"Expected static history HTML at {htmlPath}");
+
+        string html = File.ReadAllText(htmlPath);
+        Assert.DoesNotContain("blazor.web.js", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("_framework/", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("MudBlazor", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("http://", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
+
+        Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
+        Assert.Contains("/converter/converter.css", html, StringComparison.Ordinal);
+        Assert.Contains("/history/history.css", html, StringComparison.Ordinal);
+        Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
+        Assert.Contains("/js/local-history-store.js", html, StringComparison.Ordinal);
+        Assert.Contains("/history/history.js", html, StringComparison.Ordinal);
+
+        string storePath = Path.Combine(wwwroot, "js", "local-history-store.js");
+        Assert.True(File.Exists(storePath), $"Expected local history store at {storePath}");
+
+        string storeJs = File.ReadAllText(storePath);
+        Assert.Contains("\"jestaconverter-local\"", storeJs, StringComparison.Ordinal);
+        Assert.Contains("\"jc_browser_session\"", storeJs, StringComparison.Ordinal);
+        Assert.Contains("SameSite=Strict", storeJs, StringComparison.Ordinal);
+        Assert.Contains("MAX_ENTRIES = 100", storeJs, StringComparison.Ordinal);
+        Assert.Contains("URL.createObjectURL", storeJs, StringComparison.Ordinal);
+        Assert.Contains("URL.revokeObjectURL", storeJs, StringComparison.Ordinal);
+        Assert.Contains("pagehide", storeJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("Expires=", storeJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Max-Age=", storeJs, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
