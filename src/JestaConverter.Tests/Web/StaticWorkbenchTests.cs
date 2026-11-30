@@ -100,7 +100,41 @@ public class StaticWorkbenchTests
         Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter.css", html, StringComparison.Ordinal);
         Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
+        Assert.Contains("/converter/converter-engine.js", html, StringComparison.Ordinal);
         Assert.Contains("/converter/converter.js", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WasmWorkerAssets_ExistAndEnforcePhase5Guardrails()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string magickJsPath = Path.Combine(wwwroot, "js", "wasm", "magick-wasm.js");
+        string magickWasmPath = Path.Combine(wwwroot, "js", "wasm", "magick.wasm");
+        string workerPath = Path.Combine(wwwroot, "js", "converter.worker.js");
+        string enginePath = Path.Combine(wwwroot, "converter", "converter-engine.js");
+
+        foreach (string assetPath in new[] { magickJsPath, magickWasmPath, workerPath, enginePath })
+        {
+            Assert.True(File.Exists(assetPath), $"Expected asset at {assetPath}");
+            Assert.True(new FileInfo(assetPath).Length > 0, $"Expected non-empty asset at {assetPath}");
+        }
+
+        string workerJs = File.ReadAllText(workerPath);
+        Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/js/wasm/magick-wasm.js", workerJs, StringComparison.Ordinal);
+        Assert.Contains("/js/wasm/magick.wasm", workerJs, StringComparison.Ordinal);
+        Assert.Contains("MagickImageInfo.create", workerJs, StringComparison.Ordinal);
+        Assert.Contains("50 * 1024 * 1024", workerJs, StringComparison.Ordinal);
+        Assert.Contains("100 * 1024 * 1024", workerJs, StringComparison.Ordinal);
+        Assert.Contains("16384", workerJs, StringComparison.Ordinal);
+        Assert.Contains("100_000_000", workerJs, StringComparison.Ordinal);
+
+        string engineJs = File.ReadAllText(enginePath);
+        Assert.Contains("worker.terminate()", engineJs, StringComparison.Ordinal);
+        Assert.Contains("60000", engineJs, StringComparison.Ordinal);
     }
 
     private static string FindRepoRoot()
