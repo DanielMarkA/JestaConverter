@@ -1,7 +1,9 @@
-@page "/history"
+@page "/self-hosted/history"
 @implements IDisposable
 @inject IConversionHistoryService HistoryService
 @inject IConversionWorkflowService WorkflowService
+@inject ServerConversionOptions ServerConversionOptions
+@inject NavigationManager Navigation
 
 <PageTitle>History — JestaConverter</PageTitle>
 
@@ -327,6 +329,12 @@
 
     protected override void OnInitialized()
     {
+        if (!ServerConversionOptions.Enabled)
+        {
+            Navigation.NavigateTo("/history", forceLoad: true, replace: true);
+            return;
+        }
+
         RefreshEntries();
         HistoryService.Changed += HandleHistoryChanged;
     }

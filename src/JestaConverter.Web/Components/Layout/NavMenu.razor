@@ -38,7 +38,7 @@
                 </span>
             </NavLink>
 
-            <NavLink href="/history" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
+            <a href="/history" target="_top" class="jc-nav-link" @onclick="HandleNavigate">
                 <span class="jc-nav-left">
                     <MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Small" />
                     <span>History</span>
@@ -47,7 +47,7 @@
                 {
                     <span class="jc-nav-count jc-mono" aria-label="@($"{_historyCount} session conversions")">@_historyCount</span>
                 }
-            </NavLink>
+            </a>
 
             <NavLink href="/settings" class="jc-nav-link" ActiveClass="jc-nav-active" @onclick="HandleNavigate">
                 <span class="jc-nav-left">
