@@ -1,19 +1,21 @@
 ﻿@page "/"
 @layout LandingLayout
+@implements IAsyncDisposable
 @inject IConversionService ConversionService
-@inject ConversionWorkflowOptions WorkflowOptions
+@inject IConversionWorkflowService WorkflowService
+@inject NavigationManager Navigation
 
 <PageTitle>JestaConverter — file conversion, kept close to home.</PageTitle>
 
 <div class="landing">
     <section class="landing-hero" aria-labelledby="landing-title">
         <div class="landing-intro">
-            <span class="jc-pill jc-pill-neutral">LOCAL-FIRST FILE UTILITY</span>
+            <span class="jc-pill jc-pill-neutral">PRIVATE SESSION FILE UTILITY</span>
             <h1 id="landing-title">JestaConverter</h1>
             <p class="landing-tagline">file conversion, kept close to home.</p>
             <p class="landing-description">
-                Convert supported images without an account. The server checks uploaded files by byte signature
-                and automatically cleans up temporary files.
+                Convert supported images with no account and no permanent storage. Each file is verified by its
+                byte signature, and temporary outputs are cleaned up automatically.
             </p>
 
             <div class="landing-actions">
@@ -22,38 +24,57 @@
             </div>
         </div>
 
-        <figure class="jc-panel landing-preview">
-            <figcaption class="landing-preview-header">
-                <span class="jc-section-label jc-mono">
-                    @(_preview is null ? "IMAGE ENGINE" : "ACTIVE ENGINE · IMAGES")
-                </span>
-                @if (_preview is not null)
-                {
-                    <span class="landing-preview-label">Example conversion</span>
-                }
-            </figcaption>
+        <div class="jc-panel landing-preview">
+            <div class="landing-preview-header">
+                <span class="jc-section-label jc-mono">QUICK DROP · IMAGES</span>
+                <span class="landing-preview-label">Byte-verified on load</span>
+            </div>
 
-            <div class="jc-checkerboard landing-proof">
-                @if (_preview is { } preview)
+            <div class="jc-checkerboard-subtle jc-drop-surface landing-drop @(_isDragActive ? "jc-drag-active" : string.Empty)"
+                 @ondragenter="HandleDragEnter"
+                 @ondragleave="HandleDragLeave"
+                 @ondragover="HandleDragOver"
+                 @ondragend="HandleDrop"
+                 @ondrop="HandleDrop">
+
+                <InputFile OnChange="HandleQuickDropAsync"
+                           accept="@_acceptAttribute"
+                           disabled="@_isStaging"
+                           class="landing-file-overlay"
+                           aria-label="Drop or choose an image to open in Converter" />
+
+                @if (_isStaging)
                 {
-                    <div class="landing-proof-file">
-                        <span class="jc-section-label">Source</span>
-                        <span class="jc-mono">@preview.Source.DisplayName</span>
-                    </div>
-                    <svg class="landing-proof-arrow" viewBox="0 0 24 24" width="24" height="24"
-                         fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false">
-                        <path d="M3 12h17m-6-6 6 6-6 6" />
-                    </svg>
-                    <div class="landing-proof-file">
-                        <span class="jc-section-label">Output</span>
-                        <span class="jc-mono">@preview.Target.DisplayName</span>
+                    <div class="landing-drop-inner" role="status" aria-live="polite">
+                        <MudProgressCircular Indeterminate="true" Color="Color.Primary" Size="Size.Medium" />
+                        <p class="landing-drop-title">Inspecting file bytes…</p>
+                        <p class="landing-drop-sub">Opening the Converter workbench once verified.</p>
                     </div>
                 }
                 else
                 {
-                    <p class="landing-proof-empty">No image conversion pairs are available.</p>
+                    <div class="landing-drop-inner">
+                        <div class="landing-drop-icon" aria-hidden="true">
+                            <MudIcon Icon="@Icons.Material.Outlined.AddPhotoAlternate" Size="Size.Medium" Style="color: var(--jc-cobalt);" />
+                        </div>
+                        <p class="landing-drop-title">
+                            @(_isDragActive ? "Release to stage in Converter" : "Drop an image here to start")
+                        </p>
+                        <p class="landing-drop-sub">
+                            Or click to choose a PNG, JPEG, WebP, or BMP file.
+                        </p>
+                    </div>
                 }
             </div>
+
+            @if (!string.IsNullOrWhiteSpace(_dropError))
+            {
+                <div class="mt-2.5 p-2.5 rounded-md border border-[var(--jc-danger-border)] bg-[var(--jc-danger-tint)] text-[var(--jc-danger-ink)] flex items-start gap-2 text-xs"
+                     role="alert">
+                    <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Small" Style="color: var(--jc-danger);" />
+                    <span>@_dropError</span>
+                </div>
+            }
 
             <dl class="landing-preview-metrics">
                 <div>
@@ -62,10 +83,10 @@
                 </div>
                 <div>
                     <dt class="jc-section-label">Max upload</dt>
-                    <dd class="jc-mono">@FormatDisplayHelper.FormatBytes(WorkflowOptions.MaxUploadFileSizeBytes)</dd>
+                    <dd class="jc-mono">@_maxFileSizeLabel</dd>
                 </div>
             </dl>
-        </figure>
+        </div>
     </section>
 
     <section class="jc-panel landing-formats" aria-labelledby="landing-formats-title">
@@ -97,15 +118,15 @@
         <div class="landing-highlight-grid">
             <article class="jc-panel">
                 <h3>Account-Free Sessions</h3>
-                <p>No sign-up, database, or persistent user tracking. Conversion history is held in server memory while the app runs.</p>
+                <p>No sign-up, database, or persistent tracking. Conversion history stays in session memory only while the app runs.</p>
             </article>
             <article class="jc-panel">
                 <h3>Byte-Verified Detection</h3>
-                <p>File bytes determine the format instead of the extension. Size, image dimensions, and conversion time are limited.</p>
+                <p>File bytes determine the format instead of the extension. Size, image dimensions, and conversion time are bounded.</p>
             </article>
             <article class="jc-panel">
                 <h3>Automatic Temp Cleanup</h3>
-                <p>Outputs use generated filenames. The app cleans them up when history is cleared and at shutdown, and removes stale files at startup.</p>
+                <p>Outputs use generated filenames. Temporary files are removed when history is cleared, at shutdown, and on startup.</p>
             </article>
         </div>
     </section>
@@ -122,18 +143,142 @@
 
 @code {
     private IReadOnlyCollection<SupportedFormat> _formats = [];
-    private FormatPair? _preview;
+    private string _maxFileSizeLabel = "50 MB";
+    private string _acceptAttribute = string.Empty;
+
+    private int _dragDepth;
+    private bool _isDragActive;
+    private bool _isStaging;
+    private string? _dropError;
+    private CancellationTokenSource? _stageCts;
 
     protected override void OnInitialized()
     {
         _formats = ConversionService.GetSupportedFormats();
+        long maxMb = Math.Max(1, WorkflowService.MaxUploadFileSizeBytes / (1024 * 1024));
+        _maxFileSizeLabel = $"{maxMb} MB";
 
-        _preview = (
-            from source in _formats
-            where source.Category == ConversionCategory.Image
-            from target in ConversionService.GetSupportedTargetFormats(source)
-            where target.Category == ConversionCategory.Image
-            select new FormatPair(source, target)
-        ).FirstOrDefault();
+        _acceptAttribute = string.Join(
+            ",",
+            _formats
+                .SelectMany(format => new[] { format.Extension, format.MimeType })
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private void HandleDragEnter()
+    {
+        if (!_isStaging)
+        {
+            _dragDepth++;
+            _isDragActive = true;
+        }
+    }
+
+    private void HandleDragLeave()
+    {
+        _dragDepth = Math.Max(0, _dragDepth - 1);
+        if (_dragDepth == 0)
+        {
+            _isDragActive = false;
+        }
+    }
+
+    private void HandleDragOver()
+    {
+        if (!_isStaging)
+        {
+            _isDragActive = true;
+        }
+    }
+
+    private void HandleDrop()
+    {
+        _dragDepth = 0;
+        _isDragActive = false;
+    }
+
+    private async Task HandleQuickDropAsync(InputFileChangeEventArgs args)
+    {
+        _dragDepth = 0;
+        _isDragActive = false;
+
+        if (_isStaging || args.FileCount == 0)
+        {
+            return;
+        }
+
+        IBrowserFile file = args.File;
+        _dropError = null;
+
+        if (file.Size <= 0)
+        {
+            _dropError = "The selected file is empty.";
+            return;
+        }
+
+        if (file.Size > WorkflowService.MaxUploadFileSizeBytes)
+        {
+            _dropError = $"The selected file exceeds the {_maxFileSizeLabel} limit.";
+            return;
+        }
+
+        _isStaging = true;
+        StateHasChanged();
+
+        _stageCts?.Cancel();
+        _stageCts?.Dispose();
+        _stageCts = new CancellationTokenSource();
+
+        try
+        {
+            await using Stream uploadStream = file.OpenReadStream(WorkflowService.MaxUploadFileSizeBytes, _stageCts.Token);
+            StageUploadResult result = await WorkflowService.StageUploadAsync(
+                uploadStream,
+                file.Name,
+                file.Size,
+                _stageCts.Token);
+
+            if (!result.IsSuccess || result.File is null)
+            {
+                _dropError = result.ErrorMessage ?? "The selected file could not be staged.";
+                return;
+            }
+
+            Navigation.NavigateTo($"/converter?staged={result.File.Id}");
+        }
+        catch (OperationCanceledException)
+        {
+            _dropError = "File inspection was cancelled.";
+        }
+        catch (IOException)
+        {
+            _dropError = $"The selected file could not be read or exceeds the {_maxFileSizeLabel} limit.";
+        }
+        catch (Exception)
+        {
+            _dropError = "The selected file could not be read.";
+        }
+        finally
+        {
+            _isStaging = false;
+            StateHasChanged();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_stageCts is not null)
+        {
+            try
+            {
+                await _stageCts.CancelAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            _stageCts.Dispose();
+            _stageCts = null;
+        }
     }
 }

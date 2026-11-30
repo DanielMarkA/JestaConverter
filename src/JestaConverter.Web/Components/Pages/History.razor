@@ -9,9 +9,6 @@
     <header class="jc-page-header">
         <div class="min-w-0">
             <h1 class="jc-page-title">Session History</h1>
-            <p class="jc-page-subtitle">
-                Current-session conversions retained in temporary storage for re-download.
-            </p>
         </div>
 
         <div class="jc-header-pills">
@@ -43,8 +40,8 @@
         <div class="jc-history-stack">
             @if (_confirmClear)
             {
-                <div class="jc-confirm-banner" role="alertdialog" aria-label="Confirm clearing session history">
-                    <div class="flex items-start gap-2.5 min-w-0">
+                <div class="jc-confirm-banner" role="region" aria-label="Confirm clearing session history">
+                    <div class="flex items-start gap-2.5 min-w-0" role="alert">
                         <MudIcon Icon="@Icons.Material.Outlined.WarningAmber" Size="Size.Small" Style="color: var(--jc-danger); margin-top: 2px;" />
                         <div class="min-w-0">
                             <div class="text-sm font-semibold text-[var(--jc-danger-ink)]">
@@ -57,7 +54,8 @@
                     </div>
 
                     <div class="flex items-center gap-2 shrink-0">
-                        <button type="button"
+                        <button @ref="_cancelClearButton"
+                                type="button"
                                 class="jc-btn-secondary"
                                 disabled="@_isClearing"
                                 @onclick="CancelClearConfirmation">
@@ -91,14 +89,12 @@
             @if (_allEntries.Count == 0)
             {
                 <div class="jc-panel jc-history-empty">
-                    <div class="jc-history-empty-icon" aria-hidden="true">
-                        <MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Large" Style="color: var(--jc-ink-muted);" />
-                    </div>
-                    <h2 class="text-lg font-semibold text-[var(--jc-ink)] m-0 mt-4">
-                        No conversions in this session yet
+                    <h2 class="inline-flex items-center gap-2 text-lg font-semibold text-[var(--jc-ink)] m-0">
+                        <MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Small" Style="color: var(--jc-ink-muted);" />
+                        <span>No conversions in this session yet</span>
                     </h2>
                     <p class="text-sm text-[var(--jc-ink-secondary)] m-0 mt-2 max-w-[52ch] text-center leading-relaxed">
-                        Every conversion you run in this session appears here with format pairs, size comparison, status, and one-click re-download. History is held in memory only and cleared automatically when the app closes.
+                        History is held in memory only and cleared automatically when the app closes.
                     </p>
                     <div class="mt-5">
                         <a href="/converter" class="jc-btn-primary">
@@ -114,7 +110,7 @@
                     @* Filter + search toolbar *@
                     <div class="jc-history-toolbar">
                         <div class="jc-filter-group" role="group" aria-label="Filter history by status">
-                            @foreach (HistoryFilterOption option in GetFilterOptions())
+                            @foreach (HistoryFilterOption option in _filterOptions)
                             {
                                 bool active = _statusFilter == option.Filter;
                                 <button type="button"
@@ -172,8 +168,7 @@
                                 <tbody>
                                     @foreach (ConversionHistoryEntry entry in filtered)
                                     {
-                                        bool canDownload = entry.IsSuccess &&
-                                            WorkflowService.TryGetDownloadableOutput(entry.RequestId, out _, out _, out _);
+                                        bool canDownload = _downloadableIds.Contains(entry.RequestId);
 
                                         FormatDisplayHelper.SizeDeltaSummary? delta =
                                             entry.SourceFileSizeBytes is long srcBytes &&
@@ -183,7 +178,7 @@
 
                                         string durationText = FormatDisplayHelper.FormatDuration(entry.Duration);
 
-                                        <tr>
+                                        <tr @key="entry.RequestId">
                                             <td class="jc-file-cell">
                                                 <div class="jc-mono text-[13px] font-semibold text-[var(--jc-ink)] truncate max-w-[280px]"
                                                      title="@entry.SourceFileName">
@@ -278,7 +273,7 @@
                                                 }
                                                 else if (entry.Status is ConversionStatus.Failed or ConversionStatus.Cancelled)
                                                 {
-                                                    <a href="@($"/converter?target={entry.TargetFormat.Id}")"
+                                                    <a href="@($"/converter?target={Uri.EscapeDataString(entry.TargetFormat.Id)}&retry={Uri.EscapeDataString(entry.SourceFileName)}")"
                                                        class="jc-btn-secondary">
                                                         Retry
                                                     </a>
@@ -302,13 +297,32 @@
 
 @code {
     private IReadOnlyList<ConversionHistoryEntry> _allEntries = [];
+    private HashSet<Guid> _downloadableIds = [];
+    private IReadOnlyList<HistoryFilterOption> _filterOptions = [];
     private int _downloadableCount;
     private HistoryFilter _statusFilter = HistoryFilter.All;
     private string _searchQuery = string.Empty;
 
     private bool _confirmClear;
+    private bool _focusCancelOnNextRender;
     private bool _isClearing;
     private string? _statusNotice;
+    private ElementReference _cancelClearButton;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusCancelOnNextRender && _confirmClear)
+        {
+            _focusCancelOnNextRender = false;
+            try
+            {
+                await _cancelClearButton.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+    }
 
     protected override void OnInitialized()
     {
@@ -319,9 +333,43 @@
     private void RefreshEntries()
     {
         _allEntries = HistoryService.GetAll();
-        _downloadableCount = _allEntries.Count(entry =>
-            entry.IsSuccess &&
-            WorkflowService.TryGetDownloadableOutput(entry.RequestId, out _, out _, out _));
+
+        HashSet<Guid> downloadable = [];
+        int completedCount = 0;
+        int failedCount = 0;
+        int cancelledCount = 0;
+
+        foreach (ConversionHistoryEntry entry in _allEntries)
+        {
+            if (entry.Status == ConversionStatus.Completed)
+            {
+                completedCount++;
+            }
+            else if (entry.Status == ConversionStatus.Failed)
+            {
+                failedCount++;
+            }
+            else if (entry.Status == ConversionStatus.Cancelled)
+            {
+                cancelledCount++;
+            }
+
+            if (entry.IsSuccess &&
+                WorkflowService.TryGetDownloadableOutput(entry.RequestId, out _, out _, out _))
+            {
+                downloadable.Add(entry.RequestId);
+            }
+        }
+
+        _downloadableIds = downloadable;
+        _downloadableCount = downloadable.Count;
+        _filterOptions =
+        [
+            new(HistoryFilter.All, "All", _allEntries.Count),
+            new(HistoryFilter.Completed, "Completed", completedCount),
+            new(HistoryFilter.Failed, "Failed", failedCount),
+            new(HistoryFilter.Cancelled, "Cancelled", cancelledCount)
+        ];
 
         if (_allEntries.Count == 0)
         {
@@ -359,14 +407,6 @@
         return query.ToArray();
     }
 
-    private IReadOnlyList<HistoryFilterOption> GetFilterOptions() =>
-    [
-        new(HistoryFilter.All, "All", _allEntries.Count),
-        new(HistoryFilter.Completed, "Completed", _allEntries.Count(e => e.Status == ConversionStatus.Completed)),
-        new(HistoryFilter.Failed, "Failed", _allEntries.Count(e => e.Status == ConversionStatus.Failed)),
-        new(HistoryFilter.Cancelled, "Cancelled", _allEntries.Count(e => e.Status == ConversionStatus.Cancelled))
-    ];
-
     private void SetFilter(HistoryFilter filter)
     {
         _statusFilter = filter;
@@ -382,6 +422,7 @@
     {
         _statusNotice = null;
         _confirmClear = true;
+        _focusCancelOnNextRender = true;
     }
 
     private void CancelClearConfirmation()

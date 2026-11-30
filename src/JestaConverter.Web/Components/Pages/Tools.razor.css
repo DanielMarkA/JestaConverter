@@ -19,20 +19,17 @@
 .jc-formats-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+    gap: 16px 20px;
 }
 
 .jc-format-card {
-    padding: 14px;
-    border-radius: var(--jc-radius-md);
-    border: 1px solid var(--jc-border);
-    background-color: var(--jc-surface-muted);
+    padding: 12px 0 4px;
+    border-top: 1px solid var(--jc-border-subtle);
 }
 
 .jc-matrix-wrap {
     overflow-x: auto;
-    border: 1px solid var(--jc-border);
-    border-radius: var(--jc-radius-md);
+    border-top: 1px solid var(--jc-border-subtle);
 }
 
 .jc-matrix {
@@ -85,7 +82,8 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding: 4px 10px;
+    min-height: 32px;
+    padding: 6px 10px;
     border-radius: var(--jc-radius-sm);
     background-color: var(--jc-emerald-tint);
     border: 1px solid var(--jc-emerald-border);
@@ -114,15 +112,12 @@
 .jc-planned-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 10px;
+    gap: 14px 20px;
 }
 
 .jc-planned-card {
-    padding: 12px 14px;
-    border-radius: var(--jc-radius-md);
-    border: 1px dashed var(--jc-border);
-    background-color: var(--jc-surface);
-    opacity: 0.85;
+    padding: 12px 0 4px;
+    border-top: 1px dashed var(--jc-border);
 }
 
 @media (max-width: 1079px) {
@@ -134,6 +129,13 @@
 @media (max-width: 599px) {
     .jc-formats-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+    .jc-matrix-ok {
+        min-height: 44px;
+        padding: 10px 12px;
     }
 }
 

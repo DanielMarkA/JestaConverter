@@ -7,9 +7,6 @@
     <header class="jc-page-header">
         <div class="min-w-0">
             <h1 class="jc-page-title">Tools</h1>
-            <p class="jc-page-subtitle">
-                Installed conversion engines and byte-verified format capabilities.
-            </p>
         </div>
 
         <div class="jc-header-pills">
@@ -70,10 +67,7 @@
                             @foreach (SupportedFormat format in formats)
                             {
                                 <div class="jc-format-card">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="text-[15px] font-bold text-[var(--jc-ink)]">@format.DisplayName</span>
-                                        <span class="jc-mono text-xs font-semibold text-[var(--jc-ink-muted)]">@format.Extension</span>
-                                    </div>
+                                    <div class="text-[15px] font-bold text-[var(--jc-ink)]">@format.DisplayName</div>
                                     <div class="mt-1 jc-mono text-xs text-[var(--jc-ink-secondary)]">
                                         @FormatDisplayHelper.GetFormatDetail(format)
                                     </div>
@@ -161,7 +155,7 @@
                 </div>
 
                 <p class="text-[13px] text-[var(--jc-ink-secondary)] mt-2.5 mb-0 max-w-[68ch]">
-                    JestaConverter only activates tools backed by tested <span class="jc-mono text-xs">IFileConverter</span> engines. Future categories plug into the same registry and appear above once implemented and verified.
+                    JestaConverter only activates tools backed by verified conversion engines. Future categories plug into the same workspace once implemented and tested.
                 </p>
 
                 <div class="jc-planned-grid mt-4">

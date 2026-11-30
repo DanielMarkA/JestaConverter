@@ -11,9 +11,6 @@
     <header class="jc-page-header">
         <div class="min-w-0">
             <h1 class="jc-page-title">Dashboard</h1>
-            <p class="jc-page-subtitle">
-                Quick-drop image entry, verified conversion engines, and recent session activity.
-            </p>
         </div>
 
         <div class="jc-header-pills">
@@ -52,6 +49,7 @@
                          @ondragenter="HandleDragEnter"
                          @ondragleave="HandleDragLeave"
                          @ondragover="HandleDragOver"
+                         @ondragend="HandleDrop"
                          @ondrop="HandleDrop">
 
                         <InputFile OnChange="HandleQuickDropAsync"
@@ -98,17 +96,24 @@
                     }
 
                     <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <div class="flex flex-wrap items-center gap-1.5" aria-label="Supported formats">
-                            @foreach (SupportedFormat format in _allFormats)
-                            {
-                                <span class="jc-pill jc-pill-neutral jc-mono">@format.DisplayName</span>
-                            }
-                        </div>
+                        <span class="jc-mono text-xs text-[var(--jc-ink-muted)]">
+                            @string.Join(" · ", _allFormats.Select(f => f.DisplayName))
+                        </span>
 
-                        <a href="/converter" class="jc-btn-primary">
-                            <MudIcon Icon="@Icons.Material.Outlined.Transform" Size="Size.Small" />
-                            <span>Open Converter</span>
-                        </a>
+                        @if (_isStaging)
+                        {
+                            <button type="button" class="jc-btn-danger-outline" @onclick="CancelQuickDrop">
+                                <MudIcon Icon="@Icons.Material.Outlined.Close" Size="Size.Small" />
+                                <span>Cancel</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <a href="/converter" class="jc-btn-primary">
+                                <MudIcon Icon="@Icons.Material.Outlined.Transform" Size="Size.Small" />
+                                <span>Open Converter</span>
+                            </a>
+                        }
                     </div>
                 </div>
 
@@ -127,13 +132,11 @@
                     @if (_history.Count == 0)
                     {
                         <div class="jc-empty-block">
-                            <div class="jc-empty-icon" aria-hidden="true">
-                                <MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Medium" Style="color: var(--jc-ink-muted);" />
-                            </div>
-                            <p class="text-sm font-semibold text-[var(--jc-ink)] m-0 mt-3">
-                                No conversions recorded in this session yet
+                            <p class="inline-flex items-center gap-2 text-sm font-semibold text-[var(--jc-ink)] m-0">
+                                <MudIcon Icon="@Icons.Material.Outlined.History" Size="Size.Small" Style="color: var(--jc-ink-muted);" />
+                                <span>No conversions recorded in this session yet</span>
                             </p>
-                            <p class="text-[13px] text-[var(--jc-ink-secondary)] m-0 mt-1 max-w-[46ch] text-center">
+                            <p class="text-[13px] text-[var(--jc-ink-secondary)] m-0 mt-1.5 max-w-[46ch] text-center">
                                 Completed, failed, and cancelled runs appear here automatically. Outputs stay available for re-download until cleared or the app closes.
                             </p>
                         </div>
@@ -143,8 +146,7 @@
                         <div class="jc-recent-list">
                             @foreach (ConversionHistoryEntry entry in _history.Take(5))
                             {
-                                bool canDownload = entry.IsSuccess &&
-                                    WorkflowService.TryGetDownloadableOutput(entry.RequestId, out _, out _, out _);
+                                bool canDownload = _downloadableIds.Contains(entry.RequestId);
 
                                 FormatDisplayHelper.SizeDeltaSummary? delta =
                                     entry.SourceFileSizeBytes is long srcBytes &&
@@ -152,7 +154,7 @@
                                         ? FormatDisplayHelper.ComputeDelta(srcBytes, outBytes)
                                         : null;
 
-                                <div class="jc-recent-row">
+                                <div @key="entry.RequestId" class="jc-recent-row">
                                     <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-2">
                                             <span class="jc-mono text-[13px] font-semibold text-[var(--jc-ink)] truncate max-w-[260px]"
@@ -296,6 +298,7 @@
     private IReadOnlyCollection<ConverterInfo> _converters = [];
     private IReadOnlyCollection<SupportedFormat> _allFormats = [];
     private IReadOnlyList<ConversionHistoryEntry> _history = [];
+    private HashSet<Guid> _downloadableIds = [];
     private IReadOnlyList<CategorySummary> _categories = [];
 
     private int _completedCount;
@@ -351,7 +354,22 @@
     private void RefreshHistory()
     {
         _history = HistoryService.GetAll();
-        _completedCount = _history.Count(entry => entry.IsSuccess);
+        _completedCount = 0;
+
+        HashSet<Guid> downloadable = [];
+        foreach (ConversionHistoryEntry entry in _history)
+        {
+            if (entry.IsSuccess)
+            {
+                _completedCount++;
+                if (WorkflowService.TryGetDownloadableOutput(entry.RequestId, out _, out _, out _))
+                {
+                    downloadable.Add(entry.RequestId);
+                }
+            }
+        }
+
+        _downloadableIds = downloadable;
     }
 
     private void HandleHistoryChanged()
@@ -390,6 +408,17 @@
     {
         _dragDepth = 0;
         _isDragActive = false;
+    }
+
+    private void CancelQuickDrop()
+    {
+        try
+        {
+            _stageCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     private async Task HandleQuickDropAsync(InputFileChangeEventArgs args)

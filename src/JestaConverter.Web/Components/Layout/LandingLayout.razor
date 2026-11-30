@@ -9,6 +9,7 @@
 <MudSnackbarProvider />
 
 <div class="jc-landing-shell" data-theme="@(Appearance.IsDarkMode ? "dark" : null)">
+    <a href="#main-content" class="jc-skip-link">Skip to main content</a>
     <header class="jc-landing-header">
         <div class="jc-landing-header-inner">
             <a href="/" class="jc-landing-brand" aria-label="JestaConverter home">
@@ -23,8 +24,8 @@
             </a>
 
             <nav class="jc-landing-nav" aria-label="Primary">
-                <NavLink href="/converter" class="jc-landing-link" ActiveClass="jc-landing-link-active">Converter</NavLink>
                 <NavLink href="/dashboard" class="jc-landing-link" ActiveClass="jc-landing-link-active">Dashboard</NavLink>
+                <NavLink href="/converter" class="jc-landing-link" ActiveClass="jc-landing-link-active">Converter</NavLink>
                 <NavLink href="/tools" class="jc-landing-link" ActiveClass="jc-landing-link-active">Tools</NavLink>
                 <NavLink href="/history" class="jc-landing-link" ActiveClass="jc-landing-link-active">History</NavLink>
                 <NavLink href="/settings" class="jc-landing-link" ActiveClass="jc-landing-link-active">Settings</NavLink>

@@ -8,25 +8,27 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<div class="jc-shell" data-theme="@(Appearance.IsDarkMode ? "dark" : null)">
+<div class="jc-shell" data-theme="@(Appearance.IsDarkMode ? "dark" : null)" @onkeydown="HandleShellKeyDown">
+    <a href="#main-content" class="jc-skip-link">Skip to main content</a>
+
     @* Mobile header bar (shown below desktop breakpoint) *@
     <header class="jc-mobile-bar">
         <button type="button"
                 class="jc-mobile-menu-btn"
-                aria-label="Open navigation menu"
+                aria-label="@(_mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu")"
                 aria-expanded="@_mobileDrawerOpen"
                 @onclick="ToggleMobileDrawer">
-            <MudIcon Icon="@Icons.Material.Outlined.Menu" Size="Size.Small" />
+            <MudIcon Icon="@(_mobileDrawerOpen ? Icons.Material.Outlined.Close : Icons.Material.Outlined.Menu)" Size="Size.Small" />
         </button>
 
-        <div class="jc-mobile-brand">
+        <a href="/" class="jc-mobile-brand">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <rect x="2" y="2" width="20" height="20" rx="4" fill="#1e50a2" />
                 <rect x="6" y="6" width="12" height="12" rx="1.5" stroke="#ffffff" stroke-width="1.8" />
                 <path d="M9.5 14.5L14.5 9.5M14.5 9.5H10.5M14.5 9.5V13.5" stroke="#7ee2b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span>JestaConverter</span>
-        </div>
+        </a>
     </header>
 
     @* Mobile slide-over navigation drawer *@
@@ -39,7 +41,7 @@
         <NavMenu OnNavigate="CloseMobileDrawer" />
     </aside>
 
-    <main class="jc-main" id="main-content">
+    <main class="jc-main" id="main-content" inert="@_mobileDrawerOpen">
         @Body
     </main>
 </div>
@@ -117,6 +119,14 @@
     private void ToggleMobileDrawer() => _mobileDrawerOpen = !_mobileDrawerOpen;
 
     private void CloseMobileDrawer() => _mobileDrawerOpen = false;
+
+    private void HandleShellKeyDown(KeyboardEventArgs args)
+    {
+        if (_mobileDrawerOpen && string.Equals(args.Key, "Escape", StringComparison.Ordinal))
+        {
+            _mobileDrawerOpen = false;
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

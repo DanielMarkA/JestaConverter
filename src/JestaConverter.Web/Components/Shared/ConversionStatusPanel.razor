@@ -81,7 +81,10 @@
                 <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Size="Size.Small" Style="color: var(--jc-danger); margin-top: 1px;" />
                 <div class="min-w-0 text-[13px] leading-snug">
                     <div class="font-semibold">@ErrorMessage</div>
-                    <div class="mt-0.5 text-xs opacity-90">Choose a valid PNG, JPEG, WebP, or BMP file up to @MaxFileSizeLabel, or retry.</div>
+                    @if (!string.IsNullOrWhiteSpace(ErrorHint))
+                    {
+                        <div class="mt-0.5 text-xs opacity-90">@ErrorHint</div>
+                    }
                 </div>
             </div>
         }
@@ -126,6 +129,20 @@
                 <span>Verified @StagedFile.DetectedFormat.DisplayName · Ready to convert to @SelectedTarget.DisplayName</span>
             </div>
         }
+        else if (!string.IsNullOrWhiteSpace(RetrySourceFileName))
+        {
+            <div class="flex items-start gap-2 text-[13px] text-[var(--jc-ink-secondary)] py-1">
+                <MudIcon Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" Style="color: var(--jc-cobalt); margin-top: 1px;" />
+                <span>Select <strong class="jc-mono text-[var(--jc-ink)]">@RetrySourceFileName</strong> again to retry converting@(PreferredTarget is not null ? $" to {PreferredTarget.DisplayName}" : string.Empty).</span>
+            </div>
+        }
+        else if (PreferredTarget is not null)
+        {
+            <div class="flex items-center gap-2 text-[13px] text-[var(--jc-ink-secondary)] py-1">
+                <MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" Style="color: var(--jc-cobalt);" />
+                <span>Target <strong class="text-[var(--jc-ink)]">@PreferredTarget.DisplayName</strong> pre-selected · Add a source image.</span>
+            </div>
+        }
         else
         {
             <div class="flex items-center gap-2 text-[13px] text-[var(--jc-ink-muted)] py-1">
@@ -139,7 +156,7 @@
 @* Primary and secondary actions pinned to bottom of inspector *@
 <div class="jc-actions-footer flex flex-col gap-2.5">
     <div class="border-t border-[var(--jc-border-subtle)] pt-4 flex flex-col gap-2.5">
-        @if (IsConverting)
+        @if (IsConverting || IsValidating)
         {
             <MudButton Variant="Variant.Outlined"
                        Color="Color.Error"
@@ -147,7 +164,7 @@
                        Size="Size.Large"
                        StartIcon="@Icons.Material.Outlined.Close"
                        OnClick="OnCancel">
-                Cancel conversion
+                @(IsValidating ? "Cancel validation" : "Cancel conversion")
             </MudButton>
         }
         else if (HasCompletedOutput && LastResult is not null)
@@ -198,6 +215,12 @@
     public SupportedFormat? SelectedTarget { get; set; }
 
     [Parameter]
+    public SupportedFormat? PreferredTarget { get; set; }
+
+    [Parameter]
+    public string? RetrySourceFileName { get; set; }
+
+    [Parameter]
     public ConversionResult? LastResult { get; set; }
 
     [Parameter]
@@ -211,6 +234,9 @@
 
     [Parameter]
     public string? ErrorMessage { get; set; }
+
+    [Parameter]
+    public string? ErrorHint { get; set; }
 
     [Parameter]
     public string MaxFileSizeLabel { get; set; } = "50 MB";

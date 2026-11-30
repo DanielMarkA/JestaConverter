@@ -1,6 +1,6 @@
 <div>
     <div class="flex items-center justify-between gap-2">
-        <h2 class="text-xs font-bold uppercase tracking-[0.07em] text-[var(--jc-ink-muted)] m-0">
+        <h2 id="jc-target-format-heading" class="text-xs font-bold uppercase tracking-[0.07em] text-[var(--jc-ink-muted)] m-0">
             Compatible target format
         </h2>
         @if (SourceFormat is not null)
@@ -20,9 +20,18 @@
         <div class="flex flex-col gap-2" aria-label="Supported output formats">
             @foreach (SupportedFormat format in AllFormats)
             {
-                <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-[var(--jc-border-subtle)] bg-[var(--jc-surface-muted)] opacity-75">
-                    <span class="text-sm font-semibold text-[var(--jc-ink-secondary)]">@format.DisplayName</span>
-                    <span class="jc-mono text-xs text-[var(--jc-ink-muted)]">@FormatDisplayHelper.GetFormatDetail(format)</span>
+                bool isPreferred = PreferredTarget is not null &&
+                    string.Equals(PreferredTarget.Id, format.Id, StringComparison.OrdinalIgnoreCase);
+
+                <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border @(isPreferred ? "border-[var(--jc-cobalt)] bg-[var(--jc-cobalt-tint)]" : "border-[var(--jc-border-subtle)] bg-[var(--jc-surface-muted)] opacity-75")">
+                    <span class="flex items-center gap-2 min-w-0">
+                        <span class="text-sm font-semibold @(isPreferred ? "text-[var(--jc-ink)]" : "text-[var(--jc-ink-secondary)]")">@format.DisplayName</span>
+                        @if (isPreferred)
+                        {
+                            <span class="jc-mono text-[11px] font-semibold text-[var(--jc-cobalt)]">Pre-selected</span>
+                        }
+                    </span>
+                    <span class="jc-mono text-xs @(isPreferred ? "text-[var(--jc-cobalt)] font-semibold" : "text-[var(--jc-ink-muted)]")">@FormatDisplayHelper.GetFormatDetail(format)</span>
                 </div>
             }
         </div>
@@ -35,24 +44,36 @@
     }
     else
     {
-        <div class="mt-3 flex flex-col gap-2" role="radiogroup" aria-label="Target output format">
-            @foreach (SupportedFormat format in TargetFormats)
-            {
-                bool isSelected = SelectedTarget is not null &&
-                    string.Equals(SelectedTarget.Id, format.Id, StringComparison.OrdinalIgnoreCase);
+        SupportedFormat[] targets = TargetFormats.ToArray();
+        int selectedIndex = Array.FindIndex(
+            targets,
+            f => SelectedTarget is not null && string.Equals(SelectedTarget.Id, f.Id, StringComparison.OrdinalIgnoreCase));
+        int tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
-                <button type="button"
+        <div class="mt-3 flex flex-col gap-2" role="radiogroup" aria-labelledby="jc-target-format-heading">
+            @for (int i = 0; i < targets.Length; i++)
+            {
+                int index = i;
+                SupportedFormat format = targets[index];
+                bool isSelected = index == selectedIndex;
+                int tabIndex = index == tabStopIndex ? 0 : -1;
+
+                <button @key="format.Id"
+                        @ref="_optionRefs[format.Id]"
+                        type="button"
                         role="radio"
                         aria-checked="@isSelected"
+                        tabindex="@tabIndex"
                         disabled="@Disabled"
                         class="jc-format-option w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-md border-[1.5px] border-[var(--jc-border)] bg-[var(--jc-surface-muted)] text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed @(isSelected ? "jc-format-selected" : string.Empty)"
-                        @onclick="() => SelectFormatAsync(format)">
+                        @onclick="() => SelectFormatAsync(format)"
+                        @onkeydown="(e) => HandleRadioKeyDownAsync(e, targets, index)">
                     <span class="flex items-center gap-2.5 min-w-0">
                         <span class="w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 @(isSelected ? "border-[var(--jc-cobalt)] bg-[var(--jc-cobalt)]" : "border-[var(--jc-border-strong)] bg-[var(--jc-surface)]")"
                               aria-hidden="true">
                             @if (isSelected)
                             {
-                                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+                                <span class="w-1.5 h-1.5 rounded-full bg-[var(--jc-on-cobalt)]"></span>
                             }
                         </span>
                         <span class="text-[15px] font-bold text-[var(--jc-ink)]">@format.DisplayName</span>
@@ -68,6 +89,8 @@
 </div>
 
 @code {
+    private readonly Dictionary<string, ElementReference> _optionRefs = new(StringComparer.OrdinalIgnoreCase);
+
     [Parameter]
     public SupportedFormat? SourceFormat { get; set; }
 
@@ -79,6 +102,9 @@
 
     [Parameter]
     public SupportedFormat? SelectedTarget { get; set; }
+
+    [Parameter]
+    public SupportedFormat? PreferredTarget { get; set; }
 
     [Parameter]
     public bool Disabled { get; set; }
@@ -94,5 +120,41 @@
         }
 
         await SelectedTargetChanged.InvokeAsync(format);
+    }
+
+    private async Task HandleRadioKeyDownAsync(KeyboardEventArgs args, SupportedFormat[] targets, int currentIndex)
+    {
+        if (Disabled || targets.Length == 0)
+        {
+            return;
+        }
+
+        int nextIndex = args.Key switch
+        {
+            "ArrowDown" or "ArrowRight" => (currentIndex + 1) % targets.Length,
+            "ArrowUp" or "ArrowLeft" => (currentIndex - 1 + targets.Length) % targets.Length,
+            "Home" => 0,
+            "End" => targets.Length - 1,
+            _ => -1
+        };
+
+        if (nextIndex < 0)
+        {
+            return;
+        }
+
+        SupportedFormat nextFormat = targets[nextIndex];
+        await SelectFormatAsync(nextFormat);
+
+        if (_optionRefs.TryGetValue(nextFormat.Id, out ElementReference nextRef))
+        {
+            try
+            {
+                await nextRef.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
     }
 }

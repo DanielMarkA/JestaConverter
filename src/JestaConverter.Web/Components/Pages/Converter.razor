@@ -9,9 +9,6 @@
     <header class="jc-page-header">
         <div class="min-w-0">
             <h1 class="jc-page-title">Image Converter</h1>
-            <p class="jc-page-subtitle">
-                Convert images in your private session with byte-level format verification.
-            </p>
         </div>
 
         <div class="jc-header-pills">
@@ -19,6 +16,12 @@
             {
                 <span class="jc-pill jc-pill-cobalt jc-mono">
                     @_stagedFile.DetectedFormat.DisplayName → @_selectedTarget.DisplayName
+                </span>
+            }
+            else if (_preferredTarget is not null)
+            {
+                <span class="jc-pill jc-pill-cobalt jc-mono">
+                    Target: @_preferredTarget.DisplayName · Add source image
                 </span>
             }
             else
@@ -39,6 +42,7 @@
 
     <div class="jc-workbench">
         <FileDropZone StagedFile="_stagedFile"
+                      AcceptAttribute="@_acceptAttribute"
                       IsValidating="_isValidating"
                       IsBusy="@(_isValidating || _isConverting)"
                       OnFileSelected="HandleFileSelectedAsync"
@@ -50,16 +54,20 @@
                                 AllFormats="_allSupportedFormats"
                                 TargetFormats="_compatibleTargets"
                                 SelectedTarget="_selectedTarget"
+                                PreferredTarget="_preferredTarget"
                                 Disabled="@(_isValidating || _isConverting)"
                                 SelectedTargetChanged="HandleTargetChanged" />
 
                 <ConversionStatusPanel StagedFile="_stagedFile"
                                        SelectedTarget="_selectedTarget"
+                                       PreferredTarget="_preferredTarget"
+                                       RetrySourceFileName="@RetrySourceFileName"
                                        LastResult="_lastResult"
                                        DeltaSummary="_deltaSummary"
                                        IsValidating="_isValidating"
                                        IsConverting="_isConverting"
                                        ErrorMessage="@_errorMessage"
+                                       ErrorHint="@_errorHint"
                                        MaxFileSizeLabel="@_maxFileSizeLabel"
                                        OnConvert="HandleConvertAsync"
                                        OnCancel="HandleCancel"
@@ -77,10 +85,14 @@
     [SupplyParameterFromQuery(Name = "target")]
     public string? PreferredTargetId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "retry")]
+    public string? RetrySourceFileName { get; set; }
+
     private Guid? _appliedStagedId;
     private StagedFile? _stagedFile;
     private IReadOnlyCollection<SupportedFormat> _allSupportedFormats = [];
     private IReadOnlyCollection<SupportedFormat> _compatibleTargets = [];
+    private SupportedFormat? _preferredTarget;
     private SupportedFormat? _selectedTarget;
     private ConversionResult? _lastResult;
     private FormatDisplayHelper.SizeDeltaSummary? _deltaSummary;
@@ -88,9 +100,11 @@
     private bool _isValidating;
     private bool _isConverting;
     private string? _errorMessage;
+    private string? _errorHint;
 
     private int _supportedFormatCount;
     private string _maxFileSizeLabel = "50 MB";
+    private string _acceptAttribute = string.Empty;
     private CancellationTokenSource? _activeCts;
 
     protected override void OnInitialized()
@@ -99,10 +113,20 @@
         _supportedFormatCount = _allSupportedFormats.Count;
         long maxMb = Math.Max(1, WorkflowService.MaxUploadFileSizeBytes / (1024 * 1024));
         _maxFileSizeLabel = $"{maxMb} MB";
+        _acceptAttribute = string.Join(
+            ",",
+            _allSupportedFormats
+                .SelectMany(format => new[] { format.Extension, format.MimeType })
+                .Distinct(StringComparer.OrdinalIgnoreCase));
     }
 
     protected override void OnParametersSet()
     {
+        _preferredTarget = !string.IsNullOrWhiteSpace(PreferredTargetId)
+            ? _allSupportedFormats.FirstOrDefault(
+                format => string.Equals(format.Id, PreferredTargetId, StringComparison.OrdinalIgnoreCase))
+            : null;
+
         if (StagedFileId is Guid stagedId && stagedId != _appliedStagedId && _stagedFile is null)
         {
             _appliedStagedId = stagedId;
@@ -142,18 +166,21 @@
         }
 
         _errorMessage = null;
+        _errorHint = null;
         _lastResult = null;
         _deltaSummary = null;
 
         if (file.Size <= 0)
         {
             _errorMessage = "The selected file is empty.";
+            _errorHint = $"Choose a non-empty image file up to {_maxFileSizeLabel}.";
             return;
         }
 
         if (file.Size > WorkflowService.MaxUploadFileSizeBytes)
         {
             _errorMessage = $"The selected file exceeds the {_maxFileSizeLabel} limit.";
+            _errorHint = "Select a smaller file or compress it before staging.";
             return;
         }
 
@@ -175,6 +202,7 @@
             if (!stageResult.IsSuccess || stageResult.File is null)
             {
                 _errorMessage = stageResult.ErrorMessage ?? "The selected file could not be staged.";
+                _errorHint = $"Choose a valid PNG, JPEG, WebP, or BMP file up to {_maxFileSizeLabel}.";
                 return;
             }
 
@@ -190,14 +218,17 @@
         catch (OperationCanceledException)
         {
             _errorMessage = "File validation was cancelled.";
+            _errorHint = "Choose a file again whenever you're ready.";
         }
         catch (IOException)
         {
             _errorMessage = $"The selected file could not be read or exceeds the {_maxFileSizeLabel} limit.";
+            _errorHint = "Verify the file is still accessible on disk and under the size limit.";
         }
         catch (Exception)
         {
             _errorMessage = "The selected file could not be read.";
+            _errorHint = "Try selecting the file again or choose another supported image.";
         }
         finally
         {
@@ -215,6 +246,7 @@
 
         _selectedTarget = target;
         _errorMessage = null;
+        _errorHint = null;
 
         // Switching target clears prior completed output banner so user can convert to the new format cleanly.
         if (_lastResult is not null)
@@ -232,6 +264,7 @@
         }
 
         _errorMessage = null;
+        _errorHint = null;
         _lastResult = null;
         _deltaSummary = null;
         _isConverting = true;
@@ -255,6 +288,7 @@
             else if (result.Status == ConversionStatus.Failed)
             {
                 _errorMessage = result.ErrorMessage ?? "The image could not be converted.";
+                _errorHint = "Try converting to a different target format or choose a smaller source image.";
             }
         }
         catch (OperationCanceledException)
@@ -270,6 +304,7 @@
         catch (Exception)
         {
             _errorMessage = "The image could not be converted. Please try again.";
+            _errorHint = "Your original file was not modified. Retry or pick another target format.";
         }
         finally
         {

@@ -54,7 +54,7 @@
     min-width: 0;
 }
 
-.jc-landing-nav .jc-landing-link {
+.jc-landing-nav ::deep .jc-landing-link {
     padding: 7px 10px;
     border-radius: var(--jc-radius-md);
     font-size: 13px;
@@ -65,12 +65,12 @@
     transition: background-color 140ms var(--jc-ease), color 140ms var(--jc-ease);
 }
 
-.jc-landing-nav .jc-landing-link:hover {
+.jc-landing-nav ::deep .jc-landing-link:hover {
     background-color: var(--jc-surface-subtle);
     color: var(--jc-ink);
 }
 
-.jc-landing-nav .jc-landing-link-active {
+.jc-landing-nav ::deep .jc-landing-link-active {
     color: var(--jc-cobalt);
     background-color: var(--jc-cobalt-tint);
 }
@@ -86,8 +86,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border: 1px solid transparent;
     border-radius: var(--jc-radius-md);
@@ -109,7 +109,7 @@
 
 .jc-landing-brand:focus-visible,
 .jc-landing-theme-btn:focus-visible,
-.jc-landing-nav .jc-landing-link:focus-visible,
+.jc-landing-nav ::deep .jc-landing-link:focus-visible,
 .jc-landing-footer-links a:focus-visible {
     outline: 2px solid var(--jc-cobalt);
     outline-offset: 2px;
@@ -165,10 +165,14 @@
 
 .jc-landing-footer-links {
     display: flex;
-    gap: 16px;
+    gap: 12px;
 }
 
 .jc-landing-footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 6px 4px;
     color: var(--jc-ink-secondary);
     text-decoration: none;
     font-weight: 500;
@@ -207,7 +211,43 @@
     }
 
     .jc-landing-footer-inner {
-        padding: 16px;
+        padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+    }
+
+    .jc-landing-theme-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .jc-landing-nav ::deep .jc-landing-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 12px;
+    }
+
+    .jc-landing-footer-links a {
+        min-height: 44px;
+        padding: 10px 6px;
+    }
+}
+
+@media (pointer: coarse) {
+    .jc-landing-theme-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .jc-landing-nav ::deep .jc-landing-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 12px;
+    }
+
+    .jc-landing-footer-links a {
+        min-height: 44px;
+        padding: 10px 6px;
     }
 }
 
@@ -223,7 +263,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .jc-landing-nav .jc-landing-link,
+    .jc-landing-nav ::deep .jc-landing-link,
     .jc-landing-theme-btn {
         transition: none;
     }

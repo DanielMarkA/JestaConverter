@@ -18,6 +18,7 @@
             @if (StagedFile is not null)
             {
                 <label for="@_inputId"
+                       aria-disabled="@(IsBusy ? "true" : null)"
                        class="text-[13px] font-semibold text-[var(--jc-cobalt)] hover:underline cursor-pointer @(IsBusy ? "pointer-events-none opacity-50" : string.Empty)">
                     Replace file
                 </label>
@@ -39,11 +40,12 @@
          @ondragenter="HandleDragEnter"
          @ondragleave="HandleDragLeave"
          @ondragover="HandleDragOver"
+         @ondragend="HandleDrop"
          @ondrop="HandleDrop">
 
         <InputFile id="@_inputId"
                    OnChange="HandleInputChange"
-                   accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"
+                   accept="@AcceptAttribute"
                    disabled="@IsBusy"
                    class="jc-file-overlay"
                    aria-label="Choose or drop an image file to convert" />
@@ -61,6 +63,9 @@
             <div class="jc-proof-stage">
                 <img src="@($"/api/conversions/staged/{StagedFile.Id}/preview")"
                      alt="@($"Preview of {StagedFile.OriginalFileName}")"
+                     width="@(StagedFile.Width > 0 ? StagedFile.Width : null)"
+                     height="@(StagedFile.Height > 0 ? StagedFile.Height : null)"
+                     decoding="async"
                      class="jc-proof-img" />
             </div>
 
@@ -129,6 +134,9 @@
     public StagedFile? StagedFile { get; set; }
 
     [Parameter]
+    public string AcceptAttribute { get; set; } = ".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp";
+
+    [Parameter]
     public bool IsValidating { get; set; }
 
     [Parameter]
@@ -139,6 +147,15 @@
 
     [Parameter]
     public EventCallback OnClearFile { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (IsBusy && (_isDragActive || _dragDepth > 0))
+        {
+            _dragDepth = 0;
+            _isDragActive = false;
+        }
+    }
 
     private void HandleDragEnter()
     {
