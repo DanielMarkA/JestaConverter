@@ -6,7 +6,8 @@
   "scripts": {
     "tailwind:watch": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --watch",
     "tailwind:build": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --minify",
-    "wasm:sync": "node scripts/sync-wasm.js"
+    "wasm:sync": "node scripts/sync-wasm.js",
+    "wasm:verify": "node scripts/verify-wasm-matrix.mjs"
   },
   "keywords": [],
   "author": "",
