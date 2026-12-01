@@ -2,11 +2,12 @@
     "use strict";
 
     var DB_NAME = "jestaconverter-local";
-    var DB_VERSION = 1;
+    var DB_VERSION = 2;
     var META_STORE = "meta";
     var ENTRIES_STORE = "entries";
     var SESSION_COOKIE_NAME = "jc_browser_session";
-    var MAX_ENTRIES = 100;
+    var CREATED_AT_INDEX = "by_createdAt";
+    var MAX_ENTRIES = globalThis.jestaBrowserContracts.limits.maxHistoryEntries;
 
     var dbPromise = null;
     var sessionReadyPromise = null;
@@ -110,7 +111,20 @@
                 }
                 if (!db.objectStoreNames.contains(ENTRIES_STORE)) {
                     var store = db.createObjectStore(ENTRIES_STORE, { keyPath: "id" });
-                    store.createIndex("by_createdAt", "createdAtMs", { unique: false });
+                    store.createIndex(CREATED_AT_INDEX, "createdAtMs", { unique: false });
+                } else if (event.oldVersion < 2) {
+                    // Older releases allowed invalid timestamps, which an index cursor would skip.
+                    var cursorRequest = request.transaction.objectStore(ENTRIES_STORE).openCursor();
+                    cursorRequest.onsuccess = function () {
+                        var cursor = cursorRequest.result;
+                        if (!cursor) return;
+                        var record = cursor.value;
+                        if (!Number.isFinite(record.createdAtMs)) {
+                            record.createdAtMs = 0;
+                            cursor.update(record);
+                        }
+                        cursor.continue();
+                    };
                 }
             };
 
@@ -227,11 +241,19 @@
         return ensureSession().then(function (ctx) {
             var tx = ctx.db.transaction(ENTRIES_STORE, "readonly");
             var store = tx.objectStore(ENTRIES_STORE);
-            return reqToPromise(store.getAll()).then(function (records) {
-                records.sort(function (a, b) {
-                    return (b.createdAtMs || 0) - (a.createdAtMs || 0);
-                });
-                return records.map(stripBlobForList);
+            return new Promise(function (resolve, reject) {
+                var entries = [];
+                var request = store.index(CREATED_AT_INDEX).openCursor(null, "prev");
+                request.onerror = function () { reject(request.error); };
+                request.onsuccess = function () {
+                    var cursor = request.result;
+                    if (!cursor) {
+                        resolve(entries);
+                        return;
+                    }
+                    entries.push(stripBlobForList(cursor.value));
+                    cursor.continue();
+                };
             });
         });
     }
@@ -249,7 +271,7 @@
             var nowMs = Date.now();
             var record = {
                 id: input.id || generateId(),
-                createdAtMs: typeof input.createdAtMs === "number" ? input.createdAtMs : nowMs,
+                createdAtMs: Number.isFinite(input.createdAtMs) ? input.createdAtMs : nowMs,
                 createdAtIso: input.createdAtIso || new Date(nowMs).toISOString(),
                 sourceFileName: String(input.sourceFileName || "image"),
                 sourceFormatId: String(input.sourceFormatId || ""),
@@ -269,32 +291,33 @@
 
             var tx = ctx.db.transaction(ENTRIES_STORE, "readwrite");
             var store = tx.objectStore(ENTRIES_STORE);
+            var done = txDone(tx);
+            var evictedIds = [];
             store.put(record);
-
-            return reqToPromise(store.getAll()).then(function (allRecords) {
-                var evictedIds = [];
-                if (allRecords.length > MAX_ENTRIES) {
-                    allRecords.sort(function (a, b) {
-                        return (a.createdAtMs || 0) - (b.createdAtMs || 0);
-                    });
-                    var excess = allRecords.length - MAX_ENTRIES;
-                    for (var i = 0; i < excess; i++) {
-                        var oldId = allRecords[i].id;
-                        store.delete(oldId);
-                        evictedIds.push(oldId);
-                    }
-                }
-
-                return txDone(tx).then(function () {
-                    for (var j = 0; j < evictedIds.length; j++) {
-                        revokeUrlForEntry(evictedIds[j]);
-                    }
-                    broadcastChange();
-                    return {
-                        entry: stripBlobForList(record),
-                        count: Math.min(allRecords.length, MAX_ENTRIES)
+            var countRequest = store.count();
+            countRequest.onsuccess = function () {
+                var excess = countRequest.result - MAX_ENTRIES;
+                if (excess > 0) {
+                    var cursorRequest = store.index(CREATED_AT_INDEX).openKeyCursor(null, "next");
+                    cursorRequest.onsuccess = function () {
+                        var cursor = cursorRequest.result;
+                        if (!cursor) return;
+                        evictedIds.push(cursor.primaryKey);
+                        store.delete(cursor.primaryKey);
+                        if (evictedIds.length < excess) cursor.continue();
                     };
-                });
+                }
+            };
+
+            return done.then(function () {
+                for (var id of evictedIds) {
+                    revokeUrlForEntry(id);
+                }
+                broadcastChange();
+                return {
+                    entry: stripBlobForList(record),
+                    count: Math.min(countRequest.result, MAX_ENTRIES)
+                };
             });
         });
     }

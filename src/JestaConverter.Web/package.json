@@ -4,14 +4,15 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "tailwind:watch": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --watch",
-    "tailwind:build": "npx @tailwindcss/cli -i ./wwwroot/css/tailwind.input.css -o ./wwwroot/css/tailwind.css --minify",
     "wasm:sync": "node scripts/sync-wasm.js",
     "wasm:verify": "node scripts/verify-wasm-matrix.mjs",
     "spreadsheet:verify": "node scripts/verify-spreadsheet-matrix.mjs",
     "document:verify": "node scripts/verify-document-matrix.mjs",
     "audio:verify": "node scripts/verify-audio-matrix.mjs",
-    "video:verify": "node scripts/verify-video-matrix.mjs"
+    "video:verify": "node scripts/verify-video-matrix.mjs",
+    "contracts:verify": "node scripts/verify-workbench-contracts.mjs",
+    "verify:matrices": "npm run wasm:verify && npm run spreadsheet:verify && npm run document:verify && npm run audio:verify && npm run video:verify",
+    "verify": "npm run verify:matrices && npm run contracts:verify"
   },
   "keywords": [],
   "author": "",
@@ -20,10 +21,8 @@
   "devDependencies": {
     "@ffmpeg/core": "^0.12.10",
     "@imagemagick/magick-wasm": "^0.0.46",
-    "@tailwindcss/cli": "^4.3.5",
     "fflate": "^0.8.3",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.5.438",
-    "tailwindcss": "^4.3.5"
+    "pdfjs-dist": "^6.5.438"
   }
 }

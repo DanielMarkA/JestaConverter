@@ -282,7 +282,30 @@ public sealed class ConversionWorkflowService : IConversionWorkflowService, IDis
             }
         }
 
-        _historyService.Update(finalResult);
+        bool historyUpdated = _historyService.Update(finalResult);
+        if (!historyUpdated)
+        {
+            // The history entry was cleared or evicted while this conversion was in flight;
+            // delete any produced output file so it cannot be orphaned on disk.
+            if (!string.IsNullOrWhiteSpace(finalResult.OutputFilePath))
+            {
+                await TryDeleteTempFileAsync(finalResult.OutputFilePath);
+            }
+
+            if (!string.Equals(finalResult.OutputFilePath, outputPath, StringComparison.OrdinalIgnoreCase))
+            {
+                await TryDeleteTempFileAsync(outputPath);
+            }
+
+            _logger.LogInformation(
+                "Conversion {RequestId} finished after its history entry was cleared or evicted; cleaned up orphaned output.",
+                request.Id);
+
+            finalResult = finalResult with
+            {
+                OutputFilePath = null
+            };
+        }
 
         IReadOnlyList<ConversionHistoryEntry> evicted =
             _historyService.TrimToMaxCount(_options.MaxHistoryEntries);

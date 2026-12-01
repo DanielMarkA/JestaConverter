@@ -5,37 +5,18 @@
         image: "/js/converter.worker.js",
         spreadsheet: "/js/spreadsheet.worker.js",
         document: "/js/document.worker.js",
-        audio: "/js/media.worker.js"
+        media: "/js/media.worker.js"
     };
     var PDFJS_MODULE_URL = "/js/vendor/pdf.min.mjs";
     var PDFJS_WORKER_URL = "/js/vendor/pdf.worker.min.mjs";
-    var MAX_PDF_RENDER_PAGES = 50;
+    var PDF_RENDER_TIMEOUT_MS = 120000;
+    var limits = globalThis.jestaBrowserContracts.limits;
     var pdfJsModulePromise = null;
     var DEFAULT_TIMEOUT_MS = 60000; // 60 s mirroring Phase 5 ConversionTimeout
     var MEDIA_TIMEOUT_MS = 180000; // 180 s for local FFmpeg audio transcoding
     var VIDEO_TIMEOUT_MS = 300000; // 300 s for local FFmpeg video transcoding
 
-    function createAbortError() {
-        var err = new Error("Operation cancelled.");
-        err.name = "AbortError";
-        return err;
-    }
-
-    function createTimeoutError() {
-        var err = new Error("Conversion timed out.");
-        err.code = "Timeout";
-        err.userMessage = "Conversion timed out after 60 seconds.";
-        err.userHint = "Try a smaller file or another target format.";
-        return err;
-    }
-
-    function createWorkerCrashError() {
-        var err = new Error("Worker crashed.");
-        err.code = "WorkerError";
-        err.userMessage = "The local conversion engine stopped unexpectedly.";
-        err.userHint = "A fresh engine will start automatically on your next attempt.";
-        return err;
-    }
+    var { createWorkerChannel, createAbortError, createTimeoutError } = window.JestaWorkerTransport;
 
     function buildOutputFileName(originalName, targetFormat) {
         var dotIndex = originalName.lastIndexOf(".");
@@ -59,190 +40,22 @@
         });
     }
 
-    function createWorkerChannel(workerUrl) {
-        var worker = null;
-        var nextRequestId = 1;
-        var activeRequest = null; // { id, resolve, reject, timeoutId, abortCleanup }
-        var engineStatus = "idle"; // "idle" | "loading" | "ready" | "error"
-        var statusListeners = [];
-
-        function setEngineStatus(nextStatus) {
-            if (engineStatus === nextStatus) {
-                return;
-            }
-            engineStatus = nextStatus;
-            for (var i = 0; i < statusListeners.length; i++) {
-                try {
-                    statusListeners[i](engineStatus);
-                } catch (e) {
-                }
-            }
-        }
-
-        function clearActiveRequest() {
-            if (!activeRequest) {
-                return;
-            }
-            if (activeRequest.timeoutId) {
-                clearTimeout(activeRequest.timeoutId);
-            }
-            if (activeRequest.abortCleanup) {
-                activeRequest.abortCleanup();
-            }
-            activeRequest = null;
-        }
-
-        function terminateWorker(reasonError) {
-            if (worker) {
-                try {
-                    worker.terminate();
-                } catch (e) {
-                }
-                worker = null;
-            }
-
-            if (activeRequest) {
-                var req = activeRequest;
-                clearActiveRequest();
-                req.reject(reasonError || createAbortError());
-            }
-
-            setEngineStatus("idle");
-        }
-
-        function ensureWorker() {
-            if (worker) {
-                return worker;
-            }
-
-            worker = new Worker(workerUrl, { type: "module" });
-
-            worker.addEventListener("message", function (event) {
-                var data = event.data;
-                if (!data) {
-                    return;
-                }
-
-                if (data.type === "engine-status") {
-                    setEngineStatus(data.status);
-                    return;
-                }
-
-                if (data.type === "progress" && activeRequest && data.id === activeRequest.id) {
-                    if (typeof activeRequest.onProgress === "function") {
-                        try {
-                            activeRequest.onProgress(data.progress);
-                        } catch (e) {
-                        }
-                    }
-                    return;
-                }
-
-                if (activeRequest && data.id === activeRequest.id) {
-                    var req = activeRequest;
-                    clearActiveRequest();
-                    if (data.ok) {
-                        req.resolve(data.result);
-                    } else {
-                        var err = new Error((data.error && data.error.userMessage) || "Local engine error.");
-                        err.code = data.error && data.error.code;
-                        err.userMessage = (data.error && data.error.userMessage) || "The file could not be processed.";
-                        err.userHint = (data.error && data.error.userHint) || null;
-                        req.reject(err);
-                    }
-                }
-            });
-
-            worker.addEventListener("error", function () {
-                terminateWorker(createWorkerCrashError());
-            });
-
-            worker.addEventListener("messageerror", function () {
-                terminateWorker(createWorkerCrashError());
-            });
-
-            return worker;
-        }
-
-        function send(payload, transferables, signal, timeoutMs, onProgress) {
-            if (signal && signal.aborted) {
-                return Promise.reject(createAbortError());
-            }
-
-            if (activeRequest) {
-                terminateWorker(createAbortError());
-            }
-
-            return new Promise(function (resolve, reject) {
-                var id = nextRequestId++;
-                var w = ensureWorker();
-
-                var timeoutId = setTimeout(function () {
-                    terminateWorker(createTimeoutError());
-                }, timeoutMs || DEFAULT_TIMEOUT_MS);
-
-                var abortCleanup = null;
-                if (signal) {
-                    var onAbort = function () {
-                        // True cancellation: immediately terminate the active worker.
-                        terminateWorker(createAbortError());
-                    };
-                    signal.addEventListener("abort", onAbort, { once: true });
-                    abortCleanup = function () {
-                        signal.removeEventListener("abort", onAbort);
-                    };
-                }
-
-                activeRequest = {
-                    id: id,
-                    resolve: resolve,
-                    reject: reject,
-                    timeoutId: timeoutId,
-                    abortCleanup: abortCleanup,
-                    onProgress: onProgress || null
-                };
-
-                payload.id = id;
-                w.postMessage(payload, transferables || []);
-            });
-        }
-
-        function onStatusChange(listener) {
-            if (typeof listener !== "function") {
-                return function () {};
-            }
-            statusListeners.push(listener);
-            listener(engineStatus);
-            return function () {
-                var idx = statusListeners.indexOf(listener);
-                if (idx >= 0) {
-                    statusListeners.splice(idx, 1);
-                }
-            };
-        }
-
-        return {
-            send: send,
-            terminate: terminateWorker,
-            onStatusChange: onStatusChange,
-            getStatus: function () {
-                return engineStatus;
-            }
-        };
-    }
-
     var channels = {
         image: createWorkerChannel(WORKER_URLS.image),
         spreadsheet: createWorkerChannel(WORKER_URLS.spreadsheet),
         document: createWorkerChannel(WORKER_URLS.document),
-        audio: createWorkerChannel(WORKER_URLS.audio)
+        media: createWorkerChannel(WORKER_URLS.media)
     };
 
     function getChannel(category) {
-        if (category === "video") {
-            return channels.audio;
+        if (category === "audio" || category === "video") {
+            return channels.media;
         }
         return channels[category] || channels.image;
+    }
+
+    function usesPdfRenderer(category, sourceId, targetId) {
+        return category === "document" && sourceId === "pdf" && (targetId === "png" || targetId === "jpeg");
     }
 
     function inspect(file, signal, category, options) {
@@ -318,6 +131,9 @@
                     mod.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
                 }
                 return mod;
+            }).catch(function (error) {
+                pdfJsModulePromise = null;
+                throw error;
             });
         }
         return pdfJsModulePromise;
@@ -335,9 +151,9 @@
         });
     }
 
-    function renderPdfToImages(file, targetFormat, options, signal) {
+    async function renderPdfToImages(file, targetFormat, options, signal) {
         if (signal && signal.aborted) {
-            return Promise.reject(createAbortError());
+            throw createAbortError();
         }
 
         var startedAt = performance.now();
@@ -348,83 +164,105 @@
         var ext = targetFormat.extension || ".png";
         var baseName = file.name ? file.name.replace(/\.[^.]+$/, "") : "document";
 
-        return Promise.all([readFileBuffer(file), loadPdfJs()]).then(function (pair) {
-            if (signal && signal.aborted) {
-                throw createAbortError();
+        var pdfDoc;
+        var loadingTask;
+        var renderTask;
+        var rejectStopped;
+        var stopError;
+        var stopped = new Promise(function (_, reject) { rejectStopped = reject; });
+        function stop(error) {
+            if (stopError) return;
+            stopError = error;
+            rejectStopped(error);
+            if (renderTask) renderTask.cancel();
+        }
+        function onAbort() { stop(createAbortError()); }
+        function checkDeadline() {
+            if (stopError) throw stopError;
+            if (performance.now() - startedAt >= PDF_RENDER_TIMEOUT_MS) {
+                throw createTimeoutError(PDF_RENDER_TIMEOUT_MS);
             }
-            var buffer = pair[0];
-            var pdfjsLib = pair[1];
-            var loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
-            return loadingTask.promise;
-        }).then(function (pdfDoc) {
+        }
+        var timer = setTimeout(function () { stop(createTimeoutError(PDF_RENDER_TIMEOUT_MS)); }, PDF_RENDER_TIMEOUT_MS);
+        if (signal) signal.addEventListener("abort", onAbort, { once: true });
+
+        try {
+            var [buffer, pdfjsLib] = await Promise.race([Promise.all([readFileBuffer(file), loadPdfJs()]), stopped]);
+            checkDeadline();
+            loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
+            pdfDoc = await Promise.race([loadingTask.promise, stopped]);
             var totalPages = pdfDoc.numPages || 0;
             if (totalPages <= 0) {
                 var emptyErr = new Error("PDF has no pages.");
                 emptyErr.userMessage = "This PDF contains no pages to render.";
                 throw emptyErr;
             }
-            if (totalPages > MAX_PDF_RENDER_PAGES) {
+            if (totalPages > limits.maxPdfRenderPages) {
                 var limitErr = new Error("PDF exceeds page limit.");
-                limitErr.userMessage = "This PDF has " + totalPages + " pages, exceeding the " + MAX_PDF_RENDER_PAGES + "-page browser render limit.";
+                limitErr.userMessage = "This PDF has " + totalPages + " pages, exceeding the " + limits.maxPdfRenderPages + "-page browser render limit.";
                 limitErr.userHint = "Split the PDF into smaller sections before rendering to images.";
                 throw limitErr;
             }
 
             var renderedPages = [];
-            var chain = Promise.resolve();
+            var outputBytes = 0;
+            for (var pageNumber = 1; pageNumber <= totalPages; pageNumber++) {
+                checkDeadline();
+                var page = await Promise.race([pdfDoc.getPage(pageNumber), stopped]);
+                checkDeadline();
+                var viewport = page.getViewport({ scale: scale });
+                var width = Math.max(1, Math.ceil(viewport.width));
+                var height = Math.max(1, Math.ceil(viewport.height));
+                if (!(width <= limits.maxImageDimension && height <= limits.maxImageDimension &&
+                    width * height <= limits.maxPdfCanvasPixels)) {
+                    var canvasError = new Error("PDF page exceeds the canvas budget.");
+                    canvasError.userMessage = "Page " + pageNumber + " is too large to render at this scale.";
+                    canvasError.userHint = "Choose a lower PDF render scale and try again.";
+                    throw canvasError;
+                }
 
-            for (var p = 1; p <= totalPages; p++) {
-                (function (pageNum) {
-                    chain = chain.then(function () {
-                        if (signal && signal.aborted) {
-                            throw createAbortError();
-                        }
-                        return pdfDoc.getPage(pageNum).then(function (page) {
-                            var viewport = page.getViewport({ scale: scale });
-                            var canvas = document.createElement("canvas");
-                            canvas.width = Math.max(1, Math.round(viewport.width));
-                            canvas.height = Math.max(1, Math.round(viewport.height));
-                            var ctx = canvas.getContext("2d", { alpha: mimeType === "image/png" });
-                            if (mimeType === "image/jpeg") {
-                                ctx.fillStyle = "#ffffff";
-                                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                            }
-                            return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
-                                return canvasToBlob(canvas, mimeType, mimeType === "image/jpeg" ? quality : undefined);
-                            }).then(function (blob) {
-                                // Free canvas memory immediately after encoding
-                                canvas.width = 0;
-                                canvas.height = 0;
-                                var pageName = totalPages === 1
-                                    ? (baseName + ext)
-                                    : (baseName + "-page-" + String(pageNum).padStart(String(totalPages).length, "0") + ext);
-                                renderedPages.push({
-                                    pageNumber: pageNum,
-                                    fileName: pageName,
-                                    blob: blob,
-                                    width: Math.round(viewport.width),
-                                    height: Math.round(viewport.height)
-                                });
-                            });
-                        });
-                    });
-                })(p);
+                var canvas = document.createElement("canvas");
+                try {
+                    canvas.width = width;
+                    canvas.height = height;
+                    var ctx = canvas.getContext("2d", { alpha: mimeType === "image/png" });
+                    if (!ctx) throw new Error("Could not allocate the PDF rendering canvas.");
+                    renderTask = page.render({ canvasContext: ctx, viewport: viewport });
+                    await Promise.race([renderTask.promise, stopped]);
+                    renderTask = null;
+                    checkDeadline();
+                    var blob = await Promise.race([canvasToBlob(canvas, mimeType, mimeType === "image/jpeg" ? quality : undefined), stopped]);
+                    checkDeadline();
+                    outputBytes += blob.size;
+                    if (outputBytes > limits.maxPdfOutputBytes) {
+                        var outputError = new Error("PDF export exceeds the output budget.");
+                        outputError.userMessage = "The exported PDF pages exceed the " + (limits.maxPdfOutputBytes / (1024 * 1024)) + " MB browser limit.";
+                        outputError.userHint = "Use a lower render scale, choose JPEG, or split the PDF.";
+                        throw outputError;
+                    }
+                    var suffix = totalPages === 1 ? "" : "-page-" + String(pageNumber).padStart(String(totalPages).length, "0");
+                    renderedPages.push({ pageNumber, fileName: baseName + suffix + ext, blob, width, height });
+                } finally {
+                    renderTask = null;
+                    canvas.width = 0;
+                    canvas.height = 0;
+                    page.cleanup();
+                }
             }
 
-            return chain.then(function () {
-                if (typeof pdfDoc.destroy === "function") {
-                    try {
-                        pdfDoc.destroy();
-                    } catch (e) {
-                    }
-                }
-                return {
-                    pages: renderedPages,
-                    pageCount: renderedPages.length,
-                    durationMs: Math.max(1, Math.round(performance.now() - startedAt))
-                };
-            });
-        });
+            return {
+                pages: renderedPages,
+                pageCount: renderedPages.length,
+                durationMs: Math.max(1, Math.round(performance.now() - startedAt))
+            };
+        } finally {
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener("abort", onAbort);
+            var pdfResource = pdfDoc || loadingTask;
+            if (pdfResource) {
+                try { await pdfResource.destroy(); } catch {}
+            }
+        }
     }
 
     function imagesToPdf(files, options, signal) {
@@ -474,8 +312,8 @@
     }
 
     function terminate(category) {
-        if (category && channels[category]) {
-            channels[category].terminate(createAbortError());
+        if (category) {
+            getChannel(category).terminate(createAbortError());
             return;
         }
         var keys = Object.keys(channels);
@@ -491,6 +329,7 @@
     window.JestaConverterEngine = {
         inspect: inspect,
         convert: convert,
+        usesPdfRenderer: usesPdfRenderer,
         renderPdfToImages: renderPdfToImages,
         imagesToPdf: imagesToPdf,
         onStatusChange: onStatusChange,

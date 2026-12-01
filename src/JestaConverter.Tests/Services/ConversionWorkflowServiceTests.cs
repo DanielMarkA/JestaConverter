@@ -580,4 +580,122 @@ public class ConversionWorkflowServiceTests
             await manager.CleanupAsync();
         }
     }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_WhenHistoryClearedInFlight_CleansUpOrphanedOutputFile()
+    {
+        var manager = new TemporaryFileManager();
+        var realConversionService = new ConversionService([new MagickNetImageConverter()]);
+        var blockingService = new BlockingConversionService();
+        var detector = new MagickNetFormatDetector(realConversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(blockingService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            StageUploadResult stageResult = await workflow.StageUploadAsync(pngStream, "inflight-clear.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            SupportedFormat jpegTarget = realConversionService
+                .GetSupportedTargetFormats(stageResult.File.DetectedFormat)
+                .Single(f => f.Id == "jpeg");
+
+            Task<ConversionResult> conversionTask = workflow.ExecuteConversionAsync(stageResult.File, jpegTarget);
+            string outputPath = await blockingService.WaitUntilStartedAsync();
+
+            // Clear history while the conversion is still in flight.
+            await workflow.ClearHistoryAsync();
+            Assert.Empty(history.GetAll());
+
+            // Allow conversion to write its output and finalize.
+            blockingService.ReleaseWithOutput("fake-jpeg-bytes"u8.ToArray());
+            ConversionResult result = await conversionTask;
+
+            Assert.True(result.IsSuccess);
+            Assert.Null(result.OutputFilePath);
+            Assert.False(File.Exists(outputPath));
+            Assert.False(workflow.TryGetDownloadableOutput(result.RequestId, out _, out _, out _));
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteConversionAsync_WhenHistoryEvictedInFlight_CleansUpOrphanedOutputFile()
+    {
+        var manager = new TemporaryFileManager();
+        var realConversionService = new ConversionService([new MagickNetImageConverter()]);
+        var blockingService = new BlockingConversionService();
+        var detector = new MagickNetFormatDetector(realConversionService);
+        var history = new ConversionHistoryService();
+        var workflow = new ConversionWorkflowService(blockingService, detector, manager, history);
+
+        try
+        {
+            await using MemoryStream pngStream = await CreatePngStreamAsync();
+            StageUploadResult stageResult = await workflow.StageUploadAsync(pngStream, "inflight-evict.png", pngStream.Length);
+            Assert.NotNull(stageResult.File);
+
+            SupportedFormat jpegTarget = realConversionService
+                .GetSupportedTargetFormats(stageResult.File.DetectedFormat)
+                .Single(f => f.Id == "jpeg");
+
+            Task<ConversionResult> conversionTask = workflow.ExecuteConversionAsync(stageResult.File, jpegTarget);
+            string outputPath = await blockingService.WaitUntilStartedAsync();
+
+            // Evict the in-flight entry from history before completion.
+            IReadOnlyList<ConversionHistoryEntry> evicted = history.TrimToMaxCount(0);
+            Assert.Single(evicted);
+            Assert.Empty(history.GetAll());
+
+            // Allow conversion to write its output and finalize.
+            blockingService.ReleaseWithOutput("fake-jpeg-bytes"u8.ToArray());
+            ConversionResult result = await conversionTask;
+
+            Assert.True(result.IsSuccess);
+            Assert.Null(result.OutputFilePath);
+            Assert.False(File.Exists(outputPath));
+            Assert.False(workflow.TryGetDownloadableOutput(result.RequestId, out _, out _, out _));
+        }
+        finally
+        {
+            await manager.CleanupAsync();
+        }
+    }
+
+    private sealed class BlockingConversionService : IConversionService
+    {
+        private readonly TaskCompletionSource<string> _startedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<byte[]> _releaseTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IReadOnlyCollection<ConverterInfo> GetRegisteredConverters() => Array.Empty<ConverterInfo>();
+
+        public IReadOnlyCollection<SupportedFormat> GetSupportedFormats() => Array.Empty<SupportedFormat>();
+
+        public IReadOnlyCollection<SupportedFormat> GetSupportedTargetFormats(SupportedFormat sourceFormat) => Array.Empty<SupportedFormat>();
+
+        public Task<string> WaitUntilStartedAsync() => _startedTcs.Task;
+
+        public void ReleaseWithOutput(byte[] outputBytes) => _releaseTcs.SetResult(outputBytes);
+
+        public async Task<ConversionResult> ConvertAsync(ConversionRequest request, CancellationToken cancellationToken = default)
+        {
+            _startedTcs.TrySetResult(request.OutputFilePath);
+            byte[] bytes = await _releaseTcs.Task.WaitAsync(cancellationToken);
+            await File.WriteAllBytesAsync(request.OutputFilePath, bytes, cancellationToken);
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            return new ConversionResult
+            {
+                RequestId = request.Id,
+                Status = ConversionStatus.Completed,
+                OutputFilePath = request.OutputFilePath,
+                StartedAtUtc = now,
+                CompletedAtUtc = now
+            };
+        }
+    }
 }

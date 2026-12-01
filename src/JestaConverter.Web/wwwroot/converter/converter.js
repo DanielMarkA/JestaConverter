@@ -1,130 +1,7 @@
 (function () {
     "use strict";
 
-    var caps = window.jestaCapabilities;
-    if (!caps || !caps.LIMITS || typeof caps.getCategory !== "function" || typeof caps.getCategories !== "function") {
-        throw new Error("JestaConverter: window.jestaCapabilities must be loaded before converter.js.");
-    }
-
-    var LIMITS = caps.LIMITS;
-    var MAX_FILE_SIZE_BYTES = LIMITS.maxFileSizeBytes;
-    var MAX_FILE_SIZE_LABEL = LIMITS.maxFileSizeLabel;
-    var MAX_IMAGE_DIMENSION = LIMITS.maxImageDimension;
-    var MAX_IMAGE_PIXELS = LIMITS.maxImagePixels;
-    var MAX_BATCH_FILES = LIMITS.maxBatchFiles;
-    var DEFAULT_QUALITY = LIMITS.defaultQuality;
-    var WORKBENCH_DEFAULTS_KEY = "jc-workbench-defaults";
-
-    function readWorkbenchDefaults() {
-        try {
-            var raw = window.localStorage.getItem(WORKBENCH_DEFAULTS_KEY);
-            if (!raw) {
-                return { defaultQuality: DEFAULT_QUALITY, stripMetadata: false };
-            }
-            var parsed = JSON.parse(raw);
-            var q = parseInt(parsed.defaultQuality, 10);
-            return {
-                defaultQuality: isFinite(q) ? Math.min(100, Math.max(50, q)) : DEFAULT_QUALITY,
-                stripMetadata: Boolean(parsed.stripMetadata)
-            };
-        } catch (e) {
-            return { defaultQuality: DEFAULT_QUALITY, stripMetadata: false };
-        }
-    }
-
-    var INITIAL_DEFAULTS = readWorkbenchDefaults();
-
-    function buildExtensionSet(accept) {
-        var set = {};
-        if (!accept || typeof accept !== "string") {
-            return set;
-        }
-        var parts = accept.split(",");
-        for (var i = 0; i < parts.length; i++) {
-            var token = parts[i].trim().toLowerCase();
-            if (token.charAt(0) === ".") {
-                set[token] = true;
-            }
-        }
-        return set;
-    }
-
-    var EXT_SETS_BY_CATEGORY = (function () {
-        var map = {};
-        var categories = caps.getCategories();
-        for (var i = 0; i < categories.length; i++) {
-            map[categories[i].id] = buildExtensionSet(categories[i].accept);
-        }
-        return map;
-    })();
-
-    var nextQueueId = 1;
-
-    var state = {
-        category: "image", // "image" | "spreadsheet" | "document" | "audio"
-        mobileDrawerOpen: false,
-        preferredTarget: null,
-        retryFileName: null,
-        queue: [], // image, spreadsheet, document, or audio items
-        compatibleTargets: [],
-        selectedTarget: null,
-        utilities: {
-            quality: INITIAL_DEFAULTS.defaultQuality,
-            resizeEnabled: false,
-            resizeWidth: "",
-            resizeHeight: "",
-            lockAspectRatio: true,
-            stripMetadata: INITIAL_DEFAULTS.stripMetadata,
-            keepSourceFormat: false
-        },
-        spreadsheetOptions: {
-            sheetName: "",
-            firstRowHeaders: true,
-            prettyJson: true,
-            outputSheetName: ""
-        },
-        documentOptions: {
-            pageSize: "a4",
-            pdfScale: 2
-        },
-        audioOptions: {
-            bitrateKbps: 192,
-            sampleRate: ""
-        },
-        videoOptions: {
-            crf: 24,
-            maxHeight: "",
-            muteAudio: false,
-            gifFps: 12,
-            gifWidth: 480
-        },
-        mediaProgress: null,
-        mediaEngineStatus: "idle",
-        isValidating: false,
-        validatingIndex: 0,
-        validatingTotal: 0,
-        isConverting: false,
-        convertingIndex: 0,
-        convertingTotal: 0,
-        convertingFileName: "",
-        batchCancelAllRequested: false,
-        batchCompletedRun: false,
-        batchZip: null, // { url, fileName, count }
-        engineStatus: "idle",
-        errorMessage: null,
-        errorHint: null,
-        infoNotice: null,
-        dragDepth: 0,
-        activeAbortController: null
-    };
-
     var els = {
-        mobileMenuBtn: document.getElementById("jc-mobile-menu-btn"),
-        menuIcon: document.getElementById("jc-menu-icon"),
-        closeIcon: document.getElementById("jc-close-icon"),
-        drawerBackdrop: document.getElementById("jc-drawer-backdrop"),
-        sidebar: document.getElementById("jc-sidebar"),
-        main: document.getElementById("main-content"),
         historyCount: document.getElementById("jc-history-count"),
         pageTitle: document.getElementById("jc-page-title"),
         categoryTabs: document.getElementById("jc-category-tabs"),
@@ -146,40 +23,14 @@
         fileInput: document.getElementById("jc-file-input"),
         wellEmpty: document.getElementById("jc-well-empty"),
         dropHeading: document.getElementById("jc-drop-heading"),
-        dropSub: document.getElementById("jc-drop-sub"),
         idleChip: document.getElementById("jc-idle-chip"),
         idleTypePill: document.getElementById("jc-idle-type-pill"),
         idleLimitPill: document.getElementById("jc-idle-limit-pill"),
         wellValidating: document.getElementById("jc-well-validating"),
         validatingHeading: document.getElementById("jc-validating-heading"),
         validatingSub: document.getElementById("jc-validating-sub"),
-        proofStage: document.getElementById("jc-proof-stage"),
-        proofImg: document.getElementById("jc-proof-img"),
-        tableStage: document.getElementById("jc-table-stage"),
-        tableCaption: document.getElementById("jc-table-caption"),
-        previewTable: document.getElementById("jc-preview-table"),
-        docStage: document.getElementById("jc-doc-stage"),
-        docCaption: document.getElementById("jc-doc-caption"),
-        docPreview: document.getElementById("jc-doc-preview"),
-        audioStage: document.getElementById("jc-audio-stage"),
-        audioBadge: document.getElementById("jc-audio-badge"),
-        audioTitle: document.getElementById("jc-audio-title"),
-        audioSub: document.getElementById("jc-audio-sub"),
-        audioPlayer: document.getElementById("jc-audio-player"),
-        videoStage: document.getElementById("jc-video-stage"),
-        videoPlayer: document.getElementById("jc-video-player"),
-        batchStage: document.getElementById("jc-batch-stage"),
-        queueList: document.getElementById("jc-queue-list"),
         dropScrim: document.getElementById("jc-drop-scrim"),
         dropScrimLabel: document.getElementById("jc-drop-scrim-label"),
-        metaKFile: document.getElementById("jc-meta-k-file"),
-        metaKSignature: document.getElementById("jc-meta-k-signature"),
-        metaKSize: document.getElementById("jc-meta-k-size"),
-        metaKDimensions: document.getElementById("jc-meta-k-dimensions"),
-        metaFile: document.getElementById("jc-meta-file"),
-        metaSignature: document.getElementById("jc-meta-signature"),
-        metaSize: document.getElementById("jc-meta-size"),
-        metaDimensions: document.getElementById("jc-meta-dimensions"),
         formatCount: document.getElementById("jc-format-count"),
         keepFormatBtn: document.getElementById("jc-keep-format-btn"),
         formatIntro: document.getElementById("jc-format-intro"),
@@ -190,7 +41,6 @@
         qualityGroup: document.getElementById("jc-quality-group"),
         qualityValue: document.getElementById("jc-quality-value"),
         qualitySlider: document.getElementById("jc-quality-slider"),
-        qualityHint: document.getElementById("jc-quality-hint"),
         resizeToggle: document.getElementById("jc-resize-toggle"),
         resizeHint: document.getElementById("jc-resize-hint"),
         resizeControls: document.getElementById("jc-resize-controls"),
@@ -244,33 +94,53 @@
         convertAnotherBtn: document.getElementById("jc-convert-another-btn")
     };
 
-    function getCategoryConfig() {
-        return caps.getCategory(state.category) || caps.getCategory("image");
-    }
-
-    function getActiveFormats() {
-        return getCategoryConfig().targetFormats;
-    }
-
-    function isSpreadsheetCategory() {
-        return state.category === "spreadsheet";
-    }
-
-    function isDocumentCategory() {
-        return state.category === "document";
-    }
-
-    function isAudioCategory() {
-        return state.category === "audio";
-    }
-
-    function isVideoCategory() {
-        return state.category === "video";
-    }
-
-    function isMediaCategory() {
-        return state.category === "audio" || state.category === "video";
-    }
+    var queue = window.createJestaConverterQueue(render, function () {
+        els.fileInput.value = "";
+    });
+    var {
+        caps,
+        MAX_FILE_SIZE_LABEL,
+        DEFAULT_QUALITY,
+        state,
+        getCategoryConfig,
+        isSpreadsheetCategory,
+        isDocumentCategory,
+        isAudioCategory,
+        isVideoCategory,
+        isMediaCategory,
+        isAllStagedDocImages,
+        findFormatAcrossAllCategories,
+        isBatchMode,
+        getSingleItem,
+        hasStagedFiles,
+        revokeAllQueueUrls,
+        isBusy,
+        isLossyFormat,
+        resetUtilitiesForCurrentQueue,
+        shouldIncludeSourceFormat,
+        syncTargetsForUtilities,
+        parsePositiveInt,
+        getResizeValidationError,
+        isSameFormatSingle,
+        hasActiveTransformForItem,
+        hasCustomUtilities,
+        clearLastResultOnOptionChange,
+        handleFilesSelected,
+        handleTargetSelected,
+        handleRemoveItem,
+        handleConvertOtherFormat,
+        switchCategory,
+        handleSheetChange,
+        handleClear,
+        getBatchStats
+    } = queue;
+    var {
+        handleConvert,
+        handleCancelAll,
+        handleCancelSingleItem
+    } = window.createJestaConverterOrchestrator(queue, render, function () {
+        renderComparisonAndStatus(getBatchStats(), null);
+    }, recordHistoryEntry);
 
     function formatMediaDuration(seconds) {
         if (typeof seconds !== "number" || !isFinite(seconds) || seconds <= 0) {
@@ -280,104 +150,6 @@
         var mins = Math.floor(total / 60);
         var secs = total % 60;
         return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
-    }
-
-    function isAllStagedDocImages() {
-        if (!isDocumentCategory() || state.queue.length === 0) {
-            return false;
-        }
-        for (var i = 0; i < state.queue.length; i++) {
-            var fmtId = state.queue[i].format && state.queue[i].format.id;
-            if (fmtId !== "png" && fmtId !== "jpeg") {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    function findFormatById(id, categoryOverride) {
-        if (!id) {
-            return null;
-        }
-        var lower = String(id).trim().toLowerCase();
-        if (lower === "jpg") {
-            lower = "jpeg";
-        } else if (lower === "tif") {
-            lower = "tiff";
-        }
-        var category = categoryOverride ? caps.getCategory(categoryOverride) : getCategoryConfig();
-        var list = category && category.targetFormats ? category.targetFormats : getActiveFormats();
-        for (var i = 0; i < list.length; i++) {
-            if (list[i].id === lower) {
-                return list[i];
-            }
-        }
-        return null;
-    }
-
-    function findFormatAcrossAllCategories(id) {
-        var categories = caps.getCategories();
-        for (var i = 0; i < categories.length; i++) {
-            var fmt = findFormatById(id, categories[i].id);
-            if (fmt) {
-                return { category: categories[i].id, format: fmt };
-            }
-        }
-        return null;
-    }
-
-    function findSourceFormatById(categoryId, formatId) {
-        if (!formatId) {
-            return null;
-        }
-        var category = caps.getCategory(categoryId);
-        var list = category && category.sourceFormats ? category.sourceFormats : [];
-        for (var i = 0; i < list.length; i++) {
-            if (list[i].id === formatId) {
-                return list[i];
-            }
-        }
-        return null;
-    }
-
-    function inferCategoryFromFileName(fileName) {
-        if (!fileName || typeof fileName !== "string") {
-            return null;
-        }
-        var dot = fileName.lastIndexOf(".");
-        if (dot < 0) {
-            return null;
-        }
-        var ext = fileName.slice(dot).toLowerCase();
-        if (EXT_SETS_BY_CATEGORY.video && EXT_SETS_BY_CATEGORY.video[ext]) {
-            // If user is already on Audio tab, keep them on Audio so they can extract audio from the video!
-            return state.category === "audio" ? "audio" : "video";
-        }
-        if (EXT_SETS_BY_CATEGORY.audio && EXT_SETS_BY_CATEGORY.audio[ext]) {
-            return "audio";
-        }
-        if (EXT_SETS_BY_CATEGORY.spreadsheet && EXT_SETS_BY_CATEGORY.spreadsheet[ext]) {
-            return "spreadsheet";
-        }
-        if (EXT_SETS_BY_CATEGORY.image && EXT_SETS_BY_CATEGORY.image[ext]) {
-            return "image";
-        }
-        if (EXT_SETS_BY_CATEGORY.document && EXT_SETS_BY_CATEGORY.document[ext]) {
-            return "document";
-        }
-        return null;
-    }
-
-    function isBatchMode() {
-        return state.queue.length > 1;
-    }
-
-    function getSingleItem() {
-        return state.queue.length === 1 ? state.queue[0] : null;
-    }
-
-    function hasStagedFiles() {
-        return state.queue.length > 0;
     }
 
     function formatBytes(bytes) {
@@ -440,1337 +212,6 @@
             badgeLabel: badgeLabel,
             detailText: detailText,
             barPercent: ratio
-        };
-    }
-
-    function detectFormatFromMagicBytes(bytes) {
-        if (!bytes || bytes.length < 4) {
-            return null;
-        }
-        if (bytes.length >= 8 &&
-            bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
-            bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) {
-            return findFormatById("png");
-        }
-        if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
-            return findFormatById("jpeg");
-        }
-        if (bytes.length >= 12 &&
-            bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
-            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
-            return findFormatById("webp");
-        }
-        if (bytes[0] === 0x42 && bytes[1] === 0x4D) {
-            return findFormatById("bmp");
-        }
-        // GIF: GIF87a or GIF89a
-        if (bytes.length >= 6 &&
-            bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
-            return findFormatById("gif");
-        }
-        // TIFF: II*\0 or MM\0*
-        if (bytes.length >= 4 &&
-            ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2A && bytes[3] === 0x00) ||
-             (bytes[0] === 0x4D && bytes[1] === 0x4D && bytes[2] === 0x00 && bytes[3] === 0x2A))) {
-            return findFormatById("tiff");
-        }
-        // AVIF: ISO BMFF ftypavif / ftypavis
-        if (bytes.length >= 12 &&
-            bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70 &&
-            bytes[8] === 0x61 && bytes[9] === 0x76 && bytes[10] === 0x69 && (bytes[11] === 0x66 || bytes[11] === 0x73)) {
-            return findFormatById("avif");
-        }
-        return null;
-    }
-
-    function readHeaderBytes(file) {
-        var slice = file.slice(0, 16);
-        if (typeof slice.arrayBuffer === "function") {
-            return slice.arrayBuffer().then(function (buf) {
-                return new Uint8Array(buf);
-            });
-        }
-        return new Promise(function (resolve, reject) {
-            var reader = new FileReader();
-            reader.onload = function () {
-                resolve(new Uint8Array(reader.result));
-            };
-            reader.onerror = function () {
-                reject(new Error("Could not read file header."));
-            };
-            reader.readAsArrayBuffer(slice);
-        });
-    }
-
-    function readImageDimensions(file, previewUrl) {
-        if (typeof window.createImageBitmap === "function") {
-            return window.createImageBitmap(file).then(function (bitmap) {
-                var dims = { width: bitmap.width, height: bitmap.height };
-                if (typeof bitmap.close === "function") {
-                    bitmap.close();
-                }
-                return dims;
-            }).catch(function () {
-                return readImageDimensionsViaElement(previewUrl);
-            });
-        }
-        return readImageDimensionsViaElement(previewUrl);
-    }
-
-    function readImageDimensionsViaElement(url) {
-        return new Promise(function (resolve, reject) {
-            var img = new Image();
-            img.onload = function () {
-                resolve({ width: img.naturalWidth, height: img.naturalHeight });
-            };
-            img.onerror = function () {
-                reject(new Error("Image could not be decoded."));
-            };
-            img.src = url;
-        });
-    }
-
-    function revokeItemOutput(item) {
-        if (item && item.outputUrl) {
-            URL.revokeObjectURL(item.outputUrl);
-            item.outputUrl = null;
-        }
-    }
-
-    function revokeItemAllUrls(item) {
-        if (!item) {
-            return;
-        }
-        if (item.previewUrl) {
-            URL.revokeObjectURL(item.previewUrl);
-            item.previewUrl = null;
-        }
-        revokeItemOutput(item);
-    }
-
-    function revokeBatchZip() {
-        if (state.batchZip && state.batchZip.url) {
-            URL.revokeObjectURL(state.batchZip.url);
-        }
-        state.batchZip = null;
-    }
-
-    function revokeAllQueueOutputs() {
-        revokeBatchZip();
-        for (var i = 0; i < state.queue.length; i++) {
-            var item = state.queue[i];
-            revokeItemOutput(item);
-            item.outputBlob = null;
-            item.outputFileName = null;
-            item.outputSizeBytes = null;
-            item.outputWidth = null;
-            item.outputHeight = null;
-            item.durationMs = null;
-            item.errorMessage = null;
-            item.status = "ready";
-        }
-        state.batchCompletedRun = false;
-    }
-
-    function revokeAllQueueUrls() {
-        revokeBatchZip();
-        for (var i = 0; i < state.queue.length; i++) {
-            revokeItemAllUrls(state.queue[i]);
-        }
-    }
-
-    function setMobileDrawerOpen(open) {
-        state.mobileDrawerOpen = Boolean(open);
-        els.sidebar.classList.toggle("jc-sidebar-open", state.mobileDrawerOpen);
-        els.drawerBackdrop.hidden = !state.mobileDrawerOpen;
-        els.menuIcon.hidden = state.mobileDrawerOpen;
-        els.closeIcon.hidden = !state.mobileDrawerOpen;
-        els.mobileMenuBtn.setAttribute("aria-expanded", String(state.mobileDrawerOpen));
-        els.mobileMenuBtn.setAttribute(
-            "aria-label",
-            state.mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
-        );
-        if ("inert" in els.main) {
-            els.main.inert = state.mobileDrawerOpen;
-        }
-    }
-
-    function selectInitialTarget(compatibleTargets, preferred) {
-        if (preferred) {
-            for (var i = 0; i < compatibleTargets.length; i++) {
-                if (compatibleTargets[i].id === preferred.id) {
-                    return compatibleTargets[i];
-                }
-            }
-        }
-        return compatibleTargets.length > 0 ? compatibleTargets[0] : null;
-    }
-
-    function isBusy() {
-        return state.isValidating || state.isConverting;
-    }
-
-    function isLossyFormat(format) {
-        return Boolean(format && format.lossy);
-    }
-
-    function resetUtilitiesForCurrentQueue() {
-        var single = getSingleItem();
-        var defaults = readWorkbenchDefaults();
-        state.utilities.quality = defaults.defaultQuality;
-        state.utilities.resizeEnabled = false;
-        state.utilities.resizeWidth = single && single.width ? String(single.width) : "";
-        state.utilities.resizeHeight = single && single.height ? String(single.height) : "";
-        state.utilities.lockAspectRatio = true;
-        state.utilities.stripMetadata = defaults.stripMetadata;
-        state.utilities.keepSourceFormat = false;
-        state.spreadsheetOptions.sheetName = single && single.activeSheet ? single.activeSheet : "";
-        state.spreadsheetOptions.firstRowHeaders = true;
-        state.spreadsheetOptions.prettyJson = true;
-        state.spreadsheetOptions.outputSheetName = "";
-        state.documentOptions.pageSize = (single && (single.format.id === "png" || single.format.id === "jpeg")) ? "fit" : "a4";
-        state.documentOptions.pdfScale = 2;
-        state.audioOptions.bitrateKbps = 192;
-        state.audioOptions.sampleRate = "";
-        state.videoOptions.crf = 24;
-        state.videoOptions.maxHeight = "";
-        state.videoOptions.muteAudio = false;
-        state.videoOptions.gifFps = 12;
-        state.videoOptions.gifWidth = 480;
-        state.mediaProgress = null;
-    }
-
-    function shouldIncludeSourceFormat() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
-            return isBatchMode();
-        }
-        return Boolean(
-            isBatchMode() ||
-            state.utilities.keepSourceFormat ||
-            state.utilities.resizeEnabled ||
-            state.utilities.stripMetadata
-        );
-    }
-
-    function computeCompatibleTargets() {
-        if (!hasStagedFiles()) {
-            return [];
-        }
-        if (isDocumentCategory()) {
-            // Compute intersection of allowed targets across staged documents, or union if mixed
-            var docCompat = (getCategoryConfig() && getCategoryConfig().compatibleTargets) || {};
-            var allowedSet = {};
-            if (isBatchMode()) {
-                for (var q = 0; q < state.queue.length; q++) {
-                    var qTargets = docCompat[state.queue[q].format.id] || [];
-                    for (var t = 0; t < qTargets.length; t++) {
-                        allowedSet[qTargets[t]] = true;
-                    }
-                }
-            } else {
-                var singleDoc = getSingleItem();
-                var singleTargets = docCompat[singleDoc.format.id] || [];
-                for (var s = 0; s < singleTargets.length; s++) {
-                    allowedSet[singleTargets[s]] = true;
-                }
-            }
-            return getActiveFormats().filter(function (f) {
-                return Boolean(allowedSet[f.id]);
-            });
-        }
-        var activeFormats = getActiveFormats();
-        if (isBatchMode()) {
-            return activeFormats.slice();
-        }
-        var single = getSingleItem();
-        var includeSource = shouldIncludeSourceFormat();
-        return activeFormats.filter(function (f) {
-            return includeSource || f.id !== single.format.id;
-        });
-    }
-
-    function syncTargetsForUtilities() {
-        if (!hasStagedFiles()) {
-            state.compatibleTargets = [];
-            state.selectedTarget = null;
-            return;
-        }
-        state.compatibleTargets = computeCompatibleTargets();
-        var stillValid = false;
-        if (state.selectedTarget) {
-            for (var i = 0; i < state.compatibleTargets.length; i++) {
-                if (state.compatibleTargets[i].id === state.selectedTarget.id) {
-                    stillValid = true;
-                    break;
-                }
-            }
-        }
-        if (!stillValid) {
-            state.selectedTarget = selectInitialTarget(state.compatibleTargets, state.preferredTarget);
-        }
-    }
-
-    function parsePositiveInt(raw) {
-        if (raw === null || raw === undefined) {
-            return null;
-        }
-        var str = String(raw).trim();
-        if (!/^\d+$/.test(str)) {
-            return null;
-        }
-        var num = parseInt(str, 10);
-        return num > 0 ? num : null;
-    }
-
-    function getResizeValidationError() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
-            return null;
-        }
-        var rawW = String(state.utilities.resizeWidth || "").trim();
-        var rawH = String(state.utilities.resizeHeight || "").trim();
-        var w = parsePositiveInt(rawW);
-        var h = parsePositiveInt(rawH);
-
-        if (isBatchMode()) {
-            if (!rawW && !rawH) {
-                return "Enter a target width, height, or both.";
-            }
-            if (rawW && !w) {
-                return "Width must be a positive whole number.";
-            }
-            if (rawH && !h) {
-                return "Height must be a positive whole number.";
-            }
-            if ((w && w > MAX_IMAGE_DIMENSION) || (h && h > MAX_IMAGE_DIMENSION)) {
-                return "Dimensions cannot exceed " + MAX_IMAGE_DIMENSION.toLocaleString() + " px per side.";
-            }
-            if (w && h && (w * h > MAX_IMAGE_PIXELS)) {
-                return "Target dimensions exceed the 100 megapixel browser safety limit.";
-            }
-            return null;
-        }
-
-        if (!w || !h) {
-            return "Enter positive whole pixel dimensions for width and height.";
-        }
-        if (w > MAX_IMAGE_DIMENSION || h > MAX_IMAGE_DIMENSION) {
-            return "Dimensions cannot exceed " + MAX_IMAGE_DIMENSION.toLocaleString() + " px per side.";
-        }
-        if (w * h > MAX_IMAGE_PIXELS) {
-            return "Target dimensions exceed the 100 megapixel browser safety limit.";
-        }
-        return null;
-    }
-
-    function hasResizeChangeForItem(item) {
-        if (!state.utilities.resizeEnabled || !item || getResizeValidationError()) {
-            return false;
-        }
-        var w = parsePositiveInt(state.utilities.resizeWidth);
-        var h = parsePositiveInt(state.utilities.resizeHeight);
-        if (w && h) {
-            return w !== item.width || h !== item.height;
-        }
-        if (w && !h) {
-            return w !== item.width;
-        }
-        if (!w && h) {
-            return h !== item.height;
-        }
-        return false;
-    }
-
-    function isSameFormatSingle() {
-        var single = getSingleItem();
-        return Boolean(single && state.selectedTarget && single.format.id === state.selectedTarget.id);
-    }
-
-    function hasActiveTransformForItem(item, target) {
-        if (!item || !target || isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
-            return false;
-        }
-        return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
-    }
-
-    function hasCustomUtilities() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
-            return false;
-        }
-        return state.utilities.quality !== DEFAULT_QUALITY ||
-            state.utilities.resizeEnabled ||
-            state.utilities.stripMetadata ||
-            state.utilities.keepSourceFormat;
-    }
-
-    function buildConvertOptionsForItem(item, target) {
-        if (isVideoCategory()) {
-            var vidOpts = {
-                crf: state.videoOptions.crf,
-                muteAudio: state.videoOptions.muteAudio,
-                gifFps: state.videoOptions.gifFps,
-                gifWidth: state.videoOptions.gifWidth
-            };
-            if (state.videoOptions.maxHeight) {
-                vidOpts.maxHeight = Number(state.videoOptions.maxHeight);
-            }
-            return vidOpts;
-        }
-        if (isAudioCategory()) {
-            var audioOpts = { bitrateKbps: state.audioOptions.bitrateKbps };
-            if (state.audioOptions.sampleRate) {
-                audioOpts.sampleRate = Number(state.audioOptions.sampleRate);
-            }
-            return audioOpts;
-        }
-        if (isDocumentCategory()) {
-            return {
-                pageSize: state.documentOptions.pageSize,
-                scale: state.documentOptions.pdfScale
-            };
-        }
-        if (isSpreadsheetCategory()) {
-            var sheetOpts = {
-                firstRowHeaders: state.spreadsheetOptions.firstRowHeaders,
-                prettyJson: state.spreadsheetOptions.prettyJson
-            };
-            if (state.spreadsheetOptions.sheetName && item.sheets && item.sheets.indexOf(state.spreadsheetOptions.sheetName) >= 0) {
-                sheetOpts.sheetName = state.spreadsheetOptions.sheetName;
-            }
-            if (state.spreadsheetOptions.outputSheetName && state.spreadsheetOptions.outputSheetName.trim()) {
-                sheetOpts.outputSheetName = state.spreadsheetOptions.outputSheetName.trim();
-            }
-            return sheetOpts;
-        }
-
-        var options = {};
-        if (isLossyFormat(target)) {
-            options.quality = state.utilities.quality;
-        }
-        if (hasResizeChangeForItem(item)) {
-            var w = parsePositiveInt(state.utilities.resizeWidth);
-            var h = parsePositiveInt(state.utilities.resizeHeight);
-            options.resize = {};
-            if (w) {
-                options.resize.width = w;
-            }
-            if (h) {
-                options.resize.height = h;
-            }
-        }
-        if (state.utilities.stripMetadata) {
-            options.stripMetadata = true;
-        }
-        return options;
-    }
-
-    function clearLastResultOnOptionChange() {
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        if (state.batchCompletedRun || state.batchZip || state.queue.some(function (q) { return q.status !== "ready"; })) {
-            revokeAllQueueOutputs();
-        }
-    }
-
-    function inspectSingleFile(file, signal) {
-        var cfg = getCategoryConfig();
-        var maxBytes = cfg.maxFileSizeBytes || MAX_FILE_SIZE_BYTES;
-        var maxLabel = cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL;
-        if (file.size <= 0) {
-            return Promise.reject({
-                userMessage: "The selected file is empty.",
-                userHint: "Choose a non-empty " + cfg.singular + " file up to " + maxLabel + "."
-            });
-        }
-        if (file.size > maxBytes) {
-            return Promise.reject({
-                userMessage: "The selected file exceeds the " + maxLabel + " limit.",
-                userHint: "Select a smaller file or trim it before staging."
-            });
-        }
-
-        var engine = window.JestaConverterEngine;
-
-        if (isVideoCategory()) {
-            if (!engine || typeof engine.inspect !== "function") {
-                return Promise.reject({
-                    userMessage: "Local media engine is unavailable.",
-                    userHint: "Reload the page and try again."
-                });
-            }
-            return engine.inspect(file, signal, "video").then(function (info) {
-                var detected = info && info.formatId ? findSourceFormatById("video", info.formatId) : null;
-                if (!detected) {
-                    throw {
-                        userMessage: "Unsupported or unrecognized video format.",
-                        userHint: "Choose a valid MP4, WebM, MKV, or MOV video file."
-                    };
-                }
-                return {
-                    id: "q-" + (nextQueueId++),
-                    file: file,
-                    name: file.name,
-                    size: file.size,
-                    format: detected,
-                    mediaKind: "video",
-                    mediaDurationSec: null,
-                    width: null,
-                    height: null,
-                    previewUrl: URL.createObjectURL(file),
-                    status: "ready",
-                    outputBlob: null,
-                    outputUrl: null,
-                    outputFileName: null,
-                    outputSizeBytes: null,
-                    outputWidth: null,
-                    outputHeight: null,
-                    durationMs: null,
-                    errorMessage: null
-                };
-            });
-        }
-
-        if (isAudioCategory()) {
-            if (!engine || typeof engine.inspect !== "function") {
-                return Promise.reject({
-                    userMessage: "Local media engine is unavailable.",
-                    userHint: "Reload the page and try again."
-                });
-            }
-            return engine.inspect(file, signal, "audio").then(function (info) {
-                var detected = info && info.formatId ? findSourceFormatById("audio", info.formatId) : null;
-                if (!detected) {
-                    throw {
-                        userMessage: "Unsupported or unrecognized audio/video format.",
-                        userHint: "Choose a valid MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MKV, or MOV file."
-                    };
-                }
-                return {
-                    id: "q-" + (nextQueueId++),
-                    file: file,
-                    name: file.name,
-                    size: file.size,
-                    format: detected,
-                    mediaKind: detected.kind,
-                    mediaDurationSec: null,
-                    width: null,
-                    height: null,
-                    previewUrl: URL.createObjectURL(file),
-                    status: "ready",
-                    outputBlob: null,
-                    outputUrl: null,
-                    outputFileName: null,
-                    outputSizeBytes: null,
-                    outputWidth: null,
-                    outputHeight: null,
-                    durationMs: null,
-                    errorMessage: null
-                };
-            });
-        }
-
-        if (isDocumentCategory()) {
-            if (!engine || typeof engine.inspect !== "function") {
-                return Promise.reject({
-                    userMessage: "Local document engine is unavailable.",
-                    userHint: "Reload the page and try again."
-                });
-            }
-            return engine.inspect(file, signal, "document").then(function (info) {
-                var detected = info && info.formatId ? findSourceFormatById("document", info.formatId) : null;
-                if (!detected) {
-                    throw {
-                        userMessage: "Unsupported or unrecognized document format.",
-                        userHint: "Choose a valid PDF, DOCX, Markdown (.md), TXT, PNG, or JPEG file."
-                    };
-                }
-                var isDocImage = detected.id === "png" || detected.id === "jpeg";
-                return {
-                    id: "q-" + (nextQueueId++),
-                    file: file,
-                    name: file.name,
-                    size: file.size,
-                    format: detected,
-                    width: null,
-                    height: null,
-                    pageCount: info.pageCount || null,
-                    wordCount: info.wordCount != null ? info.wordCount : null,
-                    previewText: info.previewText || null,
-                    previewUrl: isDocImage ? URL.createObjectURL(file) : null,
-                    status: "ready",
-                    outputBlob: null,
-                    outputUrl: null,
-                    outputFileName: null,
-                    outputSizeBytes: null,
-                    outputWidth: null,
-                    outputHeight: null,
-                    durationMs: null,
-                    errorMessage: null
-                };
-            });
-        }
-
-        if (isSpreadsheetCategory()) {
-            if (!engine || typeof engine.inspect !== "function") {
-                return Promise.reject({
-                    userMessage: "Local spreadsheet engine is unavailable.",
-                    userHint: "Reload the page and try again."
-                });
-            }
-            return engine.inspect(file, signal, "spreadsheet").then(function (info) {
-                var detected = findFormatById(info && info.formatId, "spreadsheet");
-                if (!detected) {
-                    throw {
-                        userMessage: "Unsupported or unrecognized spreadsheet format.",
-                        userHint: "Choose a valid XLSX, CSV, TSV, or JSON file up to " + MAX_FILE_SIZE_LABEL + "."
-                    };
-                }
-                return {
-                    id: "q-" + (nextQueueId++),
-                    file: file,
-                    name: file.name,
-                    size: file.size,
-                    format: detected,
-                    width: null,
-                    height: null,
-                    rowCount: info.rowCount || 0,
-                    columnCount: info.columnCount || 0,
-                    sheets: info.sheets || null,
-                    activeSheet: info.activeSheet || null,
-                    previewRows: info.previewRows || [],
-                    previewUrl: null,
-                    status: "ready",
-                    outputBlob: null,
-                    outputUrl: null,
-                    outputFileName: null,
-                    outputSizeBytes: null,
-                    outputWidth: null,
-                    outputHeight: null,
-                    durationMs: null,
-                    errorMessage: null
-                };
-            });
-        }
-
-        var previewUrl = URL.createObjectURL(file);
-
-        var inspectPromise = (engine && typeof engine.inspect === "function")
-            ? engine.inspect(file, signal, "image").then(function (info) {
-                var detected = findFormatById(info && info.formatId, "image");
-                if (!detected) {
-                    throw {
-                        userMessage: "Unsupported or unrecognized image format.",
-                        userHint: "Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to " + MAX_FILE_SIZE_LABEL + "."
-                    };
-                }
-                return { format: detected, width: info.width, height: info.height };
-            })
-            : readHeaderBytes(file).then(function (headerBytes) {
-                var detected = detectFormatFromMagicBytes(headerBytes);
-                if (!detected) {
-                    throw {
-                        userMessage: "Unsupported or unrecognized image format.",
-                        userHint: "Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to " + MAX_FILE_SIZE_LABEL + "."
-                    };
-                }
-                return readImageDimensions(file, previewUrl).then(function (dims) {
-                    return { format: detected, width: dims.width, height: dims.height };
-                });
-            });
-
-        return inspectPromise.then(function (inspected) {
-            if (!inspected.width || !inspected.height) {
-                throw {
-                    userMessage: "The image dimensions could not be verified.",
-                    userHint: "The file may be damaged or incomplete."
-                };
-            }
-            if (inspected.width > MAX_IMAGE_DIMENSION || inspected.height > MAX_IMAGE_DIMENSION) {
-                throw {
-                    userMessage: "Image dimensions exceed the " + MAX_IMAGE_DIMENSION.toLocaleString() + " px side limit.",
-                    userHint: "Resize the image before converting."
-                };
-            }
-            if ((inspected.width * inspected.height) > MAX_IMAGE_PIXELS) {
-                throw {
-                    userMessage: "Image exceeds the 100 megapixel safety limit.",
-                    userHint: "Resize the image to stay within browser memory limits."
-                };
-            }
-
-            return {
-                id: "q-" + (nextQueueId++),
-                file: file,
-                name: file.name,
-                size: file.size,
-                format: inspected.format,
-                width: inspected.width,
-                height: inspected.height,
-                previewUrl: previewUrl,
-                status: "ready",
-                outputBlob: null,
-                outputUrl: null,
-                outputFileName: null,
-                outputSizeBytes: null,
-                outputWidth: null,
-                outputHeight: null,
-                durationMs: null,
-                errorMessage: null
-            };
-        }).catch(function (err) {
-            URL.revokeObjectURL(previewUrl);
-            throw err;
-        });
-    }
-
-    function handleFilesSelected(fileList) {
-        if (!fileList || fileList.length === 0 || isBusy()) {
-            return;
-        }
-
-        var incoming = Array.prototype.slice.call(fileList);
-        var wasEmpty = state.queue.length === 0;
-
-        // Auto-switch category if the dropzone is empty and the dropped files clearly belong to another category.
-        if (wasEmpty && incoming.length > 0) {
-            var inferred = inferCategoryFromFileName(incoming[0].name);
-            if (inferred && inferred !== state.category) {
-                state.category = inferred;
-                state.preferredTarget = null;
-                els.fileInput.accept = getCategoryConfig().accept;
-            }
-        }
-
-        var remainingSlots = MAX_BATCH_FILES - state.queue.length;
-
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-
-        if (remainingSlots <= 0) {
-            state.errorMessage = "Batch limit reached (" + MAX_BATCH_FILES + " files maximum).";
-            state.errorHint = "Clear or remove items before adding more images.";
-            render();
-            return;
-        }
-
-        var truncatedCount = 0;
-        if (incoming.length > remainingSlots) {
-            truncatedCount = incoming.length - remainingSlots;
-            incoming = incoming.slice(0, remainingSlots);
-        }
-
-        if (state.batchCompletedRun || state.batchZip) {
-            revokeAllQueueOutputs();
-        }
-
-        state.isValidating = true;
-        state.validatingIndex = 0;
-        state.validatingTotal = incoming.length;
-        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
-        render();
-
-        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
-        var addedItems = [];
-        var rejectedErrors = [];
-        var cancelled = false;
-
-        (function processNext(idx) {
-            if (idx >= incoming.length) {
-                finishValidation();
-                return;
-            }
-            if (signal && signal.aborted) {
-                cancelled = true;
-                finishValidation();
-                return;
-            }
-
-            state.validatingIndex = idx + 1;
-            render();
-
-            inspectSingleFile(incoming[idx], signal).then(function (item) {
-                addedItems.push(item);
-                processNext(idx + 1);
-            }).catch(function (err) {
-                if (err && err.name === "AbortError") {
-                    cancelled = true;
-                    finishValidation();
-                    return;
-                }
-                rejectedErrors.push({
-                    fileName: incoming[idx].name,
-                    userMessage: (err && err.userMessage) || "Unsupported or invalid image file.",
-                    userHint: (err && err.userHint) || null
-                });
-                processNext(idx + 1);
-            });
-        })(0);
-
-        function finishValidation() {
-            var previousCount = state.queue.length;
-            for (var i = 0; i < addedItems.length; i++) {
-                state.queue.push(addedItems[i]);
-            }
-
-            if (addedItems.length > 0) {
-                if (wasEmpty && state.queue.length === 1) {
-                    resetUtilitiesForCurrentQueue();
-                } else if (previousCount <= 1 && state.queue.length > 1) {
-                    // Transitioned into batch mode: clear single-file default dimensions so batch resize defaults to proportional Auto.
-                    state.utilities.resizeWidth = "";
-                    state.utilities.resizeHeight = "";
-                    state.utilities.keepSourceFormat = false;
-                }
-                syncTargetsForUtilities();
-            }
-
-            if (cancelled) {
-                state.errorMessage = "File validation was cancelled.";
-                state.errorHint = "Choose files again whenever you're ready.";
-            } else if (rejectedErrors.length === 1 && incoming.length === 1 && addedItems.length === 0) {
-                state.errorMessage = rejectedErrors[0].userMessage;
-                state.errorHint = rejectedErrors[0].userHint;
-            } else if (rejectedErrors.length > 0) {
-                state.errorMessage = rejectedErrors.length + " of " + incoming.length + " files could not be staged.";
-                state.errorHint = rejectedErrors[0].fileName + ": " + rejectedErrors[0].userMessage;
-            }
-
-            if (truncatedCount > 0) {
-                state.infoNotice = "Only the first " + MAX_BATCH_FILES + " files were queued (" + truncatedCount + " skipped).";
-            }
-
-            state.isValidating = false;
-            state.validatingIndex = 0;
-            state.validatingTotal = 0;
-            state.activeAbortController = null;
-            els.fileInput.value = "";
-            render();
-        }
-    }
-
-    function handleTargetSelected(format) {
-        if (isBusy() || !format) {
-            return;
-        }
-        if (hasStagedFiles()) {
-            state.selectedTarget = format;
-        } else {
-            state.preferredTarget = format;
-        }
-        clearLastResultOnOptionChange();
-        render();
-    }
-
-    function buildOutputFileName(originalName, targetFormat, suffixOpts) {
-        var dotIndex = originalName.lastIndexOf(".");
-        var baseName = dotIndex > 0 ? originalName.slice(0, dotIndex) : originalName;
-        var suffix = "";
-        if (suffixOpts && suffixOpts.sameFormat) {
-            if (suffixOpts.resized && suffixOpts.width && suffixOpts.height) {
-                suffix = "-" + suffixOpts.width + "x" + suffixOpts.height;
-            } else {
-                suffix = "-optimized";
-            }
-        }
-        return baseName + suffix + targetFormat.extension;
-    }
-
-    function handleCombinedImagesToPdf() {
-        var engine = window.JestaConverterEngine;
-        if (!engine || typeof engine.imagesToPdf !== "function") {
-            return;
-        }
-        revokeAllQueueOutputs();
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        state.isConverting = true;
-        state.convertingIndex = 1;
-        state.convertingTotal = state.queue.length;
-        state.convertingFileName = "combined.pdf";
-        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
-        var itemsToPack = state.queue.slice();
-        for (var i = 0; i < itemsToPack.length; i++) {
-            itemsToPack[i].status = "converting";
-        }
-        render();
-
-        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
-        var startedAt = performance.now();
-        var totalSource = itemsToPack.reduce(function (sum, it) { return sum + it.size; }, 0);
-        var outFileName = "jestaconverter-" + itemsToPack.length + "-pages.pdf";
-
-        engine.imagesToPdf(itemsToPack, { pageSize: state.documentOptions.pageSize }, signal)
-            .then(function (result) {
-                var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
-                var pdfUrl = URL.createObjectURL(result.blob);
-                for (var j = 0; j < itemsToPack.length; j++) {
-                    itemsToPack[j].status = "completed";
-                }
-                // Attach combined PDF to first item and batchZip so Download CTA points directly to the combined PDF
-                itemsToPack[0].outputBlob = result.blob;
-                itemsToPack[0].outputUrl = pdfUrl;
-                itemsToPack[0].outputFileName = outFileName;
-                itemsToPack[0].outputSizeBytes = result.blob.size;
-                itemsToPack[0].durationMs = durationMs;
-
-                state.batchZip = {
-                    url: pdfUrl,
-                    fileName: outFileName,
-                    count: itemsToPack.length,
-                    isCombinedPdf: true
-                };
-
-                recordHistoryEntry({
-                    sourceFileName: itemsToPack.length + " images",
-                    sourceFormatId: "images",
-                    sourceFormatName: itemsToPack.length + " images",
-                    targetFormatId: "pdf",
-                    targetFormatName: "PDF",
-                    width: null,
-                    height: null,
-                    sourceSizeBytes: totalSource,
-                    outputSizeBytes: result.blob.size,
-                    outputFileName: outFileName,
-                    durationMs: durationMs,
-                    status: "completed",
-                    outputBlob: result.blob
-                });
-            })
-            .catch(function (err) {
-                var cancelled = err && err.name === "AbortError";
-                for (var k = 0; k < itemsToPack.length; k++) {
-                    itemsToPack[k].status = cancelled ? "cancelled" : "failed";
-                }
-                state.errorMessage = cancelled ? "PDF creation was cancelled." : ((err && err.userMessage) || "Could not combine images into PDF.");
-                state.errorHint = cancelled ? null : ((err && err.userHint) || "Verify all staged files are valid PNG or JPEG images.");
-            })
-            .finally(function () {
-                state.isConverting = false;
-                state.activeAbortController = null;
-                state.batchCompletedRun = true;
-                render();
-            });
-    }
-
-    function handleConvert() {
-        if (!hasStagedFiles() || !state.selectedTarget || isBusy()) {
-            return;
-        }
-        if (isDocumentCategory() && isBatchMode() && isAllStagedDocImages() && state.selectedTarget.id === "pdf") {
-            handleCombinedImagesToPdf();
-            return;
-        }
-        if (getResizeValidationError()) {
-            return;
-        }
-        if (!isBatchMode() && isSameFormatSingle() && !hasActiveTransformForItem(getSingleItem(), state.selectedTarget)) {
-            return;
-        }
-
-        var engine = window.JestaConverterEngine;
-        if (!engine || typeof engine.convert !== "function") {
-            state.errorMessage = "Local WASM conversion engine is unavailable. Reload the page and try again.";
-            state.errorHint = null;
-            render();
-            return;
-        }
-
-        revokeAllQueueOutputs();
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        state.isConverting = true;
-        state.batchCancelAllRequested = false;
-        state.convertingIndex = 0;
-        state.convertingTotal = state.queue.length;
-        state.convertingFileName = "";
-        render();
-
-        var currentTarget = state.selectedTarget;
-        var itemsToRun = state.queue.slice();
-
-        (function runNext(idx) {
-            if (idx >= itemsToRun.length) {
-                finalizeRun();
-                return;
-            }
-
-            var item = itemsToRun[idx];
-            if (state.batchCancelAllRequested) {
-                item.status = "cancelled";
-                runNext(idx + 1);
-                return;
-            }
-
-            // In batch mode, skip items that are already in the target format (or unsupported pair in Documents) when no transform is requested.
-            if (isDocumentCategory()) {
-                var docCompat = (getCategoryConfig() && getCategoryConfig().compatibleTargets) || {};
-                var allowedForItem = docCompat[item.format.id] || [];
-                if (allowedForItem.indexOf(currentTarget.id) < 0) {
-                    item.status = "skipped";
-                    item.errorMessage = item.format.displayName + " → " + currentTarget.displayName + " unsupported";
-                    runNext(idx + 1);
-                    return;
-                }
-            } else if (item.format.id === currentTarget.id && !hasActiveTransformForItem(item, currentTarget)) {
-                item.status = "skipped";
-                item.errorMessage = "Already " + currentTarget.displayName;
-                runNext(idx + 1);
-                return;
-            }
-
-            state.convertingIndex = idx + 1;
-            state.convertingFileName = item.name;
-            item.status = "converting";
-            state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
-            render();
-
-            var startedAt = performance.now();
-            var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
-            var convertOptions = buildConvertOptionsForItem(item, currentTarget);
-
-            Promise.resolve()
-                .then(function () {
-                    if (isDocumentCategory() && item.format.id === "pdf" && (currentTarget.id === "png" || currentTarget.id === "jpeg")) {
-                        return engine.renderPdfToImages(item.file, currentTarget, convertOptions, signal).then(function (pdfRes) {
-                            if (!pdfRes || !pdfRes.pages || pdfRes.pages.length === 0) {
-                                throw new Error("PDF rendering produced no pages.");
-                            }
-                            if (pdfRes.pages.length === 1) {
-                                var p0 = pdfRes.pages[0];
-                                return {
-                                    blob: p0.blob,
-                                    fileName: p0.fileName,
-                                    width: p0.width,
-                                    height: p0.height,
-                                    durationMs: pdfRes.durationMs
-                                };
-                            }
-                            var zipEntries = pdfRes.pages.map(function (pg) {
-                                return { name: pg.fileName, blob: pg.blob };
-                            });
-                            var baseDoc = item.name.replace(/\.[^.]+$/, "");
-                            return window.JestaZipBuilder.createZipBlob(zipEntries).then(function (zipBlob) {
-                                return {
-                                    blob: zipBlob,
-                                    fileName: baseDoc + "-" + pdfRes.pages.length + "-pages.zip",
-                                    durationMs: pdfRes.durationMs
-                                };
-                            });
-                        });
-                    }
-                    var onProgress = isMediaCategory()
-                        ? function (ratio) {
-                            state.mediaProgress = Math.round(ratio * 100);
-                            if (state.isConverting) {
-                                renderComparisonAndStatus(getBatchStats(), null);
-                            }
-                        }
-                        : null;
-                    state.mediaProgress = isMediaCategory() ? 0 : null;
-                    return engine.convert(item, currentTarget, signal, convertOptions, state.category, onProgress);
-                })
-                .then(function (result) {
-                    if (!result || !result.blob) {
-                        throw new Error("Conversion did not produce output data.");
-                    }
-                    var outputUrl = URL.createObjectURL(result.blob);
-                    var outputWidth = Number(result.width) || item.width;
-                    var outputHeight = Number(result.height) || item.height;
-                    var isSameFmt = item.format.id === currentTarget.id;
-                    var outputFileName = (isDocumentCategory() && result.fileName)
-                        ? result.fileName
-                        : buildOutputFileName(item.name, currentTarget, {
-                            sameFormat: isSameFmt,
-                            resized: Boolean(outputWidth && item.width && (outputWidth !== item.width || outputHeight !== item.height)),
-                            width: outputWidth,
-                            height: outputHeight
-                        });
-                    var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
-
-                    item.status = "completed";
-                    item.outputBlob = result.blob;
-                    item.outputUrl = outputUrl;
-                    item.outputFileName = outputFileName;
-                    item.outputSizeBytes = result.blob.size;
-                    item.outputWidth = outputWidth;
-                    item.outputHeight = outputHeight;
-                    item.durationMs = durationMs;
-
-                    recordHistoryEntry({
-                        sourceFileName: item.name,
-                        sourceFormatId: item.format.id,
-                        sourceFormatName: item.format.displayName,
-                        targetFormatId: currentTarget.id,
-                        targetFormatName: currentTarget.displayName,
-                        width: outputWidth,
-                        height: outputHeight,
-                        sourceSizeBytes: item.size,
-                        outputSizeBytes: result.blob.size,
-                        outputFileName: outputFileName,
-                        durationMs: durationMs,
-                        status: "completed",
-                        outputBlob: result.blob
-                    });
-                })
-                .catch(function (err) {
-                    if (err && err.name === "AbortError") {
-                        item.status = "cancelled";
-                        recordHistoryEntry({
-                            sourceFileName: item.name,
-                            sourceFormatId: item.format.id,
-                            sourceFormatName: item.format.displayName,
-                            targetFormatId: currentTarget.id,
-                            targetFormatName: currentTarget.displayName,
-                            width: item.width,
-                            height: item.height,
-                            sourceSizeBytes: item.size,
-                            outputSizeBytes: null,
-                            outputFileName: null,
-                            durationMs: performance.now() - startedAt,
-                            status: "cancelled",
-                            outputBlob: null
-                        });
-                    } else {
-                        item.status = "failed";
-                        item.errorMessage = (err && err.userMessage) || "Conversion failed.";
-                        if (!isBatchMode()) {
-                            state.errorMessage = item.errorMessage;
-                            state.errorHint = (err && err.userHint) || "Your original file was not modified. Retry or pick another target format.";
-                        }
-                        recordHistoryEntry({
-                            sourceFileName: item.name,
-                            sourceFormatId: item.format.id,
-                            sourceFormatName: item.format.displayName,
-                            targetFormatId: currentTarget.id,
-                            targetFormatName: currentTarget.displayName,
-                            width: item.width,
-                            height: item.height,
-                            sourceSizeBytes: item.size,
-                            outputSizeBytes: null,
-                            outputFileName: null,
-                            durationMs: performance.now() - startedAt,
-                            status: "failed",
-                            errorMessage: item.errorMessage,
-                            outputBlob: null
-                        });
-                    }
-                })
-                .finally(function () {
-                    state.activeAbortController = null;
-                    render();
-                    runNext(idx + 1);
-                });
-        })(0);
-
-        function finalizeRun() {
-            var completedItems = state.queue.filter(function (q) {
-                return q.status === "completed" && q.outputBlob instanceof Blob;
-            });
-
-            var zipPromise = Promise.resolve();
-            if (isBatchMode() && completedItems.length >= 2 && window.JestaZipBuilder && typeof window.JestaZipBuilder.createZipBlob === "function") {
-                var zipEntries = completedItems.map(function (q) {
-                    return { name: q.outputFileName, blob: q.outputBlob };
-                });
-                zipPromise = window.JestaZipBuilder.createZipBlob(zipEntries).then(function (zipBlob) {
-                    revokeBatchZip();
-                    state.batchZip = {
-                        url: URL.createObjectURL(zipBlob),
-                        fileName: "jestaconverter-" + completedItems.length + "-" + getCategoryConfig().plural + ".zip",
-                        count: completedItems.length
-                    };
-                }).catch(function () {
-                    revokeBatchZip();
-                });
-            }
-
-            zipPromise.finally(function () {
-                state.isConverting = false;
-                state.convertingIndex = 0;
-                state.convertingTotal = 0;
-                state.convertingFileName = "";
-                state.batchCompletedRun = true;
-                render();
-            });
-        }
-    }
-
-    function handleCancelAll() {
-        state.batchCancelAllRequested = true;
-        if (state.activeAbortController) {
-            state.activeAbortController.abort();
-        }
-    }
-
-    function handleCancelSingleItem(itemId) {
-        var active = state.queue.find(function (q) { return q.id === itemId && q.status === "converting"; });
-        if (active && state.activeAbortController) {
-            // Abort only the active worker; do NOT set batchCancelAllRequested so the queue continues.
-            state.activeAbortController.abort();
-        }
-    }
-
-    function handleRemoveItem(itemId) {
-        if (isBusy()) {
-            return;
-        }
-        var idx = -1;
-        for (var i = 0; i < state.queue.length; i++) {
-            if (state.queue[i].id === itemId) {
-                idx = i;
-                break;
-            }
-        }
-        if (idx < 0) {
-            return;
-        }
-
-        revokeItemAllUrls(state.queue[idx]);
-        state.queue.splice(idx, 1);
-        revokeBatchZip();
-
-        if (state.queue.length === 0) {
-            handleClear();
-            return;
-        }
-
-        if (state.queue.length === 1) {
-            var single = state.queue[0];
-            if (!state.utilities.resizeEnabled) {
-                state.utilities.resizeWidth = String(single.width);
-                state.utilities.resizeHeight = String(single.height);
-            }
-        }
-
-        syncTargetsForUtilities();
-        render();
-    }
-
-    function handleConvertOtherFormat() {
-        revokeAllQueueOutputs();
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-
-        if (state.compatibleTargets.length > 1 && state.selectedTarget) {
-            for (var i = 0; i < state.compatibleTargets.length; i++) {
-                if (state.compatibleTargets[i].id !== state.selectedTarget.id) {
-                    state.selectedTarget = state.compatibleTargets[i];
-                    break;
-                }
-            }
-        }
-        render();
-    }
-
-    function switchCategory(nextCategory) {
-        if (isBusy() || !caps.getCategory(nextCategory) || state.category === nextCategory) {
-            return;
-        }
-        revokeAllQueueUrls();
-        state.category = nextCategory;
-        state.queue = [];
-        state.compatibleTargets = [];
-        state.selectedTarget = null;
-        if (state.preferredTarget && !findFormatById(state.preferredTarget.id, nextCategory)) {
-            state.preferredTarget = null;
-        }
-        resetUtilitiesForCurrentQueue();
-        state.batchCompletedRun = false;
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        els.fileInput.value = "";
-        els.fileInput.accept = getCategoryConfig().accept;
-        render();
-    }
-
-    function handleSheetChange(sheetName) {
-        var single = getSingleItem();
-        if (isBusy() || !single || !isSpreadsheetCategory()) {
-            return;
-        }
-        state.spreadsheetOptions.sheetName = sheetName;
-        clearLastResultOnOptionChange();
-
-        var engine = window.JestaConverterEngine;
-        if (engine && typeof engine.inspect === "function") {
-            engine.inspect(single.file, undefined, "spreadsheet", { sheetName: sheetName }).then(function (info) {
-                if (info) {
-                    single.activeSheet = info.activeSheet || sheetName;
-                    single.rowCount = info.rowCount || 0;
-                    single.columnCount = info.columnCount || 0;
-                    single.previewRows = info.previewRows || [];
-                    render();
-                }
-            }).catch(function () {
-                render();
-            });
-        } else {
-            render();
-        }
-    }
-
-    function handleClear() {
-        if (isBusy()) {
-            return;
-        }
-        revokeAllQueueUrls();
-        state.queue = [];
-        state.compatibleTargets = [];
-        state.selectedTarget = null;
-        resetUtilitiesForCurrentQueue();
-        state.batchCompletedRun = false;
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        els.fileInput.value = "";
-        render();
-    }
-
-    function getBatchStats() {
-        var totalSource = 0;
-        var completedSource = 0;
-        var completedOutput = 0;
-        var completedCount = 0;
-        var failedCount = 0;
-        var skippedCount = 0;
-        var cancelledCount = 0;
-        var totalDurationMs = 0;
-        var formatSet = {};
-
-        for (var i = 0; i < state.queue.length; i++) {
-            var item = state.queue[i];
-            totalSource += item.size;
-            formatSet[item.format.displayName] = true;
-            if (item.status === "completed") {
-                completedCount++;
-                completedSource += item.size;
-                completedOutput += item.outputSizeBytes || 0;
-                totalDurationMs += item.durationMs || 0;
-            } else if (item.status === "failed") {
-                failedCount++;
-            } else if (item.status === "skipped") {
-                skippedCount++;
-            } else if (item.status === "cancelled") {
-                cancelledCount++;
-            }
-        }
-
-        return {
-            totalCount: state.queue.length,
-            totalSourceBytes: totalSource,
-            completedSourceBytes: completedSource,
-            completedOutputBytes: completedOutput,
-            completedCount: completedCount,
-            failedCount: failedCount,
-            skippedCount: skippedCount,
-            cancelledCount: cancelledCount,
-            totalDurationMs: totalDurationMs,
-            formatNames: Object.keys(formatSet)
         };
     }
 
@@ -1856,231 +297,6 @@
                 els.deltaPill.hidden = true;
             }
         }
-    }
-
-    function renderTablePreview(single) {
-        if (!els.previewTable || !els.tableCaption || !single) {
-            return;
-        }
-        var rows = single.previewRows || [];
-        var shownRows = rows.length;
-        var totalRows = single.rowCount || 0;
-        var totalCols = single.columnCount || 0;
-        var sheetSuffix = single.activeSheet ? " · Sheet: " + single.activeSheet : "";
-        els.tableCaption.textContent = shownRows < totalRows
-            ? "Previewing first " + shownRows + " of " + totalRows.toLocaleString() + " rows · " + totalCols + " cols" + sheetSuffix
-            : totalRows.toLocaleString() + " rows · " + totalCols + " cols" + sheetSuffix;
-
-        els.previewTable.innerHTML = "";
-        if (rows.length === 0) {
-            var emptyTr = document.createElement("tr");
-            var emptyTd = document.createElement("td");
-            emptyTd.textContent = "No tabular rows found in this file.";
-            emptyTr.appendChild(emptyTd);
-            els.previewTable.appendChild(emptyTr);
-            return;
-        }
-
-        var thead = document.createElement("thead");
-        var headTr = document.createElement("tr");
-        var headerRow = rows[0];
-        for (var c = 0; c < headerRow.length; c++) {
-            var th = document.createElement("th");
-            th.textContent = headerRow[c] === "" ? "Col " + (c + 1) : headerRow[c];
-            th.title = th.textContent;
-            headTr.appendChild(th);
-        }
-        thead.appendChild(headTr);
-        els.previewTable.appendChild(thead);
-
-        var tbody = document.createElement("tbody");
-        for (var r = 1; r < rows.length; r++) {
-            var tr = document.createElement("tr");
-            var row = rows[r];
-            for (var k = 0; k < row.length; k++) {
-                var td = document.createElement("td");
-                td.textContent = row[k];
-                td.title = row[k];
-                tr.appendChild(td);
-            }
-            tbody.appendChild(tr);
-        }
-        els.previewTable.appendChild(tbody);
-    }
-
-    function renderDocPreview(single) {
-        if (!els.docPreview || !els.docCaption || !single) {
-            return;
-        }
-        if (single.format.id === "pdf") {
-            els.docCaption.textContent = "PDF · " + (single.pageCount || 1) + ((single.pageCount || 1) === 1 ? " page" : " pages");
-            els.docPreview.textContent = (single.previewText || "PDF ready to render to page images.") +
-                "\n\nSelect PNG or JPEG on the right to render every page locally in your browser.";
-        } else {
-            var wc = single.wordCount != null ? (single.wordCount.toLocaleString() + " words") : "";
-            els.docCaption.textContent = single.format.displayName + (wc ? " · " + wc : "") + " · Text preview";
-            els.docPreview.textContent = single.previewText || "(Empty document)";
-        }
-    }
-
-    function renderAudioPreview(single) {
-        if (!els.audioStage || !els.audioPlayer || !single) {
-            return;
-        }
-        var isVideoSource = single.mediaKind === "video";
-        if (els.audioBadge) {
-            els.audioBadge.textContent = isVideoSource ? (single.format.displayName + " · EXTRACT AUDIO") : single.format.displayName;
-        }
-        if (els.audioTitle) {
-            els.audioTitle.textContent = single.name;
-            els.audioTitle.title = single.name;
-        }
-        if (els.audioSub) {
-            var durPart = single.mediaDurationSec ? (" · " + formatMediaDuration(single.mediaDurationSec)) : "";
-            els.audioSub.textContent = formatBytes(single.size) + durPart + (isVideoSource ? " · Audio track will be extracted" : "");
-        }
-        if (single.previewUrl && els.audioPlayer.src !== single.previewUrl) {
-            els.audioPlayer.src = single.previewUrl;
-        }
-    }
-
-    function renderQueueList() {
-        if (!els.queueList) {
-            return;
-        }
-        els.queueList.innerHTML = "";
-        var busy = isBusy();
-
-        state.queue.forEach(function (item) {
-            var row = document.createElement("div");
-            row.className = "jc-queue-item jc-queue-" + item.status;
-            row.setAttribute("role", "listitem");
-
-            var thumb = document.createElement("div");
-            thumb.className = "jc-queue-thumb" + (item.previewUrl ? " jc-checkerboard-subtle" : "");
-            if (item.previewUrl) {
-                var img = document.createElement("img");
-                img.src = item.previewUrl;
-                img.alt = "";
-                img.decoding = "async";
-                img.onerror = function () {
-                    thumb.innerHTML = "";
-                    var fallback = document.createElement("span");
-                    fallback.className = "jc-mono jc-queue-thumb-badge";
-                    fallback.textContent = item.format.displayName;
-                    thumb.appendChild(fallback);
-                };
-                thumb.appendChild(img);
-            } else {
-                var badgeSpan = document.createElement("span");
-                badgeSpan.className = "jc-mono jc-queue-thumb-badge";
-                badgeSpan.textContent = item.format.displayName;
-                thumb.appendChild(badgeSpan);
-            }
-
-            var info = document.createElement("div");
-            info.className = "jc-queue-info";
-
-            var nameEl = document.createElement("div");
-            nameEl.className = "jc-queue-name jc-truncate";
-            nameEl.textContent = item.name;
-            nameEl.title = item.name;
-            info.appendChild(nameEl);
-
-            var metaEl = document.createElement("div");
-            metaEl.className = "jc-queue-meta jc-mono";
-            var metaParts = [
-                item.format.displayName,
-                formatBytes(item.size)
-            ];
-            if (isSpreadsheetCategory()) {
-                metaParts.push((item.rowCount || 0) + "×" + (item.columnCount || 0) + " cells");
-            } else if (isDocumentCategory()) {
-                if (item.pageCount) {
-                    metaParts.push(item.pageCount + (item.pageCount === 1 ? " page" : " pages"));
-                } else if (item.wordCount != null) {
-                    metaParts.push(item.wordCount.toLocaleString() + " words");
-                }
-            } else if (item.width && item.height) {
-                metaParts.push(item.width + "×" + item.height);
-            }
-            if (item.status === "completed" && item.outputSizeBytes != null) {
-                var itemDelta = computeDelta(item.size, item.outputSizeBytes);
-                metaParts.push("→ " + formatBytes(item.outputSizeBytes) + (itemDelta ? " (" + itemDelta.badgeLabel + ")" : ""));
-            }
-            metaEl.textContent = metaParts.join(" · ");
-            info.appendChild(metaEl);
-
-            if ((item.status === "failed" || item.status === "skipped") && item.errorMessage) {
-                var errEl = document.createElement("div");
-                errEl.className = "jc-queue-error";
-                errEl.textContent = item.errorMessage;
-                info.appendChild(errEl);
-            }
-
-            var right = document.createElement("div");
-            right.className = "jc-queue-right";
-
-            var badge = document.createElement("span");
-            badge.className = "jc-queue-badge jc-mono";
-            if (item.status === "converting") {
-                badge.classList.add("jc-queue-badge-cobalt");
-                badge.textContent = "Converting…";
-            } else if (item.status === "completed") {
-                badge.classList.add("jc-queue-badge-emerald");
-                badge.textContent = "Done";
-            } else if (item.status === "skipped") {
-                badge.classList.add("jc-queue-badge-amber");
-                badge.textContent = "Skipped";
-            } else if (item.status === "cancelled") {
-                badge.classList.add("jc-queue-badge-amber");
-                badge.textContent = "Cancelled";
-            } else if (item.status === "failed") {
-                badge.classList.add("jc-queue-badge-danger");
-                badge.textContent = "Failed";
-            } else {
-                badge.textContent = "Queued";
-            }
-            right.appendChild(badge);
-
-            if (item.status === "converting") {
-                var cancelItemBtn = document.createElement("button");
-                cancelItemBtn.type = "button";
-                cancelItemBtn.className = "jc-queue-action-btn jc-queue-action-danger";
-                cancelItemBtn.textContent = "Cancel";
-                cancelItemBtn.setAttribute("aria-label", "Cancel " + item.name);
-                cancelItemBtn.addEventListener("click", function () {
-                    handleCancelSingleItem(item.id);
-                });
-                right.appendChild(cancelItemBtn);
-            } else if (item.status === "completed" && item.outputUrl) {
-                var dlLink = document.createElement("a");
-                dlLink.className = "jc-queue-action-btn jc-queue-action-download";
-                dlLink.href = item.outputUrl;
-                dlLink.download = item.outputFileName || item.name;
-                dlLink.textContent = "Save";
-                dlLink.setAttribute("aria-label", "Download " + (item.outputFileName || item.name));
-                right.appendChild(dlLink);
-            }
-
-            if (!busy) {
-                var removeBtn = document.createElement("button");
-                removeBtn.type = "button";
-                removeBtn.className = "jc-queue-action-btn";
-                removeBtn.textContent = "×";
-                removeBtn.title = "Remove from queue";
-                removeBtn.setAttribute("aria-label", "Remove " + item.name);
-                removeBtn.addEventListener("click", function () {
-                    handleRemoveItem(item.id);
-                });
-                right.appendChild(removeBtn);
-            }
-
-            row.appendChild(thumb);
-            row.appendChild(info);
-            row.appendChild(right);
-            els.queueList.appendChild(row);
-        });
     }
 
     function renderQueueTable() {
@@ -2171,14 +387,29 @@
                     handleCancelSingleItem(item.id);
                 });
                 actWrap.appendChild(cancelBtn);
-            } else if (item.status === "completed" && item.outputUrl) {
-                var saveLink = document.createElement("a");
-                saveLink.className = "jc-queue-action-btn jc-queue-action-download";
-                saveLink.href = item.outputUrl;
-                saveLink.download = item.outputFileName || item.name;
-                saveLink.textContent = "Save";
-                saveLink.setAttribute("aria-label", "Download " + (item.outputFileName || item.name));
-                actWrap.appendChild(saveLink);
+            } else if (item.status === "completed") {
+                var outputs = [];
+                if (item.outputUrl) {
+                    outputs.push({ url: item.outputUrl, filename: item.outputFileName });
+                } else if (item === state.queue[0] && state.batchArtifact?.kind === "pdf") {
+                    outputs.push(state.batchArtifact);
+                }
+                outputs.push(...(item.extraOutputs || []));
+                if (outputs.length > 1) {
+                    // Keep the row compact while making each fallback download keyboard-accessible.
+                    var details = document.createElement("details");
+                    var summary = document.createElement("summary");
+                    summary.textContent = "Save pages";
+                    details.appendChild(summary);
+                    actWrap.appendChild(details);
+                    for (var output of outputs) {
+                        var line = document.createElement("div");
+                        line.appendChild(createQueueDownload(output, output.filename));
+                        details.appendChild(line);
+                    }
+                } else if (outputs.length === 1) {
+                    actWrap.appendChild(createQueueDownload(outputs[0], "Save"));
+                }
             }
 
             if (!busy) {
@@ -2200,14 +431,23 @@
         });
     }
 
-    function renderDropWell(stats) {
+    function createQueueDownload(output, label) {
+        var link = document.createElement("a");
+        link.className = "jc-queue-action-btn jc-queue-action-download";
+        link.href = output.url;
+        link.download = output.filename;
+        link.textContent = label;
+        link.setAttribute("aria-label", "Download " + output.filename);
+        return link;
+    }
+
+    function renderDropWell() {
         var cfg = getCategoryConfig();
         var isSheet = isSpreadsheetCategory();
         var isDoc = isDocumentCategory();
         var isAudio = isAudioCategory();
         var isVideo = isVideoCategory();
         var single = getSingleItem();
-        var singleIsDocImage = Boolean(isDoc && single && (single.format.id === "png" || single.format.id === "jpeg"));
         var batch = isBatchMode();
         var staged = hasStagedFiles();
         var busy = isBusy();
@@ -2264,23 +504,6 @@
             }
         }
 
-        // Queue-first mode: keep compact drop well ready and route every staged file straight into the scrollable queue table
-        els.proofStage.hidden = true;
-        if (els.tableStage) {
-            els.tableStage.hidden = true;
-        }
-        if (els.docStage) {
-            els.docStage.hidden = true;
-        }
-        if (els.audioStage) {
-            els.audioStage.hidden = true;
-        }
-        if (els.videoStage) {
-            els.videoStage.hidden = true;
-        }
-        if (els.batchStage) {
-            els.batchStage.hidden = true;
-        }
         els.wellEmpty.hidden = state.isValidating;
         els.dropScrim.hidden = !(staged && state.dragDepth > 0 && !busy);
         if (els.dropScrimLabel) {
@@ -2300,103 +523,12 @@
                 : (cfg.singular ? cfg.singular.charAt(0).toUpperCase() + cfg.singular.slice(1) : cfg.label);
             els.idleTypePill.textContent = typeLabel;
         }
-        if (els.idleLimitPill && cfg.maxFileBytes) {
-            els.idleLimitPill.textContent = Math.round(cfg.maxFileBytes / (1024 * 1024)) + " MB";
+        if (els.idleLimitPill) {
+            els.idleLimitPill.textContent = cfg.maxFileSizeLabel;
         }
 
-        if (els.proofImg && els.proofImg.tagName === "IMG") {
-            els.proofImg.removeAttribute("src");
-            els.proofImg.alt = "";
-        }
         renderQueueTable();
 
-        if (single && isSheet && !state.isValidating) {
-            renderTablePreview(single);
-        }
-
-        if (single && isDoc && !singleIsDocImage && !state.isValidating) {
-            renderDocPreview(single);
-        }
-
-        if (single && isAudio && !state.isValidating) {
-            renderAudioPreview(single);
-        }
-
-        if (batch && !state.isValidating) {
-            renderQueueList();
-        }
-
-        // Metadata strip
-        if (batch) {
-            els.metaKFile.textContent = "Queue";
-            els.metaFile.textContent = stats.totalCount + " " + cfg.plural;
-            els.metaFile.title = stats.totalCount + " " + cfg.plural;
-            els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
-
-            els.metaKSignature.textContent = "Source formats";
-            els.metaSignature.textContent = stats.formatNames.join(", ");
-            els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
-
-            els.metaKSize.textContent = "Total source";
-            els.metaSize.textContent = formatBytes(stats.totalSourceBytes);
-            els.metaSize.className = "jc-meta-v jc-mono";
-
-            els.metaKDimensions.textContent = "Completed";
-            els.metaDimensions.textContent = stats.completedCount + " / " + stats.totalCount;
-            els.metaDimensions.className = "jc-meta-v jc-mono";
-        } else if (single) {
-            els.metaKFile.textContent = "File";
-            els.metaFile.textContent = single.name;
-            els.metaFile.title = single.name;
-            els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
-
-            els.metaKSignature.textContent = (isSheet || isDoc || isAudio) ? "Format" : "Byte signature";
-            els.metaSignature.textContent = single.format.displayName + " (Verified)";
-            els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
-
-            els.metaKSize.textContent = "Original size";
-            els.metaSize.textContent = formatBytes(single.size);
-            els.metaSize.className = "jc-meta-v jc-mono";
-
-            if (isSheet) {
-                els.metaKDimensions.textContent = "Rows × Cols";
-                els.metaDimensions.textContent = single.rowCount.toLocaleString() + " × " + single.columnCount.toLocaleString();
-            } else if (isDoc) {
-                els.metaKDimensions.textContent = single.pageCount ? "Pages" : "Words";
-                els.metaDimensions.textContent = single.pageCount
-                    ? (single.pageCount + (single.pageCount === 1 ? " page" : " pages"))
-                    : (single.wordCount != null ? single.wordCount.toLocaleString() : "—");
-            } else if (isAudio) {
-                els.metaKDimensions.textContent = "Duration";
-                els.metaDimensions.textContent = formatMediaDuration(single.mediaDurationSec);
-            } else if (isVideo) {
-                els.metaKDimensions.textContent = single.width && single.height ? "Resolution" : "Duration";
-                els.metaDimensions.textContent = single.width && single.height
-                    ? (single.width + "×" + single.height + (single.mediaDurationSec ? (" · " + formatMediaDuration(single.mediaDurationSec)) : ""))
-                    : formatMediaDuration(single.mediaDurationSec);
-            } else {
-                els.metaKDimensions.textContent = "Dimensions";
-                els.metaDimensions.textContent = formatDimensions(single.width, single.height);
-            }
-            els.metaDimensions.className = "jc-meta-v jc-mono";
-        } else {
-            els.metaKFile.textContent = "File";
-            els.metaFile.textContent = "No file staged";
-            els.metaFile.title = "";
-            els.metaFile.className = "jc-meta-v jc-truncate jc-meta-muted";
-
-            els.metaKSignature.textContent = (isSheet || isDoc || isAudio) ? "Format" : "Byte signature";
-            els.metaSignature.textContent = "—";
-            els.metaSignature.className = "jc-meta-v jc-mono jc-meta-muted";
-
-            els.metaKSize.textContent = "Original size";
-            els.metaSize.textContent = "—";
-            els.metaSize.className = "jc-meta-v jc-mono jc-meta-muted";
-
-            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : (isDoc ? "Length" : (isAudio ? "Duration" : "Dimensions"));
-            els.metaDimensions.textContent = "—";
-            els.metaDimensions.className = "jc-meta-v jc-mono jc-meta-muted";
-        }
     }
 
     function renderFormatSelector() {
@@ -2943,7 +1075,9 @@
             convRow.className = "jc-status-card-cobalt-row";
             convRow.appendChild(createSvgIcon('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'));
             var convSpan = document.createElement("span");
-            if (state.engineStatus === "loading") {
+            if (state.isPackaging) {
+                convSpan.textContent = "Packaging completed files as a ZIP…";
+            } else if (state.engineStatus === "loading") {
                 convSpan.textContent = "Preparing local engine…";
             } else if (batch) {
                 convSpan.textContent = "Converting " + state.convertingIndex + " of " + state.convertingTotal + "…";
@@ -3004,6 +1138,12 @@
             }
             doneCard.appendChild(doneText);
             els.statusRegion.appendChild(doneCard);
+            if (state.packagingNotice) {
+                var packagingCard = document.createElement("div");
+                packagingCard.className = "jc-status-card jc-status-card-amber";
+                packagingCard.textContent = state.packagingNotice;
+                els.statusRegion.appendChild(packagingCard);
+            }
         } else if (state.infoNotice) {
             var infoCard = document.createElement("div");
             infoCard.className = "jc-status-card jc-status-card-amber";
@@ -3083,16 +1223,16 @@
         els.convertBtn.hidden = busy || hasCompleted;
 
         if (busy) {
-            els.cancelBtnLabel.textContent = state.isValidating
+            els.cancelBtnLabel.textContent = state.isPackaging ? "Cancel ZIP" : state.isValidating
                 ? "Cancel validation"
                 : (batch ? "Cancel all" : "Cancel conversion");
         } else if (hasCompleted) {
-            if (batch && state.batchZip && state.batchZip.url) {
-                els.downloadLink.href = state.batchZip.url;
-                els.downloadLink.download = state.batchZip.fileName;
-                els.downloadLabel.textContent = state.batchZip.isCombinedPdf
-                    ? ("Download " + state.batchZip.fileName)
-                    : ("Download all as ZIP (" + state.batchZip.count + ")");
+            if (state.batchArtifact) {
+                els.downloadLink.href = state.batchArtifact.url;
+                els.downloadLink.download = state.batchArtifact.filename;
+                els.downloadLabel.textContent = state.batchArtifact.kind === "pdf"
+                    ? ("Download " + state.batchArtifact.filename)
+                    : ("Download all as ZIP (" + state.batchArtifact.count + ")");
             } else {
                 var firstDone = state.queue.find(function (q) { return q.status === "completed" && q.outputUrl; });
                 if (firstDone) {
@@ -3135,7 +1275,7 @@
 
         renderCategoryHeader();
         renderHeaderPills(stats, delta);
-        renderDropWell(stats);
+        renderDropWell();
         renderFormatSelector();
         renderUtilities();
         renderSpreadsheetOptions();
@@ -3538,22 +1678,6 @@
             });
         }
 
-        if (els.videoPlayer) {
-            els.videoPlayer.addEventListener("loadedmetadata", function () {
-                var single = getSingleItem();
-                if (single && isVideoCategory()) {
-                    if (isFinite(els.videoPlayer.duration)) {
-                        single.mediaDurationSec = els.videoPlayer.duration;
-                    }
-                    if (els.videoPlayer.videoWidth && els.videoPlayer.videoHeight) {
-                        single.width = els.videoPlayer.videoWidth;
-                        single.height = els.videoPlayer.videoHeight;
-                    }
-                    renderDropWell(getBatchStats());
-                }
-            });
-        }
-
         if (els.audioBitrate) {
             els.audioBitrate.addEventListener("change", function (event) {
                 if (isBusy()) {
@@ -3574,16 +1698,6 @@
                 state.audioOptions.sampleRate = event.target.value || "";
                 clearLastResultOnOptionChange();
                 render();
-            });
-        }
-
-        if (els.audioPlayer) {
-            els.audioPlayer.addEventListener("loadedmetadata", function () {
-                var single = getSingleItem();
-                if (single && isAudioCategory() && isFinite(els.audioPlayer.duration)) {
-                    single.mediaDurationSec = els.audioPlayer.duration;
-                    renderDropWell(getBatchStats());
-                }
             });
         }
 
@@ -3648,15 +1762,6 @@
             });
         }
 
-        if (els.proofImg && els.proofImg.tagName === "IMG") {
-            els.proofImg.addEventListener("error", function () {
-                var single = getSingleItem();
-                if (single && !isSpreadsheetCategory()) {
-                    els.proofImg.alt = single.format.displayName + " preview unavailable in browser (" + formatDimensions(single.width, single.height) + ")";
-                }
-            });
-        }
-
         document.addEventListener("keydown", function (event) {
             if (event.key !== "Escape") {
                 return;
@@ -3678,8 +1783,11 @@
             }
         });
 
-        window.addEventListener("pagehide", function () {
-            revokeAllQueueUrls();
+        window.addEventListener("pagehide", function (event) {
+            if (!event.persisted) {
+                handleCancelAll();
+                revokeAllQueueUrls();
+            }
         });
     }
 
@@ -3729,7 +1837,7 @@
             if (isBusy() && isMediaCategory()) {
                 render();
             }
-        }, "audio");
+        }, "media");
     }
     if (window.JestaLocalHistory) {
         window.JestaLocalHistory.init().then(function (info) {

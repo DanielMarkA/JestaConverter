@@ -1,204 +1,92 @@
 # JestaConverter
 
-**A simple, local-first file converter.**
+**A local-first file conversion workbench.**
 
-JestaConverter is being built to make everyday file conversion
-straightforward while keeping your files on your own computer. Choose a
-file, select a supported output format, convert it, and download the
-result---all through a clean interface hosted locally on your device.
+JestaConverter converts images, spreadsheets, documents, audio, and video locally in your browser without uploading your files to a remote server. It is hosted by a lightweight ASP.NET Core static host and executes conversions client-side using Web Workers and WebAssembly/ESM libraries.
 
-> **Development status:** JestaConverter is currently in development.
-> Features and supported formats described below represent the product
-> direction and may not all be available yet.
+---
 
-------------------------------------------------------------------------
+## Architecture at a glance
 
-## Why JestaConverter?
+- **Default mode — Browser-local workbench (`JestaConverter.Web`)**:
+  ASP.NET Core serves static HTML/CSS/JS pages (`wwwroot/`) and registers `StaticWorkbenchEndpoints` (`/`, `/converter`, `/history`, `/settings`, `/about`, `/privacy`, `/terms`). All file inspection, conversion, batch ZIP packaging, and session history happen locally in the browser via Web Workers and IndexedDB.
+- **Optional .NET server engine (`JestaConverter.Core` + `JestaConverter.Infrastructure`)**:
+  A retained .NET conversion and temporary-storage engine (`Magick.NET-Q8-AnyCPU`, `ConversionWorkflowService`, `TemporaryFileManager`, `ConversionHistoryService`) for self-hosted/API scenarios. It is gated behind `ServerConversion:Enabled` (default `false` in `src/JestaConverter.Web/appsettings.json`). When enabled, `ConversionEndpoints` exposes read-only preview and download GET routes (`/api/conversions/staged/{stagedFileId:guid}/preview` and `/api/conversions/{requestId:guid}/download`) and `TemporaryStorageLifecycleHostedService` manages temp-file cleanup.
 
-Converting a file shouldn't mean handing it over to an unfamiliar
-website or navigating a complicated tool.
+## Supported browser conversion categories
 
-JestaConverter is designed around three ideas:
+- **Images** (`converter.worker.js` + `magick-wasm`): PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF (plus quality, resize, and metadata stripping).
+- **Spreadsheets** (`spreadsheet.worker.js` + `spreadsheet-core.mjs` + `fflate`): XLSX, CSV, TSV, JSON.
+- **Documents** (`document.worker.js` + `document-core.mjs` + `pdf-lib` + `pdfjs-dist`): PDF, DOCX, Markdown, TXT, HTML, and image-to-PDF / PDF-to-image workflows.
+- **Audio & Video** (`media.worker.js` + `media-core.mjs` + `ffmpeg-core`): MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MKV, MOV, and GIF.
 
--   **Your files stay local.** File conversion is intended to happen on
-    your own computer, not through a remote conversion service.
--   **Keep it straightforward.** The main workflow is simple: add a
-    file, choose a format, convert, and save.
--   **Grow without getting complicated.** The application is being
-    designed to support different file types and utilities through a
-    consistent experience.
-
-## What we're building
-
-JestaConverter is planned as a central place for common file conversion
-and file utility tasks.
-
-### Image conversion
-
-Convert between supported image formats, with additional image utilities
-planned.
-
-Potential formats include:
-
--   PNG
--   JPEG
--   WebP
--   BMP
-
-### Document conversion
-
-Document format support is planned for a later release. Potential
-formats include DOCX, PDF, TXT, and RTF. Availability will depend on the
-capabilities of the selected processing tools.
-
-### Spreadsheet conversion
-
-Planned spreadsheet workflows include working with formats such as XLSX
-and CSV.
-
-### Archive tools
-
-Future utilities may include creating and extracting ZIP archives.
-
-### Audio and video
-
-Audio and video conversion are longer-term goals. Potential formats
-include MP3, WAV, MP4, and MKV.
-
-**Format availability will be explicit.** Not every format can be
-converted to every other format. JestaConverter will only offer
-conversion options supported by the installed conversion engine.
-
-## Designed with privacy in mind
-
-JestaConverter is designed as a local-first application:
-
--   Files are processed by the application running on your computer.
--   The product does not require an account.
--   The planned core workflow does not rely on cloud file conversion.
--   Conversion history is intended to last for the current application
-    session rather than being stored permanently.
-
-Local processing is an architectural goal, not a guarantee that every
-future optional integration will work offline. Any feature that
-communicates with an external service should be clearly identified.
-
-## A simple workflow
-
-The intended conversion experience:
-
-1.  **Add a file** --- Choose a file or drag it into the application.
-2.  **Choose a format** --- See the output formats available for that
-    file.
-3.  **Convert** --- Start the conversion and view its status.
-4.  **Save** --- Download the converted file.
-5.  **Find it again** --- Review recent conversions during the current
-    session.
-
-## Project status
-
-JestaConverter is under active development. The initial release is
-focused on establishing a dependable foundation and delivering a
-complete image-conversion workflow.
-
-Planned development stages:
-
-  -----------------------------------------------------------------------
-  Stage                               Focus
-  ----------------------------------- -----------------------------------
-  Initial release                     Local application, image
-                                      conversion, file upload and
-                                      download
-
-  Follow-up                           Batch conversion and conversion
-                                      queue
-
-  Follow-up                           Image resizing and compression
-
-  Future                              Document, PDF, and spreadsheet
-                                      utilities
-
-  Future                              Archive tools
-
-  Future                              Audio and video conversion
-  -----------------------------------------------------------------------
-
-The roadmap may change as features are tested and evaluated.
-
-## Technology
-
-JestaConverter is built with:
-
--   **C# and .NET 10**
--   **Blazor Web App** with Interactive Server
--   **MudBlazor** for interface components
--   **Tailwind CSS** for styling
--   **ImageSharp** for the initial image-processing implementation
+---
 
 ## Getting started
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [Node.js](https://nodejs.org/) (for building/watching Tailwind CSS v4)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (required to build, run, and test the solution)
+- [Node.js](https://nodejs.org/) (v22+ recommended; required only to run the browser matrix verification scripts or refresh vendored/WASM assets)
 
-### Setup
+### Run locally (using checked-in assets)
 
-1. Restore .NET dependencies:
-
-   ```bash
-   dotnet restore
-   ```
-
-2. Install Tailwind CSS dependencies for the web project and build the stylesheet:
-
-   ```bash
-   cd src/JestaConverter.Web
-   npm install
-   npm run tailwind:build
-   cd ../..
-   ```
-
-### Build and test
+Vendored ESM libraries (`wwwroot/js/vendor/`) and WASM binaries (`wwwroot/js/wasm/`) are checked into the repository, so you can build and run immediately without `npm install`:
 
 ```bash
-dotnet build
-dotnet test
-```
-
-### Run locally
-
-Run the Blazor Web App on localhost:
-
-```bash
+dotnet restore JestaConverter.slnx
 dotnet run --project src/JestaConverter.Web
 ```
 
-By default, the application binds to loopback (`http://localhost:5003` for the `http` profile, or `https://localhost:7114` / `http://localhost:5003` for the `https` profile).
+By default, the application binds to loopback:
+- `http` profile: `http://localhost:5003`
+- `https` profile: `https://localhost:7114` and `http://localhost:5003`
 
-When actively editing styles or Razor components, run the Tailwind watcher in a separate terminal:
+### Refreshing vendored / WASM assets (optional)
+
+If you update `package.json` dependencies (`@imagemagick/magick-wasm`, `@ffmpeg/core`, `fflate`, `pdf-lib`, `pdfjs-dist`), install packages and sync the browser assets:
 
 ```bash
 cd src/JestaConverter.Web
-npm run tailwind:watch
+npm install
+npm run wasm:sync
 ```
 
-For architecture notes and project structure details, see `ARCHITECTURE.md` and `PROJECT_STRUCTURE.md`.
+This runs `src/JestaConverter.Web/scripts/sync-wasm.js` to copy the runtime bundles into `wwwroot/js/wasm/` and `wwwroot/js/vendor/`.
 
-## Feedback
+---
 
-Suggestions, bug reports, and ideas for useful conversion workflows are
-welcome. When reporting an issue, include:
+## Verification
 
--   What you were trying to do.
--   The source and target formats involved.
--   What you expected to happen.
--   What happened instead.
--   Any error message shown by the application.
+### .NET build & test suite
 
-Do not attach private or sensitive files to an issue. If a sample file
-is necessary, use a small file that contains no personal information.
+```bash
+dotnet test JestaConverter.slnx
+```
 
-------------------------------------------------------------------------
+### Browser conversion matrix checks
 
-**JestaConverter --- file conversion, kept close to home.**
+Run all five Node verification matrices against the checked-in `wwwroot/js/` modules and WASM bundles:
+
+```bash
+cd src/JestaConverter.Web
+npm run verify
+```
+
+Individual matrices can also be run separately:
+
+```bash
+npm run wasm:verify
+npm run spreadsheet:verify
+npm run document:verify
+npm run audio:verify
+npm run video:verify
+```
+
+---
+
+## Further documentation
+
+- `ARCHITECTURE.md` — System architecture, worker boundaries, server-conversion gate, and file lifecycle.
+- `PROJECT_STRUCTURE.md` — Repository layout, project references, and naming conventions.
+- `AGENTS.md` — Quick navigation map for developers and AI coding agents.

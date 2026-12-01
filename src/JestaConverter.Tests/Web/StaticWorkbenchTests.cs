@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.DependencyInjection;
@@ -184,10 +185,12 @@ public class StaticWorkbenchTests
         Assert.True(File.Exists(storePath), $"Expected local history store at {storePath}");
 
         string storeJs = File.ReadAllText(storePath);
+        string contractsJs = File.ReadAllText(Path.Combine(wwwroot, "js", "browser-contracts.js"));
         Assert.Contains("\"jestaconverter-local\"", storeJs, StringComparison.Ordinal);
         Assert.Contains("\"jc_browser_session\"", storeJs, StringComparison.Ordinal);
         Assert.Contains("SameSite=Strict", storeJs, StringComparison.Ordinal);
-        Assert.Contains("MAX_ENTRIES = 100", storeJs, StringComparison.Ordinal);
+        Assert.Contains("maxHistoryEntries: 100", contractsJs, StringComparison.Ordinal);
+        Assert.Contains("jestaBrowserContracts.limits.maxHistoryEntries", storeJs, StringComparison.Ordinal);
         Assert.Contains("URL.createObjectURL", storeJs, StringComparison.Ordinal);
         Assert.Contains("URL.revokeObjectURL", storeJs, StringComparison.Ordinal);
         Assert.Contains("pagehide", storeJs, StringComparison.Ordinal);
@@ -204,27 +207,32 @@ public class StaticWorkbenchTests
         string magickJsPath = Path.Combine(wwwroot, "js", "wasm", "magick-wasm.js");
         string magickWasmPath = Path.Combine(wwwroot, "js", "wasm", "magick.wasm");
         string workerPath = Path.Combine(wwwroot, "js", "converter.worker.js");
+        string contractsPath = Path.Combine(wwwroot, "js", "browser-contracts.js");
+        string channelPath = Path.Combine(wwwroot, "converter", "converter-worker-channel.js");
         string enginePath = Path.Combine(wwwroot, "converter", "converter-engine.js");
 
-        foreach (string assetPath in new[] { magickJsPath, magickWasmPath, workerPath, enginePath })
+        foreach (string assetPath in new[] { magickJsPath, magickWasmPath, workerPath, contractsPath, channelPath, enginePath })
         {
             Assert.True(File.Exists(assetPath), $"Expected asset at {assetPath}");
             Assert.True(new FileInfo(assetPath).Length > 0, $"Expected non-empty asset at {assetPath}");
         }
 
         string workerJs = File.ReadAllText(workerPath);
+        string contractsJs = File.ReadAllText(contractsPath);
         Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("/js/wasm/magick-wasm.js", workerJs, StringComparison.Ordinal);
+        Assert.Contains("./wasm/magick-wasm.js", workerJs, StringComparison.Ordinal);
         Assert.Contains("/js/wasm/magick.wasm", workerJs, StringComparison.Ordinal);
         Assert.Contains("MagickImageInfo.create", workerJs, StringComparison.Ordinal);
-        Assert.Contains("50 * 1024 * 1024", workerJs, StringComparison.Ordinal);
-        Assert.Contains("100 * 1024 * 1024", workerJs, StringComparison.Ordinal);
-        Assert.Contains("16384", workerJs, StringComparison.Ordinal);
-        Assert.Contains("100_000_000", workerJs, StringComparison.Ordinal);
+        Assert.Contains("jestaBrowserContracts.limits", workerJs, StringComparison.Ordinal);
+        Assert.Contains("maxFileMegabytes = 50", contractsJs, StringComparison.Ordinal);
+        Assert.Contains("maxOutputBytes: 100 * megabyte", contractsJs, StringComparison.Ordinal);
+        Assert.Contains("maxImageDimension: 16384", contractsJs, StringComparison.Ordinal);
+        Assert.Contains("maxImagePixels: 100000000", contractsJs, StringComparison.Ordinal);
 
+        string channelJs = File.ReadAllText(channelPath);
         string engineJs = File.ReadAllText(enginePath);
-        Assert.Contains("worker.terminate()", engineJs, StringComparison.Ordinal);
+        Assert.Contains("worker.terminate()", channelJs, StringComparison.Ordinal);
         Assert.Contains("60000", engineJs, StringComparison.Ordinal);
     }
 
@@ -243,25 +251,36 @@ public class StaticWorkbenchTests
         Assert.True(File.Exists(registerPath), $"Expected service worker registration script at {registerPath}");
 
         string swJs = File.ReadAllText(swPath);
+        int precacheStart = swJs.IndexOf("const PRECACHE_URLS", StringComparison.Ordinal);
+        int precacheEnd = swJs.IndexOf("];", precacheStart, StringComparison.Ordinal);
+        Assert.True(precacheStart >= 0 && precacheEnd > precacheStart, "Expected PRECACHE_URLS array in sw.js");
+        string precacheBlock = swJs.Substring(precacheStart, precacheEnd - precacheStart);
+
         string[] expectedPrecacheAssets =
         [
             "\"/converter\"",
             "\"/history\"",
             "\"/css/tokens.css\"",
+            "\"/js/browser-contracts.js\"",
             "\"/js/converter.worker.js\"",
             "\"/js/wasm/magick-wasm.js\"",
             "\"/js/local-history-store.js\"",
+            "\"/converter/converter-queue.js\"",
+            "\"/converter/converter-orchestrator.js\"",
+            "\"/converter/converter-worker-channel.js\"",
             "\"/fonts/work-sans-latin.woff2\"",
             "\"/fonts/jetbrains-mono-latin.woff2\""
         ];
 
         foreach (string asset in expectedPrecacheAssets)
         {
-            Assert.Contains(asset, swJs, StringComparison.Ordinal);
+            Assert.Contains(asset, precacheBlock, StringComparison.Ordinal);
         }
 
-        // Heavy 14.77 MB magick.wasm is deferred from eager precache to lazy cache-first runtime caching on first use
-        Assert.DoesNotContain("\"/js/wasm/magick.wasm\"", swJs, StringComparison.Ordinal);
+        // Heavy WASM binaries are excluded from eager precache and tracked in ENGINE_ASSETS for lazy/explicit caching
+        Assert.DoesNotContain("\"/js/wasm/magick.wasm\"", precacheBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", precacheBlock, StringComparison.Ordinal);
+        Assert.Contains("ENGINE_ASSETS", swJs, StringComparison.Ordinal);
         Assert.Contains("\"/js/wasm/\"", swJs, StringComparison.Ordinal);
 
         Assert.Contains("\"/_blazor\"", swJs, StringComparison.Ordinal);
@@ -361,6 +380,7 @@ public class StaticWorkbenchTests
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
         string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string orchestratorJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-orchestrator.js"));
         string zipJsPath = Path.Combine(wwwroot, "js", "zip-builder.js");
         string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
 
@@ -372,17 +392,19 @@ public class StaticWorkbenchTests
         Assert.Contains("0x04034b50", zipJs, StringComparison.Ordinal);
         Assert.Contains("0x06054b50", zipJs, StringComparison.Ordinal);
 
-        // Multi-file input, batch queue stage, and ZIP script wired in static converter HTML
+        // Multi-file input, queue table, and ZIP script wired in static converter HTML
         Assert.Contains("multiple", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-batch-stage\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-queue-list\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-queue-table-wrap\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-queue-tbody\"", html, StringComparison.Ordinal);
         Assert.Contains("/js/zip-builder.js", html, StringComparison.Ordinal);
+        Assert.Contains("/converter/converter-queue.js", html, StringComparison.Ordinal);
+        Assert.Contains("/converter/converter-orchestrator.js", html, StringComparison.Ordinal);
 
         // Service Worker precaches ZIP builder for offline batch downloads
         Assert.Contains("\"/js/zip-builder.js\"", swJs, StringComparison.Ordinal);
 
-        // Converter script supports sequential queue, per-item cancel, cancel-all, and ZIP creation
-        Assert.Contains("JestaZipBuilder.createZipBlob", converterJs, StringComparison.Ordinal);
+        // Converter & orchestrator support sequential queue, per-item cancel, cancel-all, and bounded ZIP creation
+        Assert.Contains("JestaZipBuilder.packageOutputs", orchestratorJs, StringComparison.Ordinal);
         Assert.Contains("handleCancelSingleItem", converterJs, StringComparison.Ordinal);
         Assert.Contains("handleCancelAll", converterJs, StringComparison.Ordinal);
     }
@@ -394,13 +416,14 @@ public class StaticWorkbenchTests
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
         string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string queueJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-queue.js"));
         string converterCss = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.css"));
 
         // The empty queue renders the same 2-column target cards as a staged queue,
         // and clicking one pre-selects the target for the next added file.
         Assert.Contains("var targets = staged ? state.compatibleTargets : cfg.targetFormats;", converterJs, StringComparison.Ordinal);
         Assert.Contains("els.formatList.setAttribute(\"role\", \"radiogroup\");", converterJs, StringComparison.Ordinal);
-        Assert.Contains("state.preferredTarget = format;", converterJs, StringComparison.Ordinal);
+        Assert.Contains("preferredTarget", queueJs, StringComparison.Ordinal);
         Assert.DoesNotContain("jc-format-idle-chip", converterJs, StringComparison.Ordinal);
         Assert.DoesNotContain("jc-format-idle-chip", converterCss, StringComparison.Ordinal);
     }
@@ -452,10 +475,9 @@ public class StaticWorkbenchTests
         Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("./spreadsheet-core.mjs", workerJs, StringComparison.Ordinal);
 
-        // UI tabs, table preview, and spreadsheet options wired in static converter HTML
+        // UI tabs and spreadsheet options wired in static converter HTML
         Assert.Contains("id=\"jc-category-tabs\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-tab-spreadsheet\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-table-stage\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-spreadsheet-options\"", html, StringComparison.Ordinal);
 
         // Engine routes spreadsheet category to dedicated worker
@@ -480,7 +502,7 @@ public class StaticWorkbenchTests
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string orchestratorJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-orchestrator.js"));
         string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
         string workerPath = Path.Combine(wwwroot, "js", "document.worker.js");
         string corePath = Path.Combine(wwwroot, "js", "document-core.mjs");
@@ -501,7 +523,6 @@ public class StaticWorkbenchTests
         Assert.Contains("./document-core.mjs", workerJs, StringComparison.Ordinal);
 
         Assert.Contains("id=\"jc-tab-document\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-doc-stage\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-document-options\"", html, StringComparison.Ordinal);
 
         Assert.Contains("/js/document.worker.js", engineJs, StringComparison.Ordinal);
@@ -509,7 +530,7 @@ public class StaticWorkbenchTests
         Assert.Contains("/js/vendor/pdf.worker.min.mjs", engineJs, StringComparison.Ordinal);
         Assert.Contains("renderPdfToImages", engineJs, StringComparison.Ordinal);
         Assert.Contains("imagesToPdf", engineJs, StringComparison.Ordinal);
-        Assert.Contains("handleCombinedImagesToPdf", converterJs, StringComparison.Ordinal);
+        Assert.Contains("imagesToPdf", orchestratorJs, StringComparison.Ordinal);
 
         Assert.Contains("\"/js/document.worker.js\"", swJs, StringComparison.Ordinal);
         Assert.Contains("\"/js/document-core.mjs\"", swJs, StringComparison.Ordinal);
@@ -545,7 +566,6 @@ public class StaticWorkbenchTests
         Assert.Contains("/js/wasm/ffmpeg-core.wasm", workerJs, StringComparison.Ordinal);
 
         Assert.Contains("id=\"jc-tab-audio\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-audio-stage\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-audio-options\"", html, StringComparison.Ordinal);
 
         Assert.Contains("/js/media.worker.js", engineJs, StringComparison.Ordinal);
@@ -554,10 +574,13 @@ public class StaticWorkbenchTests
             Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
         }
 
-        // Lightweight media worker scripts are precached, while heavy 32 MB ffmpeg-core.wasm is lazy-loaded and cached on first use
-        Assert.Contains("\"/js/media.worker.js\"", swJs, StringComparison.Ordinal);
-        Assert.Contains("\"/js/media-core.mjs\"", swJs, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", swJs, StringComparison.Ordinal);
+        // Lightweight media worker scripts are precached, while heavy 32 MB ffmpeg-core.wasm is excluded from PRECACHE_URLS
+        int precacheStart = swJs.IndexOf("const PRECACHE_URLS", StringComparison.Ordinal);
+        int precacheEnd = swJs.IndexOf("];", precacheStart, StringComparison.Ordinal);
+        string precacheBlock = swJs.Substring(precacheStart, precacheEnd - precacheStart);
+        Assert.Contains("\"/js/media.worker.js\"", precacheBlock, StringComparison.Ordinal);
+        Assert.Contains("\"/js/media-core.mjs\"", precacheBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", precacheBlock, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -573,8 +596,6 @@ public class StaticWorkbenchTests
         string coreJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media-core.mjs"));
 
         Assert.Contains("id=\"jc-tab-video\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-video-stage\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-video-player\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-video-options\"", html, StringComparison.Ordinal);
 
         Assert.Contains("VIDEO_TIMEOUT_MS", engineJs, StringComparison.Ordinal);
@@ -595,14 +616,18 @@ public class StaticWorkbenchTests
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
         string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string queueJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-queue.js"));
 
+        int contractsScriptIndex = html.IndexOf("/js/browser-contracts.js", StringComparison.Ordinal);
         int capsScriptIndex = html.IndexOf("/js/capabilities.js", StringComparison.Ordinal);
         int converterScriptIndex = html.IndexOf("/converter/converter.js", StringComparison.Ordinal);
-        Assert.True(capsScriptIndex >= 0, "Expected /js/capabilities.js script tag in converter/index.html");
+        Assert.True(contractsScriptIndex >= 0, "Expected /js/browser-contracts.js script tag in converter/index.html");
+        Assert.True(capsScriptIndex > contractsScriptIndex, "Expected /js/browser-contracts.js to load before /js/capabilities.js");
         Assert.True(converterScriptIndex > capsScriptIndex, "Expected /js/capabilities.js to load before /converter/converter.js");
 
-        Assert.Contains("window.jestaCapabilities", converterJs, StringComparison.Ordinal);
-        Assert.Contains("caps.LIMITS", converterJs, StringComparison.Ordinal);
+        string combinedConverterJs = converterJs + "\n" + queueJs;
+        Assert.Contains("jestaCapabilities", combinedConverterJs, StringComparison.Ordinal);
+        Assert.Contains("LIMITS", combinedConverterJs, StringComparison.Ordinal);
 
         string[] removedCatalogSymbols =
         [
@@ -712,14 +737,34 @@ public class StaticWorkbenchTests
 
     private static string FindRepoRoot()
     {
-        DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);
-        while (current is not null)
+        string? metadataRoot = typeof(StaticWorkbenchTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attr => string.Equals(attr.Key, "RepoRoot", StringComparison.Ordinal))
+            ?.Value;
+
+        if (!string.IsNullOrWhiteSpace(metadataRoot) &&
+            File.Exists(Path.Combine(metadataRoot, "JestaConverter.slnx")))
         {
-            if (File.Exists(Path.Combine(current.FullName, "JestaConverter.slnx")))
+            return metadataRoot;
+        }
+
+        foreach (string probeStart in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            if (string.IsNullOrWhiteSpace(probeStart))
             {
-                return current.FullName;
+                continue;
             }
-            current = current.Parent;
+
+            DirectoryInfo? current = new DirectoryInfo(probeStart);
+            while (current is not null)
+            {
+                if (File.Exists(Path.Combine(current.FullName, "JestaConverter.slnx")))
+                {
+                    return current.FullName;
+                }
+
+                current = current.Parent;
+            }
         }
 
         throw new DirectoryNotFoundException("Could not locate repository root containing JestaConverter.slnx.");

@@ -4,15 +4,19 @@ import {
     MagickImageInfo,
     MagickFormat,
     MagickGeometry
-} from "/js/wasm/magick-wasm.js";
+} from "./wasm/magick-wasm.js";
+import "./browser-contracts.js";
 
 const WASM_URL = "/js/wasm/magick.wasm";
 
 // Guardrails mirroring Phase 5 ConversionWorkflowOptions
-const MAX_INPUT_BYTES = 50 * 1024 * 1024; // 50 MB
-const MAX_OUTPUT_BYTES = 100 * 1024 * 1024; // 100 MB
-const MAX_IMAGE_DIMENSION = 16384; // 16,384 px max width or height
-const MAX_IMAGE_PIXELS = 100_000_000; // 100 MP
+const {
+    maxFileSizeBytes: MAX_INPUT_BYTES,
+    maxFileSizeLabel: MAX_INPUT_LABEL,
+    maxOutputBytes: MAX_OUTPUT_BYTES,
+    maxImageDimension: MAX_IMAGE_DIMENSION,
+    maxImagePixels: MAX_IMAGE_PIXELS
+} = globalThis.jestaBrowserContracts.limits;
 const MIN_QUALITY = 1;
 const MAX_QUALITY = 100;
 const LOSSY_QUALITY_FORMATS = new Set(["jpeg", "webp", "avif"]);
@@ -100,14 +104,14 @@ function inspectBytesPreDecode(bytes) {
         throw createUserError(
             "EmptyFile",
             "The selected file is empty.",
-            "Choose a non-empty PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF image up to 50 MB."
+            `Choose a non-empty PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF image up to ${MAX_INPUT_LABEL}.`
         );
     }
 
     if (bytes.byteLength > MAX_INPUT_BYTES) {
         throw createUserError(
             "InputTooLarge",
-            "The selected file exceeds the 50 MB limit.",
+            `The selected file exceeds the ${MAX_INPUT_LABEL} limit.`,
             "Select a smaller file or compress it before staging."
         );
     }
@@ -119,7 +123,7 @@ function inspectBytesPreDecode(bytes) {
         throw createUserError(
             "UnsupportedOrCorrupt",
             "Unsupported or corrupted image file.",
-            "Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to 50 MB."
+            `Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to ${MAX_INPUT_LABEL}.`
         );
     }
 
@@ -322,7 +326,7 @@ async function handleConvert(bytesBuffer, targetFormatId, rawOptions) {
     if (outputBytes.byteLength > MAX_OUTPUT_BYTES) {
         throw createUserError(
             "OutputTooLarge",
-            "Converted output exceeds the 100 MB safety limit.",
+            `Converted output exceeds the ${MAX_OUTPUT_BYTES / (1024 * 1024)} MB safety limit.`,
             "Try a compressed format like WebP or JPEG, or resize the source image."
         );
     }

@@ -134,21 +134,6 @@
                             </table>
                         </div>
 
-                        <!-- Hidden compatibility slots retained for engine/DOM bindings -->
-                        <div hidden aria-hidden="true">
-                            <div id="jc-proof-stage"><div id="jc-proof-img"></div></div>
-                            <div id="jc-table-stage"><div id="jc-table-caption"></div><table id="jc-preview-table"></table></div>
-                            <div id="jc-doc-stage"><div id="jc-doc-caption"></div><pre id="jc-doc-preview"></pre></div>
-                            <div id="jc-audio-stage"><span id="jc-audio-badge"></span><span id="jc-audio-title"></span><span id="jc-audio-sub"></span><audio id="jc-audio-player"></audio></div>
-                            <div id="jc-video-stage"><video id="jc-video-player"></video></div>
-                            <div id="jc-batch-stage"><div id="jc-queue-summary"></div><div id="jc-queue-list"></div></div>
-                            <dl class="jc-meta-strip">
-                                <dt id="jc-meta-k-file"></dt><dd id="jc-meta-file"></dd>
-                                <dt id="jc-meta-k-signature"></dt><dd id="jc-meta-signature"></dd>
-                                <dt id="jc-meta-k-size"></dt><dd id="jc-meta-size"></dd>
-                                <dt id="jc-meta-k-dimensions"></dt><dd id="jc-meta-dimensions"></dd>
-                            </dl>
-                        </div>
                     </div>
 
                     <!-- Right: Inspector (Target Format + Before/After + Status + Actions) -->
@@ -516,11 +501,15 @@
     </div>
 
     <script src="/js/sw-register.js" defer></script>
+    <script src="/js/browser-contracts.js" defer></script>
     <script src="/js/capabilities.js" defer></script>
     <script src="/js/local-history-store.js" defer></script>
     <script src="/js/shell.js" defer></script>
     <script src="/js/zip-builder.js" defer></script>
+    <script src="/converter/converter-worker-channel.js" defer></script>
     <script src="/converter/converter-engine.js" defer></script>
+    <script src="/converter/converter-queue.js" defer></script>
+    <script src="/converter/converter-orchestrator.js" defer></script>
     <script src="/converter/converter.js" defer></script>
 </body>
 </html>

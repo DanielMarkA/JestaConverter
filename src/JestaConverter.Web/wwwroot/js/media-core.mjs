@@ -1,5 +1,8 @@
-export const MAX_MEDIA_INPUT_BYTES = 100 * 1024 * 1024; // 100 MB
-export const MAX_MEDIA_OUTPUT_BYTES = 150 * 1024 * 1024; // 150 MB
+import "./browser-contracts.js";
+
+const { limits } = globalThis.jestaBrowserContracts;
+export const MAX_MEDIA_INPUT_BYTES = limits.maxMediaFileSizeBytes;
+export const MAX_MEDIA_OUTPUT_BYTES = limits.maxMediaOutputBytes;
 
 export const AUDIO_TARGET_FORMATS = {
     mp3: { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", lossy: true, detail: ".mp3 · Universal lossy" },
@@ -117,7 +120,7 @@ export function inspectMedia(bytes, fileName) {
     if (bytes.byteLength > MAX_MEDIA_INPUT_BYTES) {
         throw createEngineError(
             "InputTooLarge",
-            "File exceeds the 100 MB local browser media limit.",
+            `File exceeds the ${limits.maxMediaFileSizeLabel} local browser media limit.`,
             "Choose a smaller audio or video file."
         );
     }
@@ -170,47 +173,56 @@ export function buildAudioFfmpegArgs(inputPath, outputPath, targetFormatId, opti
 }
 
 export function convertAudioWithCore(core, bytes, fileName, targetFormatId, options = {}, onProgress = null) {
-    const target = AUDIO_TARGET_FORMATS[targetFormatId];
+    return convertMediaWithCore(core, bytes, fileName, targetFormatId, options, onProgress, "audio");
+}
+
+function convertMediaWithCore(core, bytes, fileName, targetFormatId, options, onProgress, mode) {
+    const isVideo = mode === "video";
+    const formats = isVideo ? VIDEO_TARGET_FORMATS : AUDIO_TARGET_FORMATS;
+    const target = Object.hasOwn(formats, targetFormatId) ? formats[targetFormatId] : null;
     if (!target) {
         throw createEngineError(
             "UnsupportedConversion",
             `Target format "${targetFormatId}" is not supported.`,
-            "Choose MP3, WAV, OGG, FLAC, or M4A."
+            isVideo ? "Choose MP4, WebM, MKV, MOV, or GIF." : "Choose MP3, WAV, OGG, FLAC, or M4A."
         );
     }
 
     const inspected = inspectMedia(bytes, fileName);
-    const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (isVideo && inspected.kind !== "video") {
+        throw createEngineError(
+            "UnsupportedFormat",
+            "Video conversion requires a video file (MP4, WebM, MKV, or MOV).",
+            "Switch to the Audio or Images tab for other file types."
+        );
+    }
+    const start = performance.now();
     const runTag = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
     const inputPath = `in-${runTag}${MEDIA_SOURCE_FORMATS[inspected.formatId].extension}`;
     const outputPath = `out-${runTag}${target.extension}`;
 
     const logLines = [];
-    if (typeof core.setLogger === "function") {
-        core.setLogger(({ message }) => {
-            if (message) {
+    try {
+        core.setLogger?.(({ message }) => {
+            if (message && !isVideo) {
                 logLines.push(message);
                 if (logLines.length > 40) {
                     logLines.shift();
                 }
             }
         });
-    }
-    if (typeof core.setProgress === "function") {
-        core.setProgress(({ progress }) => {
+        core.setProgress?.(({ progress }) => {
             if (typeof onProgress === "function" && Number.isFinite(progress)) {
                 onProgress(Math.min(1, Math.max(0, progress)));
             }
         });
-    }
-
-    try {
         core.FS.writeFile(inputPath, bytes);
-        const args = buildAudioFfmpegArgs(inputPath, outputPath, target.id, options);
+        const buildArgs = isVideo ? buildVideoFfmpegArgs : buildAudioFfmpegArgs;
+        const args = buildArgs(inputPath, outputPath, target.id, options);
         const exitCode = core.exec(...args);
         if (exitCode !== 0) {
             const tail = logLines.slice(-4).join(" ").trim();
-            const noAudioStream = /does not contain any stream|Output file does not contain any stream/i.test(tail);
+            const noAudioStream = !isVideo && /does not contain any stream/i.test(tail);
             throw createEngineError(
                 "ConversionFailed",
                 noAudioStream
@@ -218,23 +230,23 @@ export function convertAudioWithCore(core, bytes, fileName, targetFormatId, opti
                     : `FFmpeg failed to encode ${target.displayName} (exit code ${exitCode}).`,
                 noAudioStream
                     ? "Choose a video or audio file that has an audio stream."
-                    : "The source media may be damaged or use an unsupported codec."
+                    : `The source ${isVideo ? "video" : "media"} may be damaged or use an unsupported codec.`
             );
         }
 
         const outBytes = core.FS.readFile(outputPath);
         if (!outBytes || outBytes.byteLength === 0) {
-            throw createEngineError("ConversionFailed", "Audio conversion produced empty output.", null);
+            throw createEngineError("ConversionFailed", `${target.displayName} conversion produced empty output.`, null);
         }
         if (outBytes.byteLength > MAX_MEDIA_OUTPUT_BYTES) {
             throw createEngineError(
                 "OutputTooLarge",
-                "Converted audio exceeded the 150 MB local safety limit.",
-                "Try a compressed format like MP3, OGG, or M4A."
+                `Converted ${mode} exceeded the ${MAX_MEDIA_OUTPUT_BYTES / (1024 * 1024)} MB local safety limit.`,
+                isVideo ? "Try a lower resolution or higher compression preset." : "Try a compressed format like MP3, OGG, or M4A."
             );
         }
 
-        const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - start;
+        const elapsed = performance.now() - start;
         return {
             bytes: outBytes,
             sourceFormatId: inspected.formatId,
@@ -246,9 +258,9 @@ export function convertAudioWithCore(core, bytes, fileName, targetFormatId, opti
     } finally {
         try { core.FS.unlink(inputPath); } catch {}
         try { core.FS.unlink(outputPath); } catch {}
-        if (typeof core.setProgress === "function") {
-            core.setProgress(() => {});
-        }
+        core.setProgress?.(() => {});
+        core.setLogger?.(() => {});
+        core.reset?.();
     }
 }
 
@@ -304,86 +316,5 @@ export function buildVideoFfmpegArgs(inputPath, outputPath, targetFormatId, opti
 }
 
 export function convertVideoWithCore(core, bytes, fileName, targetFormatId, options = {}, onProgress = null) {
-    const target = VIDEO_TARGET_FORMATS[targetFormatId];
-    if (!target) {
-        throw createEngineError(
-            "UnsupportedConversion",
-            `Target format "${targetFormatId}" is not supported.`,
-            "Choose MP4, WebM, MKV, MOV, or GIF."
-        );
-    }
-
-    const inspected = inspectMedia(bytes, fileName);
-    if (inspected.kind !== "video") {
-        throw createEngineError(
-            "UnsupportedFormat",
-            "Video conversion requires a video file (MP4, WebM, MKV, or MOV).",
-            "Switch to the Audio or Images tab for other file types."
-        );
-    }
-
-    const start = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const runTag = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-    const inputPath = `in-${runTag}${MEDIA_SOURCE_FORMATS[inspected.formatId].extension}`;
-    const outputPath = `out-${runTag}${target.extension}`;
-
-    const logLines = [];
-    if (typeof core.setLogger === "function") {
-        core.setLogger(({ message }) => {
-            if (message) {
-                logLines.push(message);
-                if (logLines.length > 40) {
-                    logLines.shift();
-                }
-            }
-        });
-    }
-    if (typeof core.setProgress === "function") {
-        core.setProgress(({ progress }) => {
-            if (typeof onProgress === "function" && Number.isFinite(progress)) {
-                onProgress(Math.min(1, Math.max(0, progress)));
-            }
-        });
-    }
-
-    try {
-        core.FS.writeFile(inputPath, bytes);
-        const args = buildVideoFfmpegArgs(inputPath, outputPath, target.id, options);
-        const exitCode = core.exec(...args);
-        if (exitCode !== 0) {
-            throw createEngineError(
-                "ConversionFailed",
-                `FFmpeg failed to encode ${target.displayName} (exit code ${exitCode}).`,
-                "The source video may be damaged or use an unsupported codec."
-            );
-        }
-
-        const outBytes = core.FS.readFile(outputPath);
-        if (!outBytes || outBytes.byteLength === 0) {
-            throw createEngineError("ConversionFailed", "Video conversion produced empty output.", null);
-        }
-        if (outBytes.byteLength > MAX_MEDIA_OUTPUT_BYTES) {
-            throw createEngineError(
-                "OutputTooLarge",
-                "Converted video exceeded the 150 MB local safety limit.",
-                "Try a lower resolution or higher compression preset."
-            );
-        }
-
-        const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - start;
-        return {
-            bytes: outBytes,
-            sourceFormatId: inspected.formatId,
-            sourceKind: inspected.kind,
-            targetFormatId: target.id,
-            mimeType: target.mimeType,
-            durationMs: Math.max(1, Math.round(elapsed))
-        };
-    } finally {
-        try { core.FS.unlink(inputPath); } catch {}
-        try { core.FS.unlink(outputPath); } catch {}
-        if (typeof core.setProgress === "function") {
-            core.setProgress(() => {});
-        }
-    }
+    return convertMediaWithCore(core, bytes, fileName, targetFormatId, options, onProgress, "video");
 }

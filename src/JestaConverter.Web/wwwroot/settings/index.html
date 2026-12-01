@@ -198,7 +198,7 @@
                         <section class="jc-panel jc-settings-section" aria-labelledby="jc-offline-heading">
                             <div class="jc-settings-row-head">
                                 <h2 id="jc-offline-heading" class="jc-section-label">Offline &amp; engine cache</h2>
-                                <button type="button" class="jc-btn-danger-outline" id="jc-cache-reset-btn">Reset offline cache</button>
+                                <button type="button" class="jc-btn-danger-outline" id="jc-cache-reset-btn" disabled>Reset offline cache</button>
                             </div>
 
                             <div id="jc-cache-confirm" class="jc-confirm-banner" role="alertdialog" aria-labelledby="jc-cache-confirm-title" hidden>
@@ -210,7 +210,7 @@
                                     </svg>
                                     <div>
                                         <div id="jc-cache-confirm-title" class="jc-confirm-title">Reset offline &amp; engine cache?</div>
-                                        <p class="jc-confirm-sub">Removes cached app assets and WASM engines from this browser. They will be downloaded again on next use.</p>
+                                        <p class="jc-confirm-sub">Refreshes the cached app and removes downloaded WASM engines from this browser.</p>
                                     </div>
                                 </div>
                                 <div class="jc-confirm-actions">
@@ -221,11 +221,15 @@
 
                             <dl class="jc-spec-list">
                                 <div class="jc-spec-row">
-                                    <dt class="jc-spec-k">Offline mode</dt>
+                                    <dt class="jc-spec-k">App shell</dt>
                                     <dd class="jc-spec-v jc-mono" id="jc-sw-status">Checking…</dd>
                                 </div>
                                 <div class="jc-spec-row">
-                                    <dt class="jc-spec-k">FFmpeg WASM core</dt>
+                                    <dt class="jc-spec-k">ImageMagick WASM</dt>
+                                    <dd class="jc-spec-v jc-mono" id="jc-magick-status">Checking…</dd>
+                                </div>
+                                <div class="jc-spec-row">
+                                    <dt class="jc-spec-k">FFmpeg WASM</dt>
                                     <dd class="jc-spec-v jc-mono" id="jc-ffmpeg-status">Checking…</dd>
                                 </div>
                                 <div class="jc-spec-row">
@@ -233,6 +237,11 @@
                                     <dd class="jc-spec-v jc-mono" id="jc-cache-names">Checking…</dd>
                                 </div>
                             </dl>
+
+                            <div class="jc-settings-row-head">
+                                <p>Prepare image, audio, and video conversions before going offline.</p>
+                                <button type="button" class="jc-btn-secondary" id="jc-cache-warm-btn" disabled>Download engines</button>
+                            </div>
 
                             <div id="jc-cache-notice" class="jc-notice-banner" role="status" aria-live="polite" hidden>
                                 <div class="jc-notice-left">
@@ -280,6 +289,7 @@
     </div>
 
     <script src="/js/sw-register.js" defer></script>
+    <script src="/js/browser-contracts.js" defer></script>
     <script src="/js/capabilities.js" defer></script>
     <script src="/js/local-history-store.js" defer></script>
     <script src="/js/shell.js" defer></script>

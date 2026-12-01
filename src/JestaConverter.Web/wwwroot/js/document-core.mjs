@@ -1,10 +1,12 @@
 import { unzipSync, strFromU8, strToU8 } from "./vendor/fflate.mjs";
 import { PDFDocument, StandardFonts, rgb } from "./vendor/pdf-lib.mjs";
+import "./browser-contracts.js";
 
-export const MAX_DOC_INPUT_BYTES = 50 * 1024 * 1024;
-export const MAX_DOC_OUTPUT_BYTES = 100 * 1024 * 1024;
+const { limits, documentPairs } = globalThis.jestaBrowserContracts;
+export const MAX_DOC_INPUT_BYTES = limits.maxFileSizeBytes;
+export const MAX_DOC_OUTPUT_BYTES = limits.maxOutputBytes;
 export const MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
-export const MAX_PDF_RENDER_PAGES = 50;
+export const MAX_PDF_RENDER_PAGES = limits.maxPdfRenderPages;
 
 export const PAGE_SIZES = {
     a4: { width: 595.28, height: 841.89, label: "A4" },
@@ -28,14 +30,7 @@ export const DOCUMENT_TARGET_FORMATS = {
     jpeg: { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · Compact page images" }
 };
 
-export const DOCUMENT_COMPATIBLE_TARGETS = {
-    pdf: ["png", "jpeg"],
-    docx: ["pdf", "html", "txt"],
-    md: ["pdf", "html", "txt"],
-    txt: ["pdf", "html"],
-    png: ["pdf"],
-    jpeg: ["pdf"]
-};
+export const DOCUMENT_COMPATIBLE_TARGETS = documentPairs;
 
 function createEngineError(code, userMessage, userHint) {
     const err = new Error(userMessage);
@@ -749,7 +744,7 @@ export async function imagesToPdf(imageFiles, options = {}) {
 
     const pdfBytes = await pdfDoc.save();
     if (pdfBytes.byteLength > MAX_DOC_OUTPUT_BYTES) {
-        throw createEngineError("OutputTooLarge", "Generated PDF exceeded the 100 MB safety limit.", "Try fewer or smaller images.");
+        throw createEngineError("OutputTooLarge", `Generated PDF exceeded the ${MAX_DOC_OUTPUT_BYTES / (1024 * 1024)} MB safety limit.`, "Try fewer or smaller images.");
     }
     const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - start;
 
@@ -768,7 +763,7 @@ export async function inspectDocument(bytes, fileName) {
         throw createEngineError("InvalidInput", "The selected document is empty.", "Choose a non-empty file.");
     }
     if (bytes.byteLength > MAX_DOC_INPUT_BYTES) {
-        throw createEngineError("InputTooLarge", "File exceeds the 50 MB local browser limit.", "Choose a smaller file.");
+        throw createEngineError("InputTooLarge", `File exceeds the ${limits.maxFileSizeLabel} local browser limit.`, "Choose a smaller file.");
     }
 
     const ext = getFileExtension(fileName);
@@ -927,7 +922,7 @@ export async function convertDocument(bytes, fileName, targetFormatId, options =
         throw createEngineError("ConversionFailed", "Document conversion produced empty output.", null);
     }
     if (outputBytes.byteLength > MAX_DOC_OUTPUT_BYTES) {
-        throw createEngineError("OutputTooLarge", "Converted document exceeded the 100 MB safety limit.", null);
+        throw createEngineError("OutputTooLarge", `Converted document exceeded the ${MAX_DOC_OUTPUT_BYTES / (1024 * 1024)} MB safety limit.`, null);
     }
 
     const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - start;

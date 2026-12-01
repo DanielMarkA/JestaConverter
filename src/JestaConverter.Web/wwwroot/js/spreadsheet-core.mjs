@@ -1,7 +1,10 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "./vendor/fflate.mjs";
 
-export const MAX_INPUT_BYTES = 50 * 1024 * 1024;
-export const MAX_OUTPUT_BYTES = 100 * 1024 * 1024;
+import "./browser-contracts.js";
+
+const { limits } = globalThis.jestaBrowserContracts;
+export const MAX_INPUT_BYTES = limits.maxFileSizeBytes;
+export const MAX_OUTPUT_BYTES = limits.maxOutputBytes;
 export const MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 export const MAX_ROWS = 100_000;
 export const MAX_CELLS = 2_000_000;
@@ -812,7 +815,7 @@ function parseSpreadsheetBytes(bytes, fileName, options = {}) {
     if (bytes.byteLength > MAX_INPUT_BYTES) {
         throw createEngineError(
             "InputTooLarge",
-            "File exceeds the 50 MB local browser limit.",
+            `File exceeds the ${limits.maxFileSizeLabel} local browser limit.`,
             "Split the file or use a smaller spreadsheet."
         );
     }
@@ -956,7 +959,7 @@ export function convertSpreadsheet(bytes, fileName, targetFormatId, options = {}
     if (outputBytes.byteLength > MAX_OUTPUT_BYTES) {
         throw createEngineError(
             "OutputTooLarge",
-            "Converted file exceeded the 100 MB local safety limit.",
+            `Converted file exceeded the ${MAX_OUTPUT_BYTES / (1024 * 1024)} MB local safety limit.`,
             "Try converting a smaller subset of rows."
         );
     }

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v12`;
+const CACHE_NAME = `${CACHE_PREFIX}v13`;
 
 const PRECACHE_URLS = [
     "/",
@@ -17,11 +17,15 @@ const PRECACHE_URLS = [
     "/converter/converter.css",
     "/converter/converter.js",
     "/converter/converter-engine.js",
+    "/converter/converter-worker-channel.js",
+    "/converter/converter-queue.js",
+    "/converter/converter-orchestrator.js",
     "/history/history.css",
     "/history/history.js",
     "/settings/settings.css",
     "/settings/settings.js",
     "/js/theme.js",
+    "/js/browser-contracts.js",
     "/js/capabilities.js",
     "/js/shell.js",
     "/js/editorial-shell.js",
@@ -35,17 +39,71 @@ const PRECACHE_URLS = [
     "/js/document-core.mjs",
     "/js/media.worker.js",
     "/js/media-core.mjs",
+    "/js/worker-response.mjs",
     "/js/vendor/fflate.mjs",
     "/js/vendor/pdf-lib.mjs",
     "/js/vendor/pdf.min.mjs",
     "/js/vendor/pdf.worker.min.mjs",
     "/js/wasm/magick-wasm.js",
+    "/js/wasm/ffmpeg-core.mjs",
     "/fonts/work-sans-latin.woff2",
     "/fonts/work-sans-latin-ext.woff2",
     "/fonts/jetbrains-mono-latin.woff2",
     "/fonts/jetbrains-mono-latin-ext.woff2",
     "/favicon.png"
 ];
+
+const ENGINE_ASSETS = {
+    magick: ["/js/wasm/magick-wasm.js", "/js/wasm/magick.wasm"],
+    ffmpeg: ["/js/wasm/ffmpeg-core.mjs", "/js/wasm/ffmpeg-core.wasm"]
+};
+
+async function offlineStatus(cache) {
+    const paths = new Set((await cache.keys()).map((request) => new URL(request.url).pathname));
+    return {
+        shell: PRECACHE_URLS.every((path) => paths.has(path)),
+        magick: ENGINE_ASSETS.magick.every((path) => paths.has(path)),
+        ffmpeg: ENGINE_ASSETS.ffmpeg.every((path) => paths.has(path)),
+        cacheCount: (await caches.keys()).filter((key) => key.startsWith(CACHE_PREFIX)).length
+    };
+}
+
+let cacheOperation = Promise.resolve();
+self.addEventListener("message", (event) => {
+    const command = event.data?.type;
+    const port = event.ports[0];
+    if (!port || !["offline-status", "offline-warm", "offline-reset"].includes(command)) {
+        return;
+    }
+
+    const operation = cacheOperation.then(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        if (command === "offline-warm") {
+            for (const assets of Object.values(ENGINE_ASSETS)) {
+                for (const path of assets) {
+                    if (!(await cache.match(path))) {
+                        await cache.add(path);
+                    }
+                }
+            }
+        } else if (command === "offline-reset") {
+            // Keep the existing shell intact if fetching its replacement fails.
+            await cache.addAll(PRECACHE_URLS.map((path) => new Request(path, { cache: "reload" })));
+            const precached = new Set(PRECACHE_URLS);
+            for (const request of await cache.keys()) {
+                if (!precached.has(new URL(request.url).pathname)) {
+                    await cache.delete(request);
+                }
+            }
+        }
+        return offlineStatus(cache);
+    });
+    cacheOperation = operation.catch(() => {});
+    event.waitUntil(operation.then(
+        (status) => port.postMessage({ ok: true, status }),
+        () => port.postMessage({ ok: false })
+    ));
+});
 
 const STATIC_ROUTE_SET = new Set([
     "/",
@@ -140,7 +198,7 @@ self.addEventListener("fetch", (event) => {
 
                 const networkResponse = await fetch(request);
                 if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
-                    cache.put(cacheKey, networkResponse.clone());
+                    event.waitUntil(cache.put(cacheKey, networkResponse.clone()).catch(() => {}));
                 }
                 return networkResponse;
             })
@@ -154,7 +212,7 @@ self.addEventListener("fetch", (event) => {
             try {
                 const networkResponse = await fetch(request);
                 if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
-                    cache.put(cacheKey, networkResponse.clone());
+                    event.waitUntil(cache.put(cacheKey, networkResponse.clone()).catch(() => {}));
                 }
                 return networkResponse;
             } catch {

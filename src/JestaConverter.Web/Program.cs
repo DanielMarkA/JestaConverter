@@ -9,7 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 var workflowOptions = builder.Configuration.GetSection("ConversionWorkflow").Get<ConversionWorkflowOptions>() ?? new ConversionWorkflowOptions();
 workflowOptions.Validate();
 
-// Bind server-side conversion gating options (disabled by default for public browser-only deployments)
+// Bind server-side conversion gating options (disabled by default for public browser-only deployments;
+// when enabled, exposes only read-only staged-preview and output-download GET endpoints for the retained .NET engine)
 var serverConversionOptions = builder.Configuration.GetSection(ServerConversionOptions.SectionName).Get<ServerConversionOptions>() ?? new ServerConversionOptions();
 builder.Services.AddSingleton(serverConversionOptions);
 

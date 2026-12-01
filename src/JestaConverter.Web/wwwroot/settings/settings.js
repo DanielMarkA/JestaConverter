@@ -30,8 +30,10 @@
         storageNoticeText: document.getElementById("jc-storage-notice-text"),
         storageNoticeDismiss: document.getElementById("jc-storage-notice-dismiss"),
         swStatus: document.getElementById("jc-sw-status"),
+        magickStatus: document.getElementById("jc-magick-status"),
         ffmpegStatus: document.getElementById("jc-ffmpeg-status"),
         cacheNames: document.getElementById("jc-cache-names"),
+        cacheWarmBtn: document.getElementById("jc-cache-warm-btn"),
         cacheResetBtn: document.getElementById("jc-cache-reset-btn"),
         cacheConfirm: document.getElementById("jc-cache-confirm"),
         cacheCancelBtn: document.getElementById("jc-cache-cancel-btn"),
@@ -280,49 +282,92 @@
         refreshStorageTelemetry();
     }
 
-    function refreshOfflineStatus() {
-        if (!("serviceWorker" in navigator)) {
-            els.swStatus.textContent = "Not supported in this browser";
-        } else {
-            navigator.serviceWorker.getRegistration().then(function (reg) {
-                if (reg && reg.active) {
-                    els.swStatus.textContent = "Active · Offline-ready";
-                } else if (reg) {
-                    els.swStatus.textContent = "Installing…";
+    var offlineBusy = false;
+
+    function requestOfflineCache(type) {
+        return new Promise(function (resolve, reject) {
+            var controller = navigator.serviceWorker && navigator.serviceWorker.controller;
+            if (!controller) {
+                reject(new Error("Offline cache is not active."));
+                return;
+            }
+            var channel = new MessageChannel();
+            function close() {
+                clearTimeout(timeout);
+                channel.port1.close();
+            }
+            var timeout = setTimeout(function () {
+                close();
+                reject(new Error("Offline cache request timed out."));
+            }, type === "offline-status" ? 5000 : 120000);
+            channel.port1.onmessage = function (event) {
+                close();
+                if (event.data && event.data.ok) {
+                    resolve(event.data.status);
                 } else {
-                    els.swStatus.textContent = "Not registered yet";
+                    reject(new Error("Offline cache request failed."));
                 }
-            }).catch(function () {
-                els.swStatus.textContent = "Unavailable";
-            });
-        }
-
-        if (!("caches" in window)) {
-            els.ffmpegStatus.textContent = "Cache API unavailable";
-            els.cacheNames.textContent = "None";
-            return;
-        }
-
-        window.caches.keys().then(function (keys) {
-            var jcKeys = keys.filter(function (k) { return k.indexOf("jestaconverter-") === 0; });
-            els.cacheNames.textContent = jcKeys.length > 0
-                ? jcKeys.length + (jcKeys.length === 1 ? " offline cache active" : " offline caches active")
-                : "None cached yet";
-            return window.caches.match("/js/wasm/ffmpeg-core.wasm");
-        }).then(function (match) {
-            els.ffmpegStatus.textContent = match
-                ? "Cached locally (offline Audio & Video ready)"
-                : "Not downloaded yet (lazy-loads on first Audio/Video run)";
-        }).catch(function () {
-            els.ffmpegStatus.textContent = "Unavailable";
+            };
+            try {
+                controller.postMessage({ type: type }, [channel.port2]);
+            } catch (error) {
+                close();
+                channel.port2.close();
+                reject(error);
+            }
         });
     }
 
+    function renderOfflineStatus(status) {
+        els.swStatus.textContent = status.shell ? "Available offline" : "App cache incomplete";
+        els.magickStatus.textContent = status.magick
+            ? (status.shell ? "Downloaded · Images ready offline" : "Downloaded")
+            : "Not downloaded";
+        els.ffmpegStatus.textContent = status.ffmpeg
+            ? (status.shell ? "Downloaded · Audio and video ready offline" : "Downloaded")
+            : "Not downloaded";
+        els.cacheNames.textContent = String(status.cacheCount);
+        els.cacheWarmBtn.disabled = offlineBusy || (status.magick && status.ffmpeg);
+        els.cacheResetBtn.disabled = offlineBusy;
+    }
+
+    function refreshOfflineStatus() {
+        if (offlineBusy) {
+            return;
+        }
+        if (!("serviceWorker" in navigator) || !("caches" in window)) {
+            els.swStatus.textContent = "Offline cache not supported";
+        } else if (!navigator.serviceWorker.controller) {
+            els.swStatus.textContent = "Waiting for offline setup";
+        } else {
+            return requestOfflineCache("offline-status").then(function (status) {
+                if (!offlineBusy) {
+                    renderOfflineStatus(status);
+                }
+            }).catch(function () {
+                if (!offlineBusy) {
+                    els.swStatus.textContent = "Offline cache unavailable";
+                    renderUnavailableCache();
+                }
+            });
+        }
+        renderUnavailableCache();
+    }
+
+    function renderUnavailableCache() {
+        els.magickStatus.textContent = "Unavailable";
+        els.ffmpegStatus.textContent = "Unavailable";
+        els.cacheNames.textContent = "Unavailable";
+        els.cacheResetBtn.disabled = true;
+        els.cacheWarmBtn.disabled = true;
+    }
+
     function bindOfflineControls() {
+        els.cacheWarmBtn.addEventListener("click", function () {
+            updateOfflineCache("offline-warm");
+        });
+
         els.cacheResetBtn.addEventListener("click", function () {
-            if (!("caches" in window)) {
-                return;
-            }
             els.cacheNotice.hidden = true;
             els.cacheConfirm.hidden = false;
             els.cacheCancelBtn.focus();
@@ -334,33 +379,49 @@
         });
 
         els.cacheConfirmBtn.addEventListener("click", function () {
-            if (!("caches" in window)) {
+            updateOfflineCache("offline-reset");
+        });
+
+        async function updateOfflineCache(type) {
+            if (offlineBusy) {
                 return;
             }
+            var warming = type === "offline-warm";
+            offlineBusy = true;
             els.cacheResetBtn.disabled = true;
+            els.cacheWarmBtn.disabled = true;
             els.cacheCancelBtn.disabled = true;
             els.cacheConfirmBtn.disabled = true;
-            els.cacheConfirmBtn.textContent = "Resetting…";
-            window.caches.keys().then(function (keys) {
-                var jcKeys = keys.filter(function (k) { return k.indexOf("jestaconverter-") === 0; });
-                return Promise.all(jcKeys.map(function (k) { return window.caches.delete(k); }));
-            }).then(function () {
+            els.cacheNoticeText.textContent = warming ? "Downloading ImageMagick and FFmpeg…" : "Resetting offline cache…";
+            els.cacheNotice.hidden = false;
+            try {
+                await requestOfflineCache(type);
                 els.cacheConfirm.hidden = true;
-                els.cacheNoticeText.textContent = "Offline caches cleared. Reload to fetch fresh assets.";
+                els.cacheNoticeText.textContent = warming
+                    ? "Both engines are downloaded for offline conversion."
+                    : "App cache refreshed. The engines will download again on next use.";
+            } catch {
+                els.cacheNoticeText.textContent = warming
+                    ? "Could not finish downloading engines. Check your connection or available browser storage, then try again."
+                    : "Could not reset the offline cache. Check your connection and try again.";
+            } finally {
                 els.cacheNotice.hidden = false;
-                refreshOfflineStatus();
-            }).finally(function () {
-                els.cacheResetBtn.disabled = false;
                 els.cacheCancelBtn.disabled = false;
                 els.cacheConfirmBtn.disabled = false;
-                els.cacheConfirmBtn.textContent = "Confirm reset";
-            });
-        });
+                offlineBusy = false;
+                await refreshOfflineStatus();
+                refreshStorageTelemetry();
+            }
+        }
 
         els.cacheNoticeDismiss.addEventListener("click", function () {
             els.cacheNotice.hidden = true;
         });
 
+        if (navigator.serviceWorker) {
+            navigator.serviceWorker.addEventListener("controllerchange", refreshOfflineStatus);
+        }
+        window.addEventListener("pageshow", refreshOfflineStatus);
         refreshOfflineStatus();
     }
 

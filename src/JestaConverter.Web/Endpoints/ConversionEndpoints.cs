@@ -5,6 +5,10 @@ namespace JestaConverter.Web.Endpoints;
 
 public static class ConversionEndpoints
 {
+    /// <summary>
+    /// Maps read-only preview and download GET endpoints for the retained .NET server conversion engine
+    /// when <see cref="ServerConversionOptions.Enabled"/> is true. Public upload/start endpoints are not exposed.
+    /// </summary>
     public static IEndpointRouteBuilder MapConversionEndpoints(
         this IEndpointRouteBuilder endpoints,
         ServerConversionOptions options)

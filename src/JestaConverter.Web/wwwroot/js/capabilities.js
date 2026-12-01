@@ -1,18 +1,7 @@
 (function () {
     "use strict";
 
-    var LIMITS = {
-        maxFileSizeBytes: 50 * 1024 * 1024,
-        maxFileSizeLabel: "50 MB",
-        maxMediaFileSizeBytes: 100 * 1024 * 1024,
-        maxMediaFileSizeLabel: "100 MB",
-        maxImageDimension: 16384,
-        maxImagePixels: 100000000,
-        maxBatchFiles: 50,
-        maxHistoryEntries: 100,
-        maxPdfRenderPages: 50,
-        defaultQuality: 85
-    };
+    var LIMITS = globalThis.jestaBrowserContracts.limits;
 
     function allExceptSelf(formatIds) {
         var map = {};
@@ -152,14 +141,7 @@
             accept: ".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,image/png,image/jpeg",
             sourceFormats: DOCUMENT_SOURCE_FORMATS,
             targetFormats: DOCUMENT_TARGET_FORMATS,
-            compatibleTargets: {
-                pdf: ["png", "jpeg"],
-                docx: ["pdf", "html", "txt"],
-                md: ["pdf", "html", "txt"],
-                txt: ["pdf", "html"],
-                png: ["pdf"],
-                jpeg: ["pdf"]
-            },
+            compatibleTargets: globalThis.jestaBrowserContracts.documentPairs,
             utilities: ["PDF to PNG/JPEG", "DOCX/MD to PDF", "Multi-page ZIP"]
         },
         {
