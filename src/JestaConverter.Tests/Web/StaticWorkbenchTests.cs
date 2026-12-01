@@ -1,11 +1,8 @@
-using System.Reflection;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.DependencyInjection;
-using JestaConverter.Web.Components.Pages;
 using JestaConverter.Web.Endpoints;
 using JestaConverter.Web.Services;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Routing;
 
 namespace JestaConverter.Tests.Web;
@@ -22,21 +19,58 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
-    public void ConverterRazorComponent_MovesOffPublicConverterRoute()
+    public void AllPublicStaticPages_UseSameOriginAssetsZeroBlazorAndOfflinePrecache()
     {
-        var routes = typeof(Converter).GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToArray();
+        string repoRoot = FindRepoRoot();
+        string webRoot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+        string swJs = File.ReadAllText(Path.Combine(webRoot, "sw.js"));
 
-        Assert.DoesNotContain("/converter", routes);
-        Assert.Contains("/self-hosted/converter", routes);
-    }
+        string[] staticPages =
+        [
+            "index.html",
+            Path.Combine("converter", "index.html"),
+            Path.Combine("history", "index.html"),
+            Path.Combine("formats", "index.html"),
+            Path.Combine("settings", "index.html"),
+            Path.Combine("about", "index.html"),
+            Path.Combine("privacy", "index.html"),
+            Path.Combine("terms", "index.html"),
+            "404.html"
+        ];
 
-    [Fact]
-    public void HistoryRazorComponent_MovesOffPublicHistoryRoute()
-    {
-        var routes = typeof(History).GetCustomAttributes<RouteAttribute>().Select(r => r.Template).ToArray();
+        foreach (string relPath in staticPages)
+        {
+            string fullPath = Path.Combine(webRoot, relPath);
+            Assert.True(File.Exists(fullPath), $"Expected static page at {fullPath}");
 
-        Assert.DoesNotContain("/history", routes);
-        Assert.Contains("/self-hosted/history", routes);
+            string html = File.ReadAllText(fullPath);
+            Assert.DoesNotContain("blazor.web.js", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("_framework/", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("MudBlazor", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("http://", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
+            Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
+        }
+
+        string[] precachedRoutes = ["\"/\"", "\"/converter\"", "\"/history\"", "\"/formats\"", "\"/settings\"", "\"/about\"", "\"/privacy\"", "\"/terms\""];
+        foreach (string route in precachedRoutes)
+        {
+            Assert.Contains(route, swJs, StringComparison.Ordinal);
+        }
+
+        string shellJs = File.ReadAllText(Path.Combine(webRoot, "js", "shell.js"));
+        Assert.Contains("href: \"/converter\"", shellJs, StringComparison.Ordinal);
+        Assert.Contains("href: \"/history\"", shellJs, StringComparison.Ordinal);
+        Assert.Contains("href: \"/formats\"", shellJs, StringComparison.Ordinal);
+        Assert.Contains("href: \"/settings\"", shellJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("/dashboard", shellJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("/tools", shellJs, StringComparison.Ordinal);
+
+        string editorialJs = File.ReadAllText(Path.Combine(webRoot, "js", "editorial-shell.js"));
+        Assert.Contains("href: \"/about\"", editorialJs, StringComparison.Ordinal);
+        Assert.Contains("href: \"/privacy\"", editorialJs, StringComparison.Ordinal);
+        Assert.Contains("href: \"/terms\"", editorialJs, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,7 +118,7 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Equal(10, routePatterns.Count);
+        Assert.Equal(11, routePatterns.Count);
         Assert.Contains("/", routePatterns);
         Assert.Contains("/converter", routePatterns);
         Assert.Contains("/history", routePatterns);
@@ -93,6 +127,7 @@ public class StaticWorkbenchTests
         Assert.Contains("/about", routePatterns);
         Assert.Contains("/privacy", routePatterns);
         Assert.Contains("/terms", routePatterns);
+        Assert.Contains("/not-found", routePatterns);
         Assert.Contains("/dashboard", routePatterns);
         Assert.Contains("/tools", routePatterns);
     }

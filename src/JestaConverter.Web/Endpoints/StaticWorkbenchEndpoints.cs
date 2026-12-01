@@ -12,6 +12,7 @@ public static class StaticWorkbenchEndpoints
     public const string AboutIndexRelativePath = "about/index.html";
     public const string PrivacyIndexRelativePath = "privacy/index.html";
     public const string TermsIndexRelativePath = "terms/index.html";
+    public const string NotFoundRelativePath = "404.html";
 
     public static IEndpointRouteBuilder MapStaticWorkbenchEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -40,6 +41,9 @@ public static class StaticWorkbenchEndpoints
         endpoints.MapGet("/terms", (HttpContext httpContext, IWebHostEnvironment environment) =>
             ServeStaticHtml(httpContext, environment, TermsIndexRelativePath));
 
+        endpoints.MapGet("/not-found", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, NotFoundRelativePath, StatusCodes.Status404NotFound));
+
         endpoints.MapGet("/dashboard", () => Results.Redirect("/converter", permanent: true));
         endpoints.MapGet("/tools", () => Results.Redirect("/formats", permanent: true));
 
@@ -49,12 +53,18 @@ public static class StaticWorkbenchEndpoints
     private static IResult ServeStaticHtml(
         HttpContext httpContext,
         IWebHostEnvironment environment,
-        string relativePath)
+        string relativePath,
+        int? statusCode = null)
     {
         IFileInfo fileInfo = environment.WebRootFileProvider.GetFileInfo(relativePath);
         if (!fileInfo.Exists || fileInfo.IsDirectory)
         {
             return Results.NotFound();
+        }
+
+        if (statusCode.HasValue)
+        {
+            httpContext.Response.StatusCode = statusCode.Value;
         }
 
         httpContext.Response.Headers.CacheControl = "no-cache";
