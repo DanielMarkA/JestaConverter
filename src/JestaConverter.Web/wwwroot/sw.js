@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 
 const PRECACHE_URLS = [
     "/converter",
@@ -15,6 +15,9 @@ const PRECACHE_URLS = [
     "/js/zip-builder.js",
     "/js/sw-register.js",
     "/js/converter.worker.js",
+    "/js/spreadsheet.worker.js",
+    "/js/spreadsheet-core.mjs",
+    "/js/vendor/fflate.mjs",
     "/js/wasm/magick-wasm.js",
     "/js/wasm/magick.wasm",
     "/fonts/work-sans-latin.woff2",
@@ -41,6 +44,7 @@ function isCacheableStaticPath(pathname) {
 
 function isImmutableAsset(pathname) {
     return pathname.startsWith("/js/wasm/") ||
+        pathname.startsWith("/js/vendor/") ||
         pathname.startsWith("/fonts/") ||
         pathname === "/favicon.png";
 }

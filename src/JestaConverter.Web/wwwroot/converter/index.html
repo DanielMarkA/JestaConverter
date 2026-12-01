@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Converter — JestaConverter</title>
-    <meta name="description" content="Convert PNG, JPEG, WebP, BMP, AVIF, GIF, and TIFF images locally in your browser with zero uploads." />
+    <meta name="description" content="Convert PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF images and XLSX, CSV, TSV, JSON spreadsheets locally in your browser with zero uploads." />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/converter/converter.css" />
@@ -145,8 +145,26 @@
         <main class="jc-main" id="main-content">
             <section class="jc-page">
                 <header class="jc-page-header">
-                    <div class="jc-min-w-0">
-                        <h1 class="jc-page-title">Image Converter</h1>
+                    <div class="jc-header-left jc-min-w-0">
+                        <h1 class="jc-page-title" id="jc-page-title">Image Converter</h1>
+                        <div class="jc-category-tabs" id="jc-category-tabs" role="tablist" aria-label="Converter category">
+                            <button type="button"
+                                    class="jc-category-tab jc-category-tab-active"
+                                    id="jc-tab-image"
+                                    role="tab"
+                                    aria-selected="true"
+                                    data-category="image">
+                                Images
+                            </button>
+                            <button type="button"
+                                    class="jc-category-tab"
+                                    id="jc-tab-spreadsheet"
+                                    role="tab"
+                                    aria-selected="false"
+                                    data-category="spreadsheet">
+                                Spreadsheets
+                            </button>
+                        </div>
                     </div>
 
                     <div class="jc-header-pills">
@@ -198,11 +216,11 @@
                                     </svg>
                                 </div>
                                 <p class="jc-drop-heading" id="jc-drop-heading">Drop one or more images to convert</p>
-                                <p class="jc-drop-sub">
+                                <p class="jc-drop-sub" id="jc-drop-sub">
                                     Click anywhere in this area to choose one or multiple files. Formats are verified from file bytes locally in your browser.
                                 </p>
                                 <div class="jc-drop-cta-wrap">
-                                    <span class="jc-idle-chip">Choose images</span>
+                                    <span class="jc-idle-chip" id="jc-idle-chip">Choose images</span>
                                 </div>
                             </div>
 
@@ -216,6 +234,16 @@
                             <!-- Staged single-file proof preview -->
                             <div class="jc-proof-stage" id="jc-proof-stage" hidden>
                                 <img id="jc-proof-img" class="jc-proof-img" alt="" decoding="async" />
+                            </div>
+
+                            <!-- Staged single-spreadsheet table preview -->
+                            <div class="jc-table-stage" id="jc-table-stage" hidden>
+                                <div class="jc-table-bar">
+                                    <span class="jc-mono jc-table-caption" id="jc-table-caption"></span>
+                                </div>
+                                <div class="jc-table-scroll">
+                                    <table class="jc-preview-table" id="jc-preview-table"></table>
+                                </div>
                             </div>
 
                             <!-- Staged batch queue list -->
@@ -360,6 +388,49 @@
                                             <span class="jc-utility-hint">Removes camera, GPS, and embedded profile data</span>
                                         </span>
                                     </label>
+                                </div>
+                            </div>
+
+                            <!-- Spreadsheet options (Sheet selector, JSON formatting, XLSX sheet name) -->
+                            <div class="jc-utilities-section" id="jc-spreadsheet-options" hidden>
+                                <div class="jc-utilities-header">
+                                    <h2 class="jc-section-label">Spreadsheet options</h2>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-sheet-group" hidden>
+                                    <div class="jc-dim-field">
+                                        <label for="jc-sheet-select" class="jc-dim-label">Source worksheet</label>
+                                        <select id="jc-sheet-select" class="jc-select-input"></select>
+                                    </div>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-json-options-group" hidden>
+                                    <label class="jc-checkbox-row" for="jc-json-headers-toggle">
+                                        <input type="checkbox" id="jc-json-headers-toggle" class="jc-checkbox" checked />
+                                        <span class="jc-checkbox-text">
+                                            <span class="jc-utility-label">Use first row as headers</span>
+                                            <span class="jc-utility-hint">Outputs array of objects instead of a 2D array</span>
+                                        </span>
+                                    </label>
+
+                                    <label class="jc-checkbox-row" for="jc-json-pretty-toggle" style="margin-top: 10px;">
+                                        <input type="checkbox" id="jc-json-pretty-toggle" class="jc-checkbox" checked />
+                                        <span class="jc-checkbox-text">
+                                            <span class="jc-utility-label">Pretty-print JSON</span>
+                                            <span class="jc-utility-hint">Indents output with 2 spaces for readability</span>
+                                        </span>
+                                    </label>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-xlsx-options-group" hidden>
+                                    <div class="jc-dim-field">
+                                        <label for="jc-xlsx-sheet-name" class="jc-dim-label">Worksheet name</label>
+                                        <input type="text"
+                                               id="jc-xlsx-sheet-name"
+                                               class="jc-num-input"
+                                               maxlength="31"
+                                               placeholder="Sheet1" />
+                                    </div>
                                 </div>
                             </div>
 
