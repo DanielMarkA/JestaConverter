@@ -229,6 +229,34 @@ public class StaticWorkbenchTests
         Assert.Contains("/js/sw-register.js", historyHtml, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void StaticConverterUtilities_WireQualityResizeAndStripMetadata()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string workerJs = File.ReadAllText(Path.Combine(wwwroot, "js", "converter.worker.js"));
+        string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
+
+        // UI controls present in static converter page
+        Assert.Contains("id=\"jc-quality-slider\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-resize-toggle\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-resize-width\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-resize-height\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-resize-lock-btn\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-strip-metadata-toggle\"", html, StringComparison.Ordinal);
+
+        // Worker implements quality, resize, and metadata stripping with guardrails
+        Assert.Contains("MagickGeometry", workerJs, StringComparison.Ordinal);
+        Assert.Contains("image.resize(", workerJs, StringComparison.Ordinal);
+        Assert.Contains("image.strip()", workerJs, StringComparison.Ordinal);
+        Assert.Contains("image.quality =", workerJs, StringComparison.Ordinal);
+
+        // Engine forwards options to worker
+        Assert.Contains("options: options || null", engineJs, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);

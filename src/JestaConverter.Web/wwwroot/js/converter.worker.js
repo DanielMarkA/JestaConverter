@@ -2,7 +2,8 @@ import {
     initializeImageMagick,
     ImageMagick,
     MagickImageInfo,
-    MagickFormat
+    MagickFormat,
+    MagickGeometry
 } from "/js/wasm/magick-wasm.js";
 
 const WASM_URL = "/js/wasm/magick.wasm";
@@ -12,6 +13,9 @@ const MAX_INPUT_BYTES = 50 * 1024 * 1024; // 50 MB
 const MAX_OUTPUT_BYTES = 100 * 1024 * 1024; // 100 MB
 const MAX_IMAGE_DIMENSION = 16384; // 16,384 px max width or height
 const MAX_IMAGE_PIXELS = 100_000_000; // 100 MP
+const MIN_QUALITY = 1;
+const MAX_QUALITY = 100;
+const LOSSY_QUALITY_FORMATS = new Set(["jpeg", "webp"]);
 
 const TARGET_FORMAT_MAP = {
     png: { magickFormat: MagickFormat.Png, mimeType: "image/png", extension: ".png" },
@@ -151,8 +155,89 @@ async function handleInspect(bytesBuffer) {
     return inspectBytesPreDecode(bytes);
 }
 
-async function handleConvert(bytesBuffer, targetFormatId) {
-    const targetSpec = TARGET_FORMAT_MAP[String(targetFormatId || "").toLowerCase()];
+function normalizeConvertOptions(rawOptions, targetId, inspected) {
+    const opts = rawOptions && typeof rawOptions === "object" ? rawOptions : {};
+
+    let quality = null;
+    if (LOSSY_QUALITY_FORMATS.has(targetId) && opts.quality !== undefined && opts.quality !== null && opts.quality !== "") {
+        const parsedQuality = Math.round(Number(opts.quality));
+        if (!Number.isFinite(parsedQuality) || parsedQuality < MIN_QUALITY || parsedQuality > MAX_QUALITY) {
+            throw createUserError(
+                "InvalidQuality",
+                `Quality must be between ${MIN_QUALITY} and ${MAX_QUALITY}.`,
+                "Adjust the quality slider and try again."
+            );
+        }
+        quality = parsedQuality;
+    }
+
+    let resize = null;
+    let resizeChanged = false;
+    if (opts.resize && typeof opts.resize === "object") {
+        const hasWidth = opts.resize.width !== undefined && opts.resize.width !== null && opts.resize.width !== "";
+        const hasHeight = opts.resize.height !== undefined && opts.resize.height !== null && opts.resize.height !== "";
+
+        if (hasWidth || hasHeight) {
+            let targetWidth = hasWidth ? Math.round(Number(opts.resize.width)) : null;
+            let targetHeight = hasHeight ? Math.round(Number(opts.resize.height)) : null;
+
+            if (hasWidth && (!Number.isFinite(targetWidth) || targetWidth <= 0)) {
+                throw createUserError(
+                    "InvalidResizeDimensions",
+                    "Resize width must be a positive whole number.",
+                    "Enter a width between 1 and 16,384 pixels."
+                );
+            }
+            if (hasHeight && (!Number.isFinite(targetHeight) || targetHeight <= 0)) {
+                throw createUserError(
+                    "InvalidResizeDimensions",
+                    "Resize height must be a positive whole number.",
+                    "Enter a height between 1 and 16,384 pixels."
+                );
+            }
+
+            if (targetWidth === null && targetHeight !== null) {
+                targetWidth = Math.max(1, Math.round((inspected.width / inspected.height) * targetHeight));
+            } else if (targetHeight === null && targetWidth !== null) {
+                targetHeight = Math.max(1, Math.round((inspected.height / inspected.width) * targetWidth));
+            }
+
+            if (targetWidth > MAX_IMAGE_DIMENSION || targetHeight > MAX_IMAGE_DIMENSION) {
+                throw createUserError(
+                    "DimensionLimitExceeded",
+                    `Resize dimensions exceed the ${MAX_IMAGE_DIMENSION.toLocaleString()} px side limit.`,
+                    "Choose smaller target dimensions."
+                );
+            }
+
+            if (targetWidth * targetHeight > MAX_IMAGE_PIXELS) {
+                throw createUserError(
+                    "PixelLimitExceeded",
+                    "Resize dimensions exceed the 100 megapixel safety limit.",
+                    "Choose smaller target dimensions to stay within browser memory limits."
+                );
+            }
+
+            resize = { width: targetWidth, height: targetHeight };
+            resizeChanged = targetWidth !== inspected.width || targetHeight !== inspected.height;
+        }
+    }
+
+    const stripMetadata = Boolean(opts.stripMetadata);
+    const hasTransform = resizeChanged || stripMetadata || quality !== null;
+
+    return {
+        quality,
+        resize,
+        resizeChanged,
+        stripMetadata,
+        hasTransform
+    };
+}
+
+async function handleConvert(bytesBuffer, targetFormatId, rawOptions) {
+    const targetId = String(targetFormatId || "").toLowerCase();
+    const targetSpec = TARGET_FORMAT_MAP[targetId];
     if (!targetSpec) {
         throw createUserError(
             "UnsupportedTarget",
@@ -164,20 +249,43 @@ async function handleConvert(bytesBuffer, targetFormatId) {
     await ensureInitialized();
     const inputBytes = new Uint8Array(bytesBuffer);
     const inspected = inspectBytesPreDecode(inputBytes);
+    const normalizedOptions = normalizeConvertOptions(rawOptions, targetId, inspected);
 
-    if (inspected.formatId === String(targetFormatId).toLowerCase()) {
+    if (inspected.formatId === targetId && !normalizedOptions.hasTransform) {
         throw createUserError(
             "SameFormatNotAllowed",
             "Source and target formats are the same.",
-            "Choose a different target format."
+            "Choose a different target format or enable a resize, quality, or metadata option."
         );
     }
 
     const startedAt = performance.now();
     let outputBytes;
+    let outputWidth = inspected.width;
+    let outputHeight = inspected.height;
 
     try {
         outputBytes = ImageMagick.read(inputBytes, (image) => {
+            if (normalizedOptions.resizeChanged && normalizedOptions.resize) {
+                const geometry = new MagickGeometry(
+                    normalizedOptions.resize.width,
+                    normalizedOptions.resize.height
+                );
+                geometry.ignoreAspectRatio = true;
+                image.resize(geometry);
+            }
+
+            if (normalizedOptions.stripMetadata) {
+                image.strip();
+            }
+
+            if (normalizedOptions.quality !== null) {
+                image.quality = normalizedOptions.quality;
+            }
+
+            outputWidth = Number(image.width) || outputWidth;
+            outputHeight = Number(image.height) || outputHeight;
+
             return image.write(targetSpec.magickFormat, (data) => {
                 // Copy out of WASM linear memory before disposal
                 return new Uint8Array(data);
@@ -215,8 +323,15 @@ async function handleConvert(bytesBuffer, targetFormatId) {
         extension: targetSpec.extension,
         durationMs,
         sourceFormatId: inspected.formatId,
-        width: inspected.width,
-        height: inspected.height
+        sourceWidth: inspected.width,
+        sourceHeight: inspected.height,
+        width: outputWidth,
+        height: outputHeight,
+        appliedOptions: {
+            quality: normalizedOptions.quality,
+            resized: normalizedOptions.resizeChanged,
+            stripMetadata: normalizedOptions.stripMetadata
+        }
     };
 }
 
@@ -240,7 +355,7 @@ self.addEventListener("message", async (event) => {
         }
 
         if (msg.type === "convert") {
-            const result = await handleConvert(msg.bytes, msg.targetFormatId);
+            const result = await handleConvert(msg.bytes, msg.targetFormatId, msg.options);
             self.postMessage(
                 { id: msg.id, ok: true, result },
                 [result.bytes]

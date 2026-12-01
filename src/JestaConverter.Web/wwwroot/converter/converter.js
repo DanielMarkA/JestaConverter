@@ -5,6 +5,8 @@
     var MAX_FILE_SIZE_LABEL = "50 MB";
     var MAX_IMAGE_DIMENSION = 16384;
     var MAX_IMAGE_PIXELS = 100000000; // 100 MP
+    var DEFAULT_QUALITY = 85;
+    var LOSSY_FORMAT_IDS = { jpeg: true, webp: true };
 
     var FORMATS = [
         { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · Lossless" },
@@ -20,10 +22,19 @@
         stagedFile: null, // { file, name, size, format, width, height, previewUrl }
         compatibleTargets: [],
         selectedTarget: null,
+        utilities: {
+            quality: DEFAULT_QUALITY,
+            resizeEnabled: false,
+            resizeWidth: "",
+            resizeHeight: "",
+            lockAspectRatio: true,
+            stripMetadata: false,
+            keepSourceFormat: false
+        },
         isValidating: false,
         isConverting: false,
         engineStatus: "idle",
-        lastResult: null, // { outputBlob, outputUrl, outputFileName, outputSizeBytes, durationMs, status }
+        lastResult: null, // { outputBlob, outputUrl, outputFileName, outputSizeBytes, outputWidth, outputHeight, durationMs, status }
         errorMessage: null,
         errorHint: null,
         infoNotice: null,
@@ -62,8 +73,25 @@
         metaSize: document.getElementById("jc-meta-size"),
         metaDimensions: document.getElementById("jc-meta-dimensions"),
         formatCount: document.getElementById("jc-format-count"),
+        keepFormatBtn: document.getElementById("jc-keep-format-btn"),
         formatIntro: document.getElementById("jc-format-intro"),
         formatList: document.getElementById("jc-format-list"),
+        utilitiesSection: document.getElementById("jc-utilities-section"),
+        utilitiesResetBtn: document.getElementById("jc-utilities-reset-btn"),
+        qualityGroup: document.getElementById("jc-quality-group"),
+        qualityValue: document.getElementById("jc-quality-value"),
+        qualitySlider: document.getElementById("jc-quality-slider"),
+        qualityHint: document.getElementById("jc-quality-hint"),
+        resizeToggle: document.getElementById("jc-resize-toggle"),
+        resizeHint: document.getElementById("jc-resize-hint"),
+        resizeControls: document.getElementById("jc-resize-controls"),
+        resizeWidth: document.getElementById("jc-resize-width"),
+        resizeHeight: document.getElementById("jc-resize-height"),
+        resizeLockBtn: document.getElementById("jc-resize-lock-btn"),
+        lockIconLocked: document.getElementById("jc-lock-icon-locked"),
+        lockIconUnlocked: document.getElementById("jc-lock-icon-unlocked"),
+        resizeError: document.getElementById("jc-resize-error"),
+        stripMetadataToggle: document.getElementById("jc-strip-metadata-toggle"),
         sourceSizeLabel: document.getElementById("jc-source-size-label"),
         sourceSizeValue: document.getElementById("jc-source-size-value"),
         outputSizeLabel: document.getElementById("jc-output-size-label"),
@@ -280,6 +308,147 @@
         return state.isValidating || state.isConverting;
     }
 
+    function isLossyFormat(format) {
+        return Boolean(format && LOSSY_FORMAT_IDS[format.id]);
+    }
+
+    function resetUtilitiesForStaged(staged) {
+        state.utilities.quality = DEFAULT_QUALITY;
+        state.utilities.resizeEnabled = false;
+        state.utilities.resizeWidth = staged ? String(staged.width) : "";
+        state.utilities.resizeHeight = staged ? String(staged.height) : "";
+        state.utilities.lockAspectRatio = true;
+        state.utilities.stripMetadata = false;
+        state.utilities.keepSourceFormat = false;
+    }
+
+    function shouldIncludeSourceFormat() {
+        return Boolean(
+            state.utilities.keepSourceFormat ||
+            state.utilities.resizeEnabled ||
+            state.utilities.stripMetadata
+        );
+    }
+
+    function computeCompatibleTargets(staged) {
+        if (!staged) {
+            return [];
+        }
+        var includeSource = shouldIncludeSourceFormat();
+        return FORMATS.filter(function (f) {
+            return includeSource || f.id !== staged.format.id;
+        });
+    }
+
+    function syncTargetsForUtilities() {
+        if (!state.stagedFile) {
+            state.compatibleTargets = [];
+            state.selectedTarget = null;
+            return;
+        }
+        state.compatibleTargets = computeCompatibleTargets(state.stagedFile);
+        var stillValid = false;
+        if (state.selectedTarget) {
+            for (var i = 0; i < state.compatibleTargets.length; i++) {
+                if (state.compatibleTargets[i].id === state.selectedTarget.id) {
+                    stillValid = true;
+                    break;
+                }
+            }
+        }
+        if (!stillValid) {
+            state.selectedTarget = selectInitialTarget(state.compatibleTargets, state.preferredTarget);
+        }
+    }
+
+    function parsePositiveInt(raw) {
+        if (raw === null || raw === undefined) {
+            return null;
+        }
+        var str = String(raw).trim();
+        if (!/^\d+$/.test(str)) {
+            return null;
+        }
+        var num = parseInt(str, 10);
+        return num > 0 ? num : null;
+    }
+
+    function getResizeValidationError() {
+        if (!state.utilities.resizeEnabled || !state.stagedFile) {
+            return null;
+        }
+        var w = parsePositiveInt(state.utilities.resizeWidth);
+        var h = parsePositiveInt(state.utilities.resizeHeight);
+        if (!w || !h) {
+            return "Enter positive whole pixel dimensions for width and height.";
+        }
+        if (w > MAX_IMAGE_DIMENSION || h > MAX_IMAGE_DIMENSION) {
+            return "Dimensions cannot exceed " + MAX_IMAGE_DIMENSION.toLocaleString() + " px per side.";
+        }
+        if (w * h > MAX_IMAGE_PIXELS) {
+            return "Target dimensions exceed the 100 megapixel browser safety limit.";
+        }
+        return null;
+    }
+
+    function hasResizeChange() {
+        if (!state.utilities.resizeEnabled || !state.stagedFile || getResizeValidationError()) {
+            return false;
+        }
+        var w = parsePositiveInt(state.utilities.resizeWidth);
+        var h = parsePositiveInt(state.utilities.resizeHeight);
+        return Boolean(w && h && (w !== state.stagedFile.width || h !== state.stagedFile.height));
+    }
+
+    function isSameFormatSelected() {
+        return Boolean(
+            state.stagedFile &&
+            state.selectedTarget &&
+            state.stagedFile.format.id === state.selectedTarget.id
+        );
+    }
+
+    function hasActiveTransform() {
+        if (!state.selectedTarget) {
+            return false;
+        }
+        return isLossyFormat(state.selectedTarget) || hasResizeChange() || state.utilities.stripMetadata;
+    }
+
+    function hasCustomUtilities() {
+        return state.utilities.quality !== DEFAULT_QUALITY ||
+            state.utilities.resizeEnabled ||
+            state.utilities.stripMetadata ||
+            state.utilities.keepSourceFormat;
+    }
+
+    function buildConvertOptions() {
+        var options = {};
+        if (isLossyFormat(state.selectedTarget)) {
+            options.quality = state.utilities.quality;
+        }
+        if (hasResizeChange()) {
+            options.resize = {
+                width: parsePositiveInt(state.utilities.resizeWidth),
+                height: parsePositiveInt(state.utilities.resizeHeight)
+            };
+        }
+        if (state.utilities.stripMetadata) {
+            options.stripMetadata = true;
+        }
+        return options;
+    }
+
+    function clearLastResultOnOptionChange() {
+        state.errorMessage = null;
+        state.errorHint = null;
+        state.infoNotice = null;
+        if (state.lastResult) {
+            revokeOutputUrl();
+            state.lastResult = null;
+        }
+    }
+
     function handleFileSelected(file) {
         if (!file || isBusy()) {
             return;
@@ -371,9 +540,8 @@
                 height: inspected.height,
                 previewUrl: previewUrl
             };
-            state.compatibleTargets = FORMATS.filter(function (f) {
-                return f.id !== inspected.format.id;
-            });
+            resetUtilitiesForStaged(state.stagedFile);
+            state.compatibleTargets = computeCompatibleTargets(state.stagedFile);
             state.selectedTarget = selectInitialTarget(state.compatibleTargets, state.preferredTarget);
         }).catch(function (err) {
             URL.revokeObjectURL(previewUrl);
@@ -414,12 +582,18 @@
         if (!state.stagedFile || !state.selectedTarget || isBusy()) {
             return;
         }
+        if (getResizeValidationError()) {
+            return;
+        }
+        if (isSameFormatSelected() && !hasActiveTransform()) {
+            return;
+        }
 
         var engine = window.JestaConverterEngine;
         if (!engine || typeof engine.convert !== "function") {
             state.errorMessage = null;
             state.errorHint = null;
-            state.infoNotice = "Local WASM conversion engine is being wired in Phase 7.2. Your file was inspected locally with zero uploads.";
+            state.infoNotice = "Local WASM conversion engine is unavailable. Reload the page and try again.";
             render();
             return;
         }
@@ -437,17 +611,26 @@
         var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
         var currentStaged = state.stagedFile;
         var currentTarget = state.selectedTarget;
+        var convertOptions = buildConvertOptions();
 
         Promise.resolve()
             .then(function () {
-                return engine.convert(currentStaged, currentTarget, signal);
+                return engine.convert(currentStaged, currentTarget, signal, convertOptions);
             })
             .then(function (result) {
                 if (!result || !result.blob) {
                     throw new Error("Conversion did not produce output data.");
                 }
                 var outputUrl = URL.createObjectURL(result.blob);
-                var outputFileName = result.fileName || buildOutputFileName(currentStaged.name, currentTarget);
+                var outputWidth = Number(result.width) || currentStaged.width;
+                var outputHeight = Number(result.height) || currentStaged.height;
+                var isSameFmt = currentStaged.format.id === currentTarget.id;
+                var outputFileName = buildOutputFileName(currentStaged.name, currentTarget, {
+                    sameFormat: isSameFmt,
+                    resized: outputWidth !== currentStaged.width || outputHeight !== currentStaged.height,
+                    width: outputWidth,
+                    height: outputHeight
+                });
                 var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
                 state.lastResult = {
                     status: "completed",
@@ -455,6 +638,8 @@
                     outputUrl: outputUrl,
                     outputFileName: outputFileName,
                     outputSizeBytes: result.blob.size,
+                    outputWidth: outputWidth,
+                    outputHeight: outputHeight,
                     durationMs: durationMs
                 };
 
@@ -464,8 +649,8 @@
                     sourceFormatName: currentStaged.format.displayName,
                     targetFormatId: currentTarget.id,
                     targetFormatName: currentTarget.displayName,
-                    width: currentStaged.width,
-                    height: currentStaged.height,
+                    width: outputWidth,
+                    height: outputHeight,
                     sourceSizeBytes: currentStaged.size,
                     outputSizeBytes: result.blob.size,
                     outputFileName: outputFileName,
@@ -520,10 +705,18 @@
             });
     }
 
-    function buildOutputFileName(originalName, targetFormat) {
+    function buildOutputFileName(originalName, targetFormat, suffixOpts) {
         var dotIndex = originalName.lastIndexOf(".");
         var baseName = dotIndex > 0 ? originalName.slice(0, dotIndex) : originalName;
-        return baseName + targetFormat.extension;
+        var suffix = "";
+        if (suffixOpts && suffixOpts.sameFormat) {
+            if (suffixOpts.resized && suffixOpts.width && suffixOpts.height) {
+                suffix = "-" + suffixOpts.width + "x" + suffixOpts.height;
+            } else {
+                suffix = "-optimized";
+            }
+        }
+        return baseName + suffix + targetFormat.extension;
     }
 
     function handleCancel() {
@@ -559,6 +752,7 @@
         state.stagedFile = null;
         state.compatibleTargets = [];
         state.selectedTarget = null;
+        resetUtilitiesForStaged(null);
         state.lastResult = null;
         state.errorMessage = null;
         state.errorHint = null;
@@ -697,6 +891,9 @@
 
         if (!staged) {
             els.formatCount.hidden = true;
+            if (els.keepFormatBtn) {
+                els.keepFormatBtn.hidden = true;
+            }
             els.formatIntro.hidden = false;
             els.formatList.removeAttribute("role");
 
@@ -734,6 +931,14 @@
         els.formatIntro.hidden = true;
         els.formatCount.hidden = false;
         els.formatCount.textContent = state.compatibleTargets.length + " available";
+        if (els.keepFormatBtn) {
+            var showKeepBtn = isLossyFormat(staged.format) && !shouldIncludeSourceFormat();
+            els.keepFormatBtn.hidden = !showKeepBtn;
+            if (showKeepBtn) {
+                els.keepFormatBtn.textContent = "Optimize " + staged.format.displayName;
+                els.keepFormatBtn.disabled = isBusy();
+            }
+        }
         els.formatList.setAttribute("role", "radiogroup");
 
         var targets = state.compatibleTargets;
@@ -778,7 +983,9 @@
 
             var detail = document.createElement("span");
             detail.className = "jc-mono jc-format-radio-detail";
-            detail.textContent = format.detail;
+            detail.textContent = (staged && format.id === staged.format.id)
+                ? format.extension + " · Keep format"
+                : format.detail;
 
             btn.appendChild(left);
             btn.appendChild(detail);
@@ -815,6 +1022,80 @@
         });
     }
 
+    function renderUtilities() {
+        if (!els.utilitiesSection) {
+            return;
+        }
+        var staged = state.stagedFile;
+        var busy = isBusy();
+
+        els.utilitiesSection.hidden = !staged;
+        if (!staged) {
+            return;
+        }
+
+        if (els.utilitiesResetBtn) {
+            els.utilitiesResetBtn.hidden = !hasCustomUtilities();
+            els.utilitiesResetBtn.disabled = busy;
+        }
+
+        var showQuality = isLossyFormat(state.selectedTarget);
+        if (els.qualityGroup) {
+            els.qualityGroup.hidden = !showQuality;
+        }
+        if (showQuality && els.qualitySlider && els.qualityValue) {
+            els.qualitySlider.value = String(state.utilities.quality);
+            els.qualitySlider.disabled = busy;
+            els.qualityValue.textContent = state.utilities.quality + "%";
+        }
+
+        if (els.resizeToggle) {
+            els.resizeToggle.checked = state.utilities.resizeEnabled;
+            els.resizeToggle.disabled = busy;
+        }
+        if (els.resizeHint) {
+            els.resizeHint.textContent = "Original: " + formatDimensions(staged.width, staged.height);
+        }
+        if (els.resizeControls) {
+            els.resizeControls.hidden = !state.utilities.resizeEnabled;
+        }
+        if (els.resizeWidth) {
+            if (document.activeElement !== els.resizeWidth) {
+                els.resizeWidth.value = state.utilities.resizeWidth;
+            }
+            els.resizeWidth.disabled = busy;
+        }
+        if (els.resizeHeight) {
+            if (document.activeElement !== els.resizeHeight) {
+                els.resizeHeight.value = state.utilities.resizeHeight;
+            }
+            els.resizeHeight.disabled = busy;
+        }
+        if (els.resizeLockBtn) {
+            var locked = state.utilities.lockAspectRatio;
+            els.resizeLockBtn.disabled = busy;
+            els.resizeLockBtn.classList.toggle("jc-lock-active", locked);
+            els.resizeLockBtn.setAttribute("aria-pressed", String(locked));
+            els.resizeLockBtn.title = locked ? "Aspect ratio locked" : "Aspect ratio unlocked";
+            if (els.lockIconLocked) {
+                els.lockIconLocked.hidden = !locked;
+            }
+            if (els.lockIconUnlocked) {
+                els.lockIconUnlocked.hidden = locked;
+            }
+        }
+        if (els.resizeError) {
+            var resizeErr = getResizeValidationError();
+            els.resizeError.hidden = !resizeErr;
+            els.resizeError.textContent = resizeErr || "";
+        }
+
+        if (els.stripMetadataToggle) {
+            els.stripMetadataToggle.checked = state.utilities.stripMetadata;
+            els.stripMetadataToggle.disabled = busy;
+        }
+    }
+
     function renderComparisonAndStatus(delta) {
         var staged = state.stagedFile;
         var hasCompleted = Boolean(state.lastResult && state.lastResult.status === "completed");
@@ -845,7 +1126,11 @@
                     ? "var(--jc-amber)"
                     : "var(--jc-cobalt)";
             var dur = formatDuration(state.lastResult.durationMs);
-            els.meterDetail.textContent = delta.detailText + (dur ? " · Converted in " + dur : "");
+            var resizedPrefix = (staged && state.lastResult.outputWidth && state.lastResult.outputHeight &&
+                (state.lastResult.outputWidth !== staged.width || state.lastResult.outputHeight !== staged.height))
+                ? formatDimensions(state.lastResult.outputWidth, state.lastResult.outputHeight) + " · "
+                : "";
+            els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
             els.meterFill.style.width = "0%";
             els.meterDetail.textContent = "Encoding output file locally…";
@@ -934,11 +1219,23 @@
             infoCard.appendChild(infoText);
             els.statusRegion.appendChild(infoCard);
         } else if (staged && state.selectedTarget) {
+            var sameFmtNoOp = isSameFormatSelected() && !hasActiveTransform();
             var readyLine = document.createElement("div");
             readyLine.className = "jc-status-inline";
-            readyLine.appendChild(createSvgIcon('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', "var(--jc-emerald)"));
+            readyLine.appendChild(createSvgIcon(
+                sameFmtNoOp
+                    ? '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'
+                    : '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+                sameFmtNoOp ? "var(--jc-amber)" : "var(--jc-emerald)"
+            ));
             var readySpan = document.createElement("span");
-            readySpan.textContent = "Verified " + staged.format.displayName + " · Ready to convert to " + state.selectedTarget.displayName;
+            if (sameFmtNoOp) {
+                readySpan.textContent = "Adjust dimensions or enable metadata stripping to optimize " + state.selectedTarget.displayName + " in place.";
+            } else if (isSameFormatSelected()) {
+                readySpan.textContent = "Verified " + staged.format.displayName + " · Ready to optimize in place";
+            } else {
+                readySpan.textContent = "Verified " + staged.format.displayName + " · Ready to convert to " + state.selectedTarget.displayName;
+            }
             readyLine.appendChild(readySpan);
             els.statusRegion.appendChild(readyLine);
         } else if (state.retryFileName) {
@@ -994,10 +1291,20 @@
             els.downloadLink.download = state.lastResult.outputFileName;
             els.downloadLabel.textContent = "Download " + state.lastResult.outputFileName;
         } else {
-            els.convertBtn.disabled = !(state.stagedFile && state.selectedTarget);
-            els.convertBtnLabel.textContent = state.stagedFile && state.selectedTarget
-                ? "Convert to " + state.selectedTarget.displayName
-                : "Convert image";
+            var canConvert = Boolean(
+                state.stagedFile &&
+                state.selectedTarget &&
+                !getResizeValidationError() &&
+                (!isSameFormatSelected() || hasActiveTransform())
+            );
+            els.convertBtn.disabled = !canConvert;
+            if (state.stagedFile && state.selectedTarget) {
+                els.convertBtnLabel.textContent = isSameFormatSelected()
+                    ? "Optimize " + state.selectedTarget.displayName
+                    : "Convert to " + state.selectedTarget.displayName;
+            } else {
+                els.convertBtnLabel.textContent = "Convert image";
+            }
         }
     }
 
@@ -1009,6 +1316,7 @@
         renderHeaderPills(delta);
         renderDropWell();
         renderFormatSelector();
+        renderUtilities();
         renderComparisonAndStatus(delta);
         renderActions();
     }
@@ -1085,6 +1393,137 @@
         els.cancelBtn.addEventListener("click", handleCancel);
         els.otherFormatBtn.addEventListener("click", handleConvertOtherFormat);
         els.convertAnotherBtn.addEventListener("click", handleClear);
+
+        if (els.keepFormatBtn) {
+            els.keepFormatBtn.addEventListener("click", function () {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                state.utilities.keepSourceFormat = true;
+                syncTargetsForUtilities();
+                state.selectedTarget = state.stagedFile.format;
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.utilitiesResetBtn) {
+            els.utilitiesResetBtn.addEventListener("click", function () {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                resetUtilitiesForStaged(state.stagedFile);
+                syncTargetsForUtilities();
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.qualitySlider) {
+            els.qualitySlider.addEventListener("input", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                var val = Math.min(100, Math.max(10, parseInt(event.target.value, 10) || DEFAULT_QUALITY));
+                state.utilities.quality = val;
+                if (els.qualityValue) {
+                    els.qualityValue.textContent = val + "%";
+                }
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.resizeToggle) {
+            els.resizeToggle.addEventListener("change", function (event) {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                state.utilities.resizeEnabled = Boolean(event.target.checked);
+                if (state.utilities.resizeEnabled && (!state.utilities.resizeWidth || !state.utilities.resizeHeight)) {
+                    state.utilities.resizeWidth = String(state.stagedFile.width);
+                    state.utilities.resizeHeight = String(state.stagedFile.height);
+                }
+                syncTargetsForUtilities();
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.resizeWidth) {
+            els.resizeWidth.addEventListener("input", function (event) {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                state.utilities.resizeWidth = event.target.value;
+                if (state.utilities.lockAspectRatio && state.stagedFile.width > 0) {
+                    var parsedW = parsePositiveInt(state.utilities.resizeWidth);
+                    if (parsedW) {
+                        var computedH = Math.max(1, Math.round((parsedW * state.stagedFile.height) / state.stagedFile.width));
+                        state.utilities.resizeHeight = String(computedH);
+                        if (els.resizeHeight) {
+                            els.resizeHeight.value = state.utilities.resizeHeight;
+                        }
+                    }
+                }
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.resizeHeight) {
+            els.resizeHeight.addEventListener("input", function (event) {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                state.utilities.resizeHeight = event.target.value;
+                if (state.utilities.lockAspectRatio && state.stagedFile.height > 0) {
+                    var parsedH = parsePositiveInt(state.utilities.resizeHeight);
+                    if (parsedH) {
+                        var computedW = Math.max(1, Math.round((parsedH * state.stagedFile.width) / state.stagedFile.height));
+                        state.utilities.resizeWidth = String(computedW);
+                        if (els.resizeWidth) {
+                            els.resizeWidth.value = state.utilities.resizeWidth;
+                        }
+                    }
+                }
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.resizeLockBtn) {
+            els.resizeLockBtn.addEventListener("click", function () {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                state.utilities.lockAspectRatio = !state.utilities.lockAspectRatio;
+                if (state.utilities.lockAspectRatio && state.stagedFile.width > 0) {
+                    var parsedW = parsePositiveInt(state.utilities.resizeWidth);
+                    if (parsedW) {
+                        var computedH = Math.max(1, Math.round((parsedW * state.stagedFile.height) / state.stagedFile.width));
+                        state.utilities.resizeHeight = String(computedH);
+                        if (els.resizeHeight) {
+                            els.resizeHeight.value = state.utilities.resizeHeight;
+                        }
+                    }
+                }
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.stripMetadataToggle) {
+            els.stripMetadataToggle.addEventListener("change", function (event) {
+                if (isBusy() || !state.stagedFile) {
+                    return;
+                }
+                state.utilities.stripMetadata = Boolean(event.target.checked);
+                syncTargetsForUtilities();
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
 
         window.addEventListener("pagehide", function () {
             revokeStagedPreview();
