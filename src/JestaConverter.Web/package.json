@@ -9,13 +9,15 @@
     "wasm:sync": "node scripts/sync-wasm.js",
     "wasm:verify": "node scripts/verify-wasm-matrix.mjs",
     "spreadsheet:verify": "node scripts/verify-spreadsheet-matrix.mjs",
-    "document:verify": "node scripts/verify-document-matrix.mjs"
+    "document:verify": "node scripts/verify-document-matrix.mjs",
+    "audio:verify": "node scripts/verify-audio-matrix.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "@ffmpeg/core": "^0.12.10",
     "@imagemagick/magick-wasm": "^0.0.46",
     "@tailwindcss/cli": "^4.3.5",
     "fflate": "^0.8.3",

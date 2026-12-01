@@ -3,6 +3,8 @@
 
     var MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
     var MAX_FILE_SIZE_LABEL = "50 MB";
+    var MAX_MEDIA_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
+    var MAX_MEDIA_FILE_SIZE_LABEL = "100 MB";
     var MAX_IMAGE_DIMENSION = 16384;
     var MAX_IMAGE_PIXELS = 100000000; // 100 MP
     var MAX_BATCH_FILES = 50;
@@ -52,6 +54,28 @@
         jpeg: ["pdf"]
     };
 
+    var AUDIO_FORMATS = [
+        { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", detail: ".mp3 · Universal lossy" },
+        { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", detail: ".wav · Uncompressed PCM" },
+        { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", detail: ".ogg · Vorbis audio" },
+        { id: "flac", displayName: "FLAC", extension: ".flac", mimeType: "audio/flac", detail: ".flac · Lossless" },
+        { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", detail: ".m4a · AAC audio" }
+    ];
+
+    var AUDIO_SOURCE_FORMATS = {
+        mp3: { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", kind: "audio" },
+        wav: { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", kind: "audio" },
+        ogg: { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", kind: "audio" },
+        flac: { id: "flac", displayName: "FLAC", extension: ".flac", mimeType: "audio/flac", kind: "audio" },
+        m4a: { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", kind: "audio" },
+        mp4: { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", kind: "video" },
+        webm: { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", kind: "video" },
+        mkv: { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", kind: "video" },
+        mov: { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", kind: "video" }
+    };
+
+    var AUDIO_LOSSY_IDS = { mp3: true, ogg: true, m4a: true };
+
     var CATEGORY_CONFIG = {
         image: {
             id: "image",
@@ -59,6 +83,8 @@
             sourceLabel: "Source image",
             singular: "image",
             plural: "images",
+            maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
+            maxFileSizeLabel: MAX_FILE_SIZE_LABEL,
             accept: ".png,.jpg,.jpeg,.webp,.bmp,.avif,.gif,.tif,.tiff,image/png,image/jpeg,image/webp,image/bmp,image/avif,image/gif,image/tiff",
             formats: IMAGE_FORMATS
         },
@@ -68,6 +94,8 @@
             sourceLabel: "Source spreadsheet",
             singular: "spreadsheet",
             plural: "spreadsheets",
+            maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
+            maxFileSizeLabel: MAX_FILE_SIZE_LABEL,
             accept: ".xlsx,.csv,.tsv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,application/json",
             formats: SPREADSHEET_FORMATS
         },
@@ -77,23 +105,37 @@
             sourceLabel: "Source document",
             singular: "document",
             plural: "documents",
+            maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
+            maxFileSizeLabel: MAX_FILE_SIZE_LABEL,
             accept: ".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,image/png,image/jpeg",
             formats: DOCUMENT_FORMATS
+        },
+        audio: {
+            id: "audio",
+            title: "Audio Converter",
+            sourceLabel: "Source audio or video",
+            singular: "audio file",
+            plural: "audio files",
+            maxFileSizeBytes: MAX_MEDIA_FILE_SIZE_BYTES,
+            maxFileSizeLabel: MAX_MEDIA_FILE_SIZE_LABEL,
+            accept: ".mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mkv,.mov,audio/*,video/mp4,video/webm,video/quicktime",
+            formats: AUDIO_FORMATS
         }
     };
 
     var SPREADSHEET_EXT_SET = { ".xlsx": true, ".csv": true, ".tsv": true, ".json": true };
     var DOCUMENT_EXT_SET = { ".pdf": true, ".docx": true, ".md": true, ".markdown": true, ".txt": true };
+    var AUDIO_EXT_SET = { ".mp3": true, ".wav": true, ".ogg": true, ".flac": true, ".m4a": true };
     var IMAGE_EXT_SET = { ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".bmp": true, ".avif": true, ".gif": true, ".tif": true, ".tiff": true };
 
     var nextQueueId = 1;
 
     var state = {
-        category: "image", // "image" | "spreadsheet" | "document"
+        category: "image", // "image" | "spreadsheet" | "document" | "audio"
         mobileDrawerOpen: false,
         preferredTarget: null,
         retryFileName: null,
-        queue: [], // image, spreadsheet, or document items
+        queue: [], // image, spreadsheet, document, or audio items
         compatibleTargets: [],
         selectedTarget: null,
         utilities: {
@@ -115,6 +157,12 @@
             pageSize: "a4",
             pdfScale: 2
         },
+        audioOptions: {
+            bitrateKbps: 192,
+            sampleRate: ""
+        },
+        mediaProgress: null,
+        mediaEngineStatus: "idle",
         isValidating: false,
         validatingIndex: 0,
         validatingTotal: 0,
@@ -146,6 +194,7 @@
         tabImage: document.getElementById("jc-tab-image"),
         tabSpreadsheet: document.getElementById("jc-tab-spreadsheet"),
         tabDocument: document.getElementById("jc-tab-document"),
+        tabAudio: document.getElementById("jc-tab-audio"),
         headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceLabel: document.getElementById("jc-source-label"),
@@ -171,6 +220,11 @@
         docStage: document.getElementById("jc-doc-stage"),
         docCaption: document.getElementById("jc-doc-caption"),
         docPreview: document.getElementById("jc-doc-preview"),
+        audioStage: document.getElementById("jc-audio-stage"),
+        audioBadge: document.getElementById("jc-audio-badge"),
+        audioTitle: document.getElementById("jc-audio-title"),
+        audioSub: document.getElementById("jc-audio-sub"),
+        audioPlayer: document.getElementById("jc-audio-player"),
         batchStage: document.getElementById("jc-batch-stage"),
         queueList: document.getElementById("jc-queue-list"),
         dropScrim: document.getElementById("jc-drop-scrim"),
@@ -216,6 +270,10 @@
         docPageSize: document.getElementById("jc-doc-page-size"),
         pdfScaleGroup: document.getElementById("jc-pdf-scale-group"),
         pdfScale: document.getElementById("jc-pdf-scale"),
+        audioOptions: document.getElementById("jc-audio-options"),
+        audioBitrateGroup: document.getElementById("jc-audio-bitrate-group"),
+        audioBitrate: document.getElementById("jc-audio-bitrate"),
+        audioSampleRate: document.getElementById("jc-audio-samplerate"),
         sourceSizeLabel: document.getElementById("jc-source-size-label"),
         sourceSizeValue: document.getElementById("jc-source-size-value"),
         outputSizeLabel: document.getElementById("jc-output-size-label"),
@@ -248,6 +306,20 @@
 
     function isDocumentCategory() {
         return state.category === "document";
+    }
+
+    function isAudioCategory() {
+        return state.category === "audio";
+    }
+
+    function formatMediaDuration(seconds) {
+        if (typeof seconds !== "number" || !isFinite(seconds) || seconds <= 0) {
+            return "—";
+        }
+        var total = Math.round(seconds);
+        var mins = Math.floor(total / 60);
+        var secs = total % 60;
+        return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
     }
 
     function isAllStagedDocImages() {
@@ -297,6 +369,10 @@
         if (docFmt) {
             return { category: "document", format: docFmt };
         }
+        var audioFmt = findFormatById(id, "audio");
+        if (audioFmt) {
+            return { category: "audio", format: audioFmt };
+        }
         return null;
     }
 
@@ -309,6 +385,9 @@
             return null;
         }
         var ext = fileName.slice(dot).toLowerCase();
+        if (AUDIO_EXT_SET[ext]) {
+            return "audio";
+        }
         if (DOCUMENT_EXT_SET[ext]) {
             return "document";
         }
@@ -582,10 +661,13 @@
         state.spreadsheetOptions.outputSheetName = "";
         state.documentOptions.pageSize = (single && (single.format.id === "png" || single.format.id === "jpeg")) ? "fit" : "a4";
         state.documentOptions.pdfScale = 2;
+        state.audioOptions.bitrateKbps = 192;
+        state.audioOptions.sampleRate = "";
+        state.mediaProgress = null;
     }
 
     function shouldIncludeSourceFormat() {
-        if (isSpreadsheetCategory() || isDocumentCategory()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
             return isBatchMode();
         }
         return Boolean(
@@ -666,7 +748,7 @@
     }
 
     function getResizeValidationError() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
             return null;
         }
         var rawW = String(state.utilities.resizeWidth || "").trim();
@@ -729,14 +811,14 @@
     }
 
     function hasActiveTransformForItem(item, target) {
-        if (!item || !target || isSpreadsheetCategory() || isDocumentCategory()) {
+        if (!item || !target || isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
             return false;
         }
         return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
     }
 
     function hasCustomUtilities() {
-        if (isSpreadsheetCategory() || isDocumentCategory()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
             return false;
         }
         return state.utilities.quality !== DEFAULT_QUALITY ||
@@ -746,6 +828,13 @@
     }
 
     function buildConvertOptionsForItem(item, target) {
+        if (isAudioCategory()) {
+            var audioOpts = { bitrateKbps: state.audioOptions.bitrateKbps };
+            if (state.audioOptions.sampleRate) {
+                audioOpts.sampleRate = Number(state.audioOptions.sampleRate);
+            }
+            return audioOpts;
+        }
         if (isDocumentCategory()) {
             return {
                 pageSize: state.documentOptions.pageSize,
@@ -798,20 +887,61 @@
 
     function inspectSingleFile(file, signal) {
         var cfg = getCategoryConfig();
+        var maxBytes = cfg.maxFileSizeBytes || MAX_FILE_SIZE_BYTES;
+        var maxLabel = cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL;
         if (file.size <= 0) {
             return Promise.reject({
                 userMessage: "The selected file is empty.",
-                userHint: "Choose a non-empty " + cfg.singular + " file up to " + MAX_FILE_SIZE_LABEL + "."
+                userHint: "Choose a non-empty " + cfg.singular + " file up to " + maxLabel + "."
             });
         }
-        if (file.size > MAX_FILE_SIZE_BYTES) {
+        if (file.size > maxBytes) {
             return Promise.reject({
-                userMessage: "The selected file exceeds the " + MAX_FILE_SIZE_LABEL + " limit.",
-                userHint: "Select a smaller file or compress it before staging."
+                userMessage: "The selected file exceeds the " + maxLabel + " limit.",
+                userHint: "Select a smaller file or trim it before staging."
             });
         }
 
         var engine = window.JestaConverterEngine;
+
+        if (isAudioCategory()) {
+            if (!engine || typeof engine.inspect !== "function") {
+                return Promise.reject({
+                    userMessage: "Local media engine is unavailable.",
+                    userHint: "Reload the page and try again."
+                });
+            }
+            return engine.inspect(file, signal, "audio").then(function (info) {
+                var detected = info && info.formatId ? AUDIO_SOURCE_FORMATS[info.formatId] : null;
+                if (!detected) {
+                    throw {
+                        userMessage: "Unsupported or unrecognized audio/video format.",
+                        userHint: "Choose a valid MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MKV, or MOV file."
+                    };
+                }
+                return {
+                    id: "q-" + (nextQueueId++),
+                    file: file,
+                    name: file.name,
+                    size: file.size,
+                    format: detected,
+                    mediaKind: detected.kind,
+                    mediaDurationSec: null,
+                    width: null,
+                    height: null,
+                    previewUrl: URL.createObjectURL(file),
+                    status: "ready",
+                    outputBlob: null,
+                    outputUrl: null,
+                    outputFileName: null,
+                    outputSizeBytes: null,
+                    outputWidth: null,
+                    outputHeight: null,
+                    durationMs: null,
+                    errorMessage: null
+                };
+            });
+        }
 
         if (isDocumentCategory()) {
             if (!engine || typeof engine.inspect !== "function") {
@@ -1300,7 +1430,16 @@
                             });
                         });
                     }
-                    return engine.convert(item, currentTarget, signal, convertOptions, state.category);
+                    var onProgress = isAudioCategory()
+                        ? function (ratio) {
+                            state.mediaProgress = Math.round(ratio * 100);
+                            if (state.isConverting) {
+                                renderComparisonAndStatus(getBatchStats(), null);
+                            }
+                        }
+                        : null;
+                    state.mediaProgress = isAudioCategory() ? 0 : null;
+                    return engine.convert(item, currentTarget, signal, convertOptions, state.category, onProgress);
                 })
                 .then(function (result) {
                     if (!result || !result.blob) {
@@ -1646,6 +1785,12 @@
             els.tabDocument.setAttribute("aria-selected", String(isDoc));
             els.tabDocument.disabled = busy;
         }
+        if (els.tabAudio) {
+            var isAud = state.category === "audio";
+            els.tabAudio.classList.toggle("jc-category-tab-active", isAud);
+            els.tabAudio.setAttribute("aria-selected", String(isAud));
+            els.tabAudio.disabled = busy;
+        }
         if (els.fileInput && els.fileInput.accept !== cfg.accept) {
             els.fileInput.accept = cfg.accept;
         }
@@ -1665,7 +1810,7 @@
             els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add " + cfg.plural;
         } else {
             els.headerPill.classList.add("jc-pill-neutral");
-            els.headerPill.textContent = cfg.formats.length + " formats · Max " + MAX_FILE_SIZE_LABEL;
+            els.headerPill.textContent = cfg.formats.length + " formats · Max " + (cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL);
         }
 
         if (stats.completedCount > 0 && delta) {
@@ -1739,6 +1884,27 @@
             var wc = single.wordCount != null ? (single.wordCount.toLocaleString() + " words") : "";
             els.docCaption.textContent = single.format.displayName + (wc ? " · " + wc : "") + " · Text preview";
             els.docPreview.textContent = single.previewText || "(Empty document)";
+        }
+    }
+
+    function renderAudioPreview(single) {
+        if (!els.audioStage || !els.audioPlayer || !single) {
+            return;
+        }
+        var isVideoSource = single.mediaKind === "video";
+        if (els.audioBadge) {
+            els.audioBadge.textContent = isVideoSource ? (single.format.displayName + " · EXTRACT AUDIO") : single.format.displayName;
+        }
+        if (els.audioTitle) {
+            els.audioTitle.textContent = single.name;
+            els.audioTitle.title = single.name;
+        }
+        if (els.audioSub) {
+            var durPart = single.mediaDurationSec ? (" · " + formatMediaDuration(single.mediaDurationSec)) : "";
+            els.audioSub.textContent = formatBytes(single.size) + durPart + (isVideoSource ? " · Audio track will be extracted" : "");
+        }
+        if (single.previewUrl && els.audioPlayer.src !== single.previewUrl) {
+            els.audioPlayer.src = single.previewUrl;
         }
     }
 
@@ -1885,6 +2051,7 @@
         var cfg = getCategoryConfig();
         var isSheet = isSpreadsheetCategory();
         var isDoc = isDocumentCategory();
+        var isAudio = isAudioCategory();
         var single = getSingleItem();
         var singleIsDocImage = Boolean(isDoc && single && (single.format.id === "png" || single.format.id === "jpeg"));
         var batch = isBatchMode();
@@ -1914,37 +2081,44 @@
             els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && (!isSheet && (!isDoc || singleIsDocImage))));
+        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && (!isSheet && !isAudio && (!isDoc || singleIsDocImage))));
         els.dropWell.classList.toggle("jc-checkerboard-subtle", !staged);
         els.dropWell.classList.toggle("jc-well-idle", !staged);
-        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && (isSheet || (isDoc && !singleIsDocImage))));
+        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && (isSheet || isAudio || (isDoc && !singleIsDocImage))));
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
         if (state.isValidating && els.validatingHeading && els.validatingSub) {
-            if (!isSheet && !isDoc && state.engineStatus === "loading") {
+            if (!isSheet && !isDoc && !isAudio && state.engineStatus === "loading") {
                 els.validatingHeading.textContent = "Preparing local engine…";
                 els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
             } else if (state.validatingTotal > 1) {
                 els.validatingHeading.textContent = "Inspecting " + cfg.singular + " " + state.validatingIndex + " of " + state.validatingTotal + "…";
-                els.validatingSub.textContent = (isSheet || isDoc)
-                    ? "Parsing structure and verifying format locally."
+                els.validatingSub.textContent = (isSheet || isDoc || isAudio)
+                    ? "Verifying file signature and metadata locally."
                     : "Verifying file signatures and dimensions locally.";
             } else {
                 els.validatingHeading.textContent = "Inspecting file bytes…";
                 els.validatingSub.textContent = isSheet
                     ? "Checking file size and parsing spreadsheet structure locally."
-                    : (isDoc ? "Checking file signature and reading document locally." : "Checking file size and verifying image signature locally.");
+                    : (isDoc ? "Checking file signature and reading document locally." : (isAudio ? "Checking audio/video signature locally." : "Checking file size and verifying image signature locally."));
             }
         }
 
-        var showImageProof = Boolean(single && (!isSheet && (!isDoc || singleIsDocImage)));
+        var showImageProof = Boolean(single && (!isSheet && !isAudio && (!isDoc || singleIsDocImage)));
         els.proofStage.hidden = state.isValidating || !showImageProof;
         if (els.tableStage) {
             els.tableStage.hidden = state.isValidating || !single || !isSheet;
         }
         if (els.docStage) {
             els.docStage.hidden = state.isValidating || !single || !isDoc || singleIsDocImage;
+        }
+        if (els.audioStage) {
+            els.audioStage.hidden = state.isValidating || !single || !isAudio;
+            if ((!single || !isAudio) && els.audioPlayer && els.audioPlayer.src) {
+                els.audioPlayer.pause();
+                els.audioPlayer.removeAttribute("src");
+            }
         }
         if (els.batchStage) {
             els.batchStage.hidden = state.isValidating || !batch;
@@ -1957,10 +2131,10 @@
 
         els.dropHeading.textContent = state.dragDepth > 0
             ? "Release to inspect " + cfg.plural
-            : (isDoc ? "Drop PDF, DOCX, Markdown, TXT, or images" : "Drop one or more " + cfg.plural + " to convert");
+            : (isDoc ? "Drop PDF, DOCX, Markdown, TXT, or images" : (isAudio ? "Drop audio files, or video to extract audio" : "Drop one or more " + cfg.plural + " to convert"));
 
         if (els.idleChip) {
-            els.idleChip.textContent = "Choose " + cfg.plural;
+            els.idleChip.textContent = isAudio ? "Choose audio or video" : ("Choose " + cfg.plural);
         }
 
         if (showImageProof && !state.isValidating) {
@@ -1986,6 +2160,10 @@
 
         if (single && isDoc && !singleIsDocImage && !state.isValidating) {
             renderDocPreview(single);
+        }
+
+        if (single && isAudio && !state.isValidating) {
+            renderAudioPreview(single);
         }
 
         if (batch && !state.isValidating) {
@@ -2016,7 +2194,7 @@
             els.metaFile.title = single.name;
             els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
 
-            els.metaKSignature.textContent = (isSheet || isDoc) ? "Format" : "Byte signature";
+            els.metaKSignature.textContent = (isSheet || isDoc || isAudio) ? "Format" : "Byte signature";
             els.metaSignature.textContent = single.format.displayName + " (Verified)";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
 
@@ -2032,6 +2210,9 @@
                 els.metaDimensions.textContent = single.pageCount
                     ? (single.pageCount + (single.pageCount === 1 ? " page" : " pages"))
                     : (single.wordCount != null ? single.wordCount.toLocaleString() : "—");
+            } else if (isAudio) {
+                els.metaKDimensions.textContent = "Duration";
+                els.metaDimensions.textContent = formatMediaDuration(single.mediaDurationSec);
             } else {
                 els.metaKDimensions.textContent = "Dimensions";
                 els.metaDimensions.textContent = formatDimensions(single.width, single.height);
@@ -2043,7 +2224,7 @@
             els.metaFile.title = "";
             els.metaFile.className = "jc-meta-v jc-truncate jc-meta-muted";
 
-            els.metaKSignature.textContent = (isSheet || isDoc) ? "Format" : "Byte signature";
+            els.metaKSignature.textContent = (isSheet || isDoc || isAudio) ? "Format" : "Byte signature";
             els.metaSignature.textContent = "—";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-muted";
 
@@ -2051,7 +2232,7 @@
             els.metaSize.textContent = "—";
             els.metaSize.className = "jc-meta-v jc-mono jc-meta-muted";
 
-            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : (isDoc ? "Length" : "Dimensions");
+            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : (isDoc ? "Length" : (isAudio ? "Duration" : "Dimensions"));
             els.metaDimensions.textContent = "—";
             els.metaDimensions.className = "jc-meta-v jc-mono jc-meta-muted";
         }
@@ -2206,8 +2387,8 @@
         var batch = isBatchMode();
         var busy = isBusy();
 
-        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory();
-        if (!staged || isSpreadsheetCategory() || isDocumentCategory()) {
+        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory();
+        if (!staged || isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
             return;
         }
 
@@ -2393,6 +2574,33 @@
         }
     }
 
+    function renderAudioOptions() {
+        if (!els.audioOptions) {
+            return;
+        }
+        var staged = hasStagedFiles();
+        var busy = isBusy();
+
+        if (!staged || !isAudioCategory() || !state.selectedTarget) {
+            els.audioOptions.hidden = true;
+            return;
+        }
+
+        els.audioOptions.hidden = false;
+        var isLossyAudio = Boolean(AUDIO_LOSSY_IDS[state.selectedTarget.id]);
+        if (els.audioBitrateGroup && els.audioBitrate) {
+            els.audioBitrateGroup.hidden = !isLossyAudio;
+            if (isLossyAudio) {
+                els.audioBitrate.value = String(state.audioOptions.bitrateKbps);
+                els.audioBitrate.disabled = busy;
+            }
+        }
+        if (els.audioSampleRate) {
+            els.audioSampleRate.value = state.audioOptions.sampleRate || "";
+            els.audioSampleRate.disabled = busy;
+        }
+    }
+
     function renderComparisonAndStatus(stats, delta) {
         var staged = hasStagedFiles();
         var single = getSingleItem();
@@ -2435,10 +2643,19 @@
                 : "";
             els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
-            els.meterFill.style.width = "0%";
-            els.meterDetail.textContent = batch
-                ? "Converting " + state.convertingIndex + " of " + state.convertingTotal + " locally…"
-                : "Encoding output file locally…";
+            if (isAudioCategory() && state.mediaEngineStatus === "loading") {
+                els.meterFill.style.width = "0%";
+                els.meterDetail.textContent = "Loading local FFmpeg engine (~31 MB, cached offline after first load)…";
+            } else if (isAudioCategory() && typeof state.mediaProgress === "number" && state.mediaProgress > 0) {
+                els.meterFill.style.width = state.mediaProgress + "%";
+                els.meterFill.style.backgroundColor = "var(--jc-cobalt)";
+                els.meterDetail.textContent = (batch ? ("Transcoding " + state.convertingIndex + " of " + state.convertingTotal + " · ") : "Transcoding locally · ") + state.mediaProgress + "%";
+            } else {
+                els.meterFill.style.width = "0%";
+                els.meterDetail.textContent = batch
+                    ? "Converting " + state.convertingIndex + " of " + state.convertingTotal + " locally…"
+                    : "Encoding output file locally…";
+            }
         } else if (staged) {
             els.meterFill.style.width = "0%";
             els.meterDetail.textContent = "Output size appears once conversion completes.";
@@ -2669,6 +2886,7 @@
         renderUtilities();
         renderSpreadsheetOptions();
         renderDocumentOptions();
+        renderAudioOptions();
         renderComparisonAndStatus(stats, delta);
         renderActions(stats);
     }
@@ -2911,6 +3129,45 @@
             });
         }
 
+        if (els.tabAudio) {
+            els.tabAudio.addEventListener("click", function () {
+                switchCategory("audio");
+            });
+        }
+
+        if (els.audioBitrate) {
+            els.audioBitrate.addEventListener("change", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                var val = parseInt(event.target.value, 10);
+                state.audioOptions.bitrateKbps = isFinite(val) ? val : 192;
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.audioSampleRate) {
+            els.audioSampleRate.addEventListener("change", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                state.audioOptions.sampleRate = event.target.value || "";
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.audioPlayer) {
+            els.audioPlayer.addEventListener("loadedmetadata", function () {
+                var single = getSingleItem();
+                if (single && isAudioCategory() && isFinite(els.audioPlayer.duration)) {
+                    single.mediaDurationSec = els.audioPlayer.duration;
+                    renderDropWell(getBatchStats());
+                }
+            });
+        }
+
         if (els.docPageSize) {
             els.docPageSize.addEventListener("change", function (event) {
                 if (isBusy()) {
@@ -3026,7 +3283,13 @@
             if (isBusy()) {
                 render();
             }
-        });
+        }, "image");
+        window.JestaConverterEngine.onStatusChange(function (status) {
+            state.mediaEngineStatus = status;
+            if (isBusy() && isAudioCategory()) {
+                render();
+            }
+        }, "audio");
     }
     if (window.JestaLocalHistory) {
         window.JestaLocalHistory.init().then(function (info) {

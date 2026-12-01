@@ -4,13 +4,15 @@
     var WORKER_URLS = {
         image: "/js/converter.worker.js",
         spreadsheet: "/js/spreadsheet.worker.js",
-        document: "/js/document.worker.js"
+        document: "/js/document.worker.js",
+        audio: "/js/media.worker.js"
     };
     var PDFJS_MODULE_URL = "/js/vendor/pdf.min.mjs";
     var PDFJS_WORKER_URL = "/js/vendor/pdf.worker.min.mjs";
     var MAX_PDF_RENDER_PAGES = 50;
     var pdfJsModulePromise = null;
     var DEFAULT_TIMEOUT_MS = 60000; // 60 s mirroring Phase 5 ConversionTimeout
+    var MEDIA_TIMEOUT_MS = 180000; // 180 s for local FFmpeg transcoding
 
     function createAbortError() {
         var err = new Error("Operation cancelled.");
@@ -125,6 +127,16 @@
                     return;
                 }
 
+                if (data.type === "progress" && activeRequest && data.id === activeRequest.id) {
+                    if (typeof activeRequest.onProgress === "function") {
+                        try {
+                            activeRequest.onProgress(data.progress);
+                        } catch (e) {
+                        }
+                    }
+                    return;
+                }
+
                 if (activeRequest && data.id === activeRequest.id) {
                     var req = activeRequest;
                     clearActiveRequest();
@@ -151,7 +163,7 @@
             return worker;
         }
 
-        function send(payload, transferables, signal, timeoutMs) {
+        function send(payload, transferables, signal, timeoutMs, onProgress) {
             if (signal && signal.aborted) {
                 return Promise.reject(createAbortError());
             }
@@ -185,7 +197,8 @@
                     resolve: resolve,
                     reject: reject,
                     timeoutId: timeoutId,
-                    abortCleanup: abortCleanup
+                    abortCleanup: abortCleanup,
+                    onProgress: onProgress || null
                 };
 
                 payload.id = id;
@@ -220,7 +233,8 @@
     var channels = {
         image: createWorkerChannel(WORKER_URLS.image),
         spreadsheet: createWorkerChannel(WORKER_URLS.spreadsheet),
-        document: createWorkerChannel(WORKER_URLS.document)
+        document: createWorkerChannel(WORKER_URLS.document),
+        audio: createWorkerChannel(WORKER_URLS.audio)
     };
 
     function getChannel(category) {
@@ -251,12 +265,13 @@
         });
     }
 
-    function convert(stagedFile, targetFormat, signal, options, category) {
+    function convert(stagedFile, targetFormat, signal, options, category, onProgress) {
         if (signal && signal.aborted) {
             return Promise.reject(createAbortError());
         }
 
         var channel = getChannel(category);
+        var timeoutMs = category === "audio" ? MEDIA_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
         return readFileBuffer(stagedFile.file).then(function (buffer) {
             if (signal && signal.aborted) {
                 throw createAbortError();
@@ -271,7 +286,8 @@
                 },
                 [buffer],
                 signal,
-                DEFAULT_TIMEOUT_MS
+                timeoutMs,
+                onProgress
             );
         }).then(function (result) {
             var blob = new Blob([result.bytes], { type: result.mimeType || targetFormat.mimeType });
