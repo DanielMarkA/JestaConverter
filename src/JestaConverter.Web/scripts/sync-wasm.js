@@ -8,4 +8,9 @@ fs.mkdirSync(outDir, { recursive: true });
 fs.copyFileSync(path.join(pkgDir, "index.js"), path.join(outDir, "magick-wasm.js"));
 fs.copyFileSync(path.join(pkgDir, "x86", "magick.wasm"), path.join(outDir, "magick.wasm"));
 
-console.log(`Synced magick-wasm.js and magick.wasm to ${outDir}`);
+const fflateSrc = path.join(__dirname, "..", "node_modules", "fflate", "esm", "browser.js");
+const vendorDir = path.join(__dirname, "..", "wwwroot", "js", "vendor");
+fs.mkdirSync(vendorDir, { recursive: true });
+fs.copyFileSync(fflateSrc, path.join(vendorDir, "fflate.mjs"));
+
+console.log(`Synced magick-wasm.js, magick.wasm to ${outDir} and fflate.mjs to ${vendorDir}`);

@@ -9,7 +9,7 @@
     var DEFAULT_QUALITY = 85;
     var LOSSY_FORMAT_IDS = { jpeg: true, webp: true, avif: true };
 
-    var FORMATS = [
+    var IMAGE_FORMATS = [
         { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · Lossless" },
         { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · Lossy" },
         { id: "webp", displayName: "WebP", extension: ".webp", mimeType: "image/webp", detail: ".webp · Modern" },
@@ -19,13 +19,45 @@
         { id: "tiff", displayName: "TIFF", extension: ".tiff", mimeType: "image/tiff", detail: ".tiff · Archival" }
     ];
 
+    var SPREADSHEET_FORMATS = [
+        { id: "xlsx", displayName: "XLSX", extension: ".xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", detail: ".xlsx · Excel workbook" },
+        { id: "csv", displayName: "CSV", extension: ".csv", mimeType: "text/csv;charset=utf-8", detail: ".csv · Comma-separated" },
+        { id: "tsv", displayName: "TSV", extension: ".tsv", mimeType: "text/tab-separated-values;charset=utf-8", detail: ".tsv · Tab-separated" },
+        { id: "json", displayName: "JSON", extension: ".json", mimeType: "application/json;charset=utf-8", detail: ".json · Structured records" }
+    ];
+
+    var CATEGORY_CONFIG = {
+        image: {
+            id: "image",
+            title: "Image Converter",
+            sourceLabel: "Source image",
+            singular: "image",
+            plural: "images",
+            accept: ".png,.jpg,.jpeg,.webp,.bmp,.avif,.gif,.tif,.tiff,image/png,image/jpeg,image/webp,image/bmp,image/avif,image/gif,image/tiff",
+            formats: IMAGE_FORMATS
+        },
+        spreadsheet: {
+            id: "spreadsheet",
+            title: "Spreadsheet Converter",
+            sourceLabel: "Source spreadsheet",
+            singular: "spreadsheet",
+            plural: "spreadsheets",
+            accept: ".xlsx,.csv,.tsv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,application/json",
+            formats: SPREADSHEET_FORMATS
+        }
+    };
+
+    var SPREADSHEET_EXT_SET = { ".xlsx": true, ".csv": true, ".tsv": true, ".json": true };
+    var IMAGE_EXT_SET = { ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".bmp": true, ".avif": true, ".gif": true, ".tif": true, ".tiff": true };
+
     var nextQueueId = 1;
 
     var state = {
+        category: "image", // "image" | "spreadsheet"
         mobileDrawerOpen: false,
         preferredTarget: null,
         retryFileName: null,
-        queue: [], // [{ id, file, name, size, format, width, height, previewUrl, status, outputBlob, outputUrl, outputFileName, outputSizeBytes, outputWidth, outputHeight, durationMs, errorMessage }]
+        queue: [], // image or spreadsheet items
         compatibleTargets: [],
         selectedTarget: null,
         utilities: {
@@ -36,6 +68,12 @@
             lockAspectRatio: true,
             stripMetadata: false,
             keepSourceFormat: false
+        },
+        spreadsheetOptions: {
+            sheetName: "",
+            firstRowHeaders: true,
+            prettyJson: true,
+            outputSheetName: ""
         },
         isValidating: false,
         validatingIndex: 0,
@@ -63,6 +101,10 @@
         sidebar: document.getElementById("jc-sidebar"),
         main: document.getElementById("main-content"),
         historyCount: document.getElementById("jc-history-count"),
+        pageTitle: document.getElementById("jc-page-title"),
+        categoryTabs: document.getElementById("jc-category-tabs"),
+        tabImage: document.getElementById("jc-tab-image"),
+        tabSpreadsheet: document.getElementById("jc-tab-spreadsheet"),
         headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceLabel: document.getElementById("jc-source-label"),
@@ -75,11 +117,16 @@
         fileInput: document.getElementById("jc-file-input"),
         wellEmpty: document.getElementById("jc-well-empty"),
         dropHeading: document.getElementById("jc-drop-heading"),
+        dropSub: document.getElementById("jc-drop-sub"),
+        idleChip: document.getElementById("jc-idle-chip"),
         wellValidating: document.getElementById("jc-well-validating"),
         validatingHeading: document.getElementById("jc-validating-heading"),
         validatingSub: document.getElementById("jc-validating-sub"),
         proofStage: document.getElementById("jc-proof-stage"),
         proofImg: document.getElementById("jc-proof-img"),
+        tableStage: document.getElementById("jc-table-stage"),
+        tableCaption: document.getElementById("jc-table-caption"),
+        previewTable: document.getElementById("jc-preview-table"),
         batchStage: document.getElementById("jc-batch-stage"),
         queueList: document.getElementById("jc-queue-list"),
         dropScrim: document.getElementById("jc-drop-scrim"),
@@ -112,6 +159,14 @@
         lockIconUnlocked: document.getElementById("jc-lock-icon-unlocked"),
         resizeError: document.getElementById("jc-resize-error"),
         stripMetadataToggle: document.getElementById("jc-strip-metadata-toggle"),
+        spreadsheetOptions: document.getElementById("jc-spreadsheet-options"),
+        sheetGroup: document.getElementById("jc-sheet-group"),
+        sheetSelect: document.getElementById("jc-sheet-select"),
+        jsonOptionsGroup: document.getElementById("jc-json-options-group"),
+        jsonHeadersToggle: document.getElementById("jc-json-headers-toggle"),
+        jsonPrettyToggle: document.getElementById("jc-json-pretty-toggle"),
+        xlsxOptionsGroup: document.getElementById("jc-xlsx-options-group"),
+        xlsxSheetName: document.getElementById("jc-xlsx-sheet-name"),
         sourceSizeLabel: document.getElementById("jc-source-size-label"),
         sourceSizeValue: document.getElementById("jc-source-size-value"),
         outputSizeLabel: document.getElementById("jc-output-size-label"),
@@ -130,7 +185,19 @@
         convertAnotherBtn: document.getElementById("jc-convert-another-btn")
     };
 
-    function findFormatById(id) {
+    function getCategoryConfig() {
+        return CATEGORY_CONFIG[state.category] || CATEGORY_CONFIG.image;
+    }
+
+    function getActiveFormats() {
+        return getCategoryConfig().formats;
+    }
+
+    function isSpreadsheetCategory() {
+        return state.category === "spreadsheet";
+    }
+
+    function findFormatById(id, categoryOverride) {
         if (!id) {
             return null;
         }
@@ -140,10 +207,43 @@
         } else if (lower === "tif") {
             lower = "tiff";
         }
-        for (var i = 0; i < FORMATS.length; i++) {
-            if (FORMATS[i].id === lower) {
-                return FORMATS[i];
+        var list = categoryOverride
+            ? (CATEGORY_CONFIG[categoryOverride] ? CATEGORY_CONFIG[categoryOverride].formats : IMAGE_FORMATS)
+            : getActiveFormats();
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === lower) {
+                return list[i];
             }
+        }
+        return null;
+    }
+
+    function findFormatAcrossAllCategories(id) {
+        var imgFmt = findFormatById(id, "image");
+        if (imgFmt) {
+            return { category: "image", format: imgFmt };
+        }
+        var sheetFmt = findFormatById(id, "spreadsheet");
+        if (sheetFmt) {
+            return { category: "spreadsheet", format: sheetFmt };
+        }
+        return null;
+    }
+
+    function inferCategoryFromFileName(fileName) {
+        if (!fileName || typeof fileName !== "string") {
+            return null;
+        }
+        var dot = fileName.lastIndexOf(".");
+        if (dot < 0) {
+            return null;
+        }
+        var ext = fileName.slice(dot).toLowerCase();
+        if (SPREADSHEET_EXT_SET[ext]) {
+            return "spreadsheet";
+        }
+        if (IMAGE_EXT_SET[ext]) {
+            return "image";
         }
         return null;
     }
@@ -398,14 +498,21 @@
         var single = getSingleItem();
         state.utilities.quality = DEFAULT_QUALITY;
         state.utilities.resizeEnabled = false;
-        state.utilities.resizeWidth = single ? String(single.width) : "";
-        state.utilities.resizeHeight = single ? String(single.height) : "";
+        state.utilities.resizeWidth = single && single.width ? String(single.width) : "";
+        state.utilities.resizeHeight = single && single.height ? String(single.height) : "";
         state.utilities.lockAspectRatio = true;
         state.utilities.stripMetadata = false;
         state.utilities.keepSourceFormat = false;
+        state.spreadsheetOptions.sheetName = single && single.activeSheet ? single.activeSheet : "";
+        state.spreadsheetOptions.firstRowHeaders = true;
+        state.spreadsheetOptions.prettyJson = true;
+        state.spreadsheetOptions.outputSheetName = "";
     }
 
     function shouldIncludeSourceFormat() {
+        if (isSpreadsheetCategory()) {
+            return isBatchMode();
+        }
         return Boolean(
             isBatchMode() ||
             state.utilities.keepSourceFormat ||
@@ -418,12 +525,13 @@
         if (!hasStagedFiles()) {
             return [];
         }
+        var activeFormats = getActiveFormats();
         if (isBatchMode()) {
-            return FORMATS.slice();
+            return activeFormats.slice();
         }
         var single = getSingleItem();
         var includeSource = shouldIncludeSourceFormat();
-        return FORMATS.filter(function (f) {
+        return activeFormats.filter(function (f) {
             return includeSource || f.id !== single.format.id;
         });
     }
@@ -462,7 +570,7 @@
     }
 
     function getResizeValidationError() {
-        if (!state.utilities.resizeEnabled || !hasStagedFiles()) {
+        if (isSpreadsheetCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
             return null;
         }
         var rawW = String(state.utilities.resizeWidth || "").trim();
@@ -525,13 +633,16 @@
     }
 
     function hasActiveTransformForItem(item, target) {
-        if (!item || !target) {
+        if (!item || !target || isSpreadsheetCategory()) {
             return false;
         }
         return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
     }
 
     function hasCustomUtilities() {
+        if (isSpreadsheetCategory()) {
+            return false;
+        }
         return state.utilities.quality !== DEFAULT_QUALITY ||
             state.utilities.resizeEnabled ||
             state.utilities.stripMetadata ||
@@ -539,6 +650,20 @@
     }
 
     function buildConvertOptionsForItem(item, target) {
+        if (isSpreadsheetCategory()) {
+            var sheetOpts = {
+                firstRowHeaders: state.spreadsheetOptions.firstRowHeaders,
+                prettyJson: state.spreadsheetOptions.prettyJson
+            };
+            if (state.spreadsheetOptions.sheetName && item.sheets && item.sheets.indexOf(state.spreadsheetOptions.sheetName) >= 0) {
+                sheetOpts.sheetName = state.spreadsheetOptions.sheetName;
+            }
+            if (state.spreadsheetOptions.outputSheetName && state.spreadsheetOptions.outputSheetName.trim()) {
+                sheetOpts.outputSheetName = state.spreadsheetOptions.outputSheetName.trim();
+            }
+            return sheetOpts;
+        }
+
         var options = {};
         if (isLossyFormat(target)) {
             options.quality = state.utilities.quality;
@@ -570,10 +695,11 @@
     }
 
     function inspectSingleFile(file, signal) {
+        var cfg = getCategoryConfig();
         if (file.size <= 0) {
             return Promise.reject({
                 userMessage: "The selected file is empty.",
-                userHint: "Choose a non-empty image file up to " + MAX_FILE_SIZE_LABEL + "."
+                userHint: "Choose a non-empty " + cfg.singular + " file up to " + MAX_FILE_SIZE_LABEL + "."
             });
         }
         if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -583,16 +709,59 @@
             });
         }
 
-        var previewUrl = URL.createObjectURL(file);
         var engine = window.JestaConverterEngine;
 
+        if (isSpreadsheetCategory()) {
+            if (!engine || typeof engine.inspect !== "function") {
+                return Promise.reject({
+                    userMessage: "Local spreadsheet engine is unavailable.",
+                    userHint: "Reload the page and try again."
+                });
+            }
+            return engine.inspect(file, signal, "spreadsheet").then(function (info) {
+                var detected = findFormatById(info && info.formatId, "spreadsheet");
+                if (!detected) {
+                    throw {
+                        userMessage: "Unsupported or unrecognized spreadsheet format.",
+                        userHint: "Choose a valid XLSX, CSV, TSV, or JSON file up to " + MAX_FILE_SIZE_LABEL + "."
+                    };
+                }
+                return {
+                    id: "q-" + (nextQueueId++),
+                    file: file,
+                    name: file.name,
+                    size: file.size,
+                    format: detected,
+                    width: null,
+                    height: null,
+                    rowCount: info.rowCount || 0,
+                    columnCount: info.columnCount || 0,
+                    sheets: info.sheets || null,
+                    activeSheet: info.activeSheet || null,
+                    previewRows: info.previewRows || [],
+                    previewUrl: null,
+                    status: "ready",
+                    outputBlob: null,
+                    outputUrl: null,
+                    outputFileName: null,
+                    outputSizeBytes: null,
+                    outputWidth: null,
+                    outputHeight: null,
+                    durationMs: null,
+                    errorMessage: null
+                };
+            });
+        }
+
+        var previewUrl = URL.createObjectURL(file);
+
         var inspectPromise = (engine && typeof engine.inspect === "function")
-            ? engine.inspect(file, signal).then(function (info) {
-                var detected = findFormatById(info && info.formatId);
+            ? engine.inspect(file, signal, "image").then(function (info) {
+                var detected = findFormatById(info && info.formatId, "image");
                 if (!detected) {
                     throw {
                         userMessage: "Unsupported or unrecognized image format.",
-                        userHint: "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + "."
+                        userHint: "Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to " + MAX_FILE_SIZE_LABEL + "."
                     };
                 }
                 return { format: detected, width: info.width, height: info.height };
@@ -602,7 +771,7 @@
                 if (!detected) {
                     throw {
                         userMessage: "Unsupported or unrecognized image format.",
-                        userHint: "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + "."
+                        userHint: "Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to " + MAX_FILE_SIZE_LABEL + "."
                     };
                 }
                 return readImageDimensions(file, previewUrl).then(function (dims) {
@@ -662,6 +831,17 @@
 
         var incoming = Array.prototype.slice.call(fileList);
         var wasEmpty = state.queue.length === 0;
+
+        // Auto-switch category if the dropzone is empty and the dropped files clearly belong to another category.
+        if (wasEmpty && incoming.length > 0) {
+            var inferred = inferCategoryFromFileName(incoming[0].name);
+            if (inferred && inferred !== state.category) {
+                state.category = inferred;
+                state.preferredTarget = null;
+                els.fileInput.accept = getCategoryConfig().accept;
+            }
+        }
+
         var remainingSlots = MAX_BATCH_FILES - state.queue.length;
 
         state.errorMessage = null;
@@ -859,7 +1039,7 @@
 
             Promise.resolve()
                 .then(function () {
-                    return engine.convert(item, currentTarget, signal, convertOptions);
+                    return engine.convert(item, currentTarget, signal, convertOptions, state.category);
                 })
                 .then(function (result) {
                     if (!result || !result.blob) {
@@ -871,7 +1051,7 @@
                     var isSameFmt = item.format.id === currentTarget.id;
                     var outputFileName = buildOutputFileName(item.name, currentTarget, {
                         sameFormat: isSameFmt,
-                        resized: outputWidth !== item.width || outputHeight !== item.height,
+                        resized: Boolean(outputWidth && item.width && (outputWidth !== item.width || outputHeight !== item.height)),
                         width: outputWidth,
                         height: outputHeight
                     });
@@ -966,7 +1146,7 @@
                     revokeBatchZip();
                     state.batchZip = {
                         url: URL.createObjectURL(zipBlob),
-                        fileName: "jestaconverter-" + completedItems.length + "-images.zip",
+                        fileName: "jestaconverter-" + completedItems.length + "-" + getCategoryConfig().plural + ".zip",
                         count: completedItems.length
                     };
                 }).catch(function () {
@@ -1053,6 +1233,54 @@
         render();
     }
 
+    function switchCategory(nextCategory) {
+        if (isBusy() || !CATEGORY_CONFIG[nextCategory] || state.category === nextCategory) {
+            return;
+        }
+        revokeAllQueueUrls();
+        state.category = nextCategory;
+        state.queue = [];
+        state.compatibleTargets = [];
+        state.selectedTarget = null;
+        if (state.preferredTarget && !findFormatById(state.preferredTarget.id, nextCategory)) {
+            state.preferredTarget = null;
+        }
+        resetUtilitiesForCurrentQueue();
+        state.batchCompletedRun = false;
+        state.errorMessage = null;
+        state.errorHint = null;
+        state.infoNotice = null;
+        els.fileInput.value = "";
+        els.fileInput.accept = getCategoryConfig().accept;
+        render();
+    }
+
+    function handleSheetChange(sheetName) {
+        var single = getSingleItem();
+        if (isBusy() || !single || !isSpreadsheetCategory()) {
+            return;
+        }
+        state.spreadsheetOptions.sheetName = sheetName;
+        clearLastResultOnOptionChange();
+
+        var engine = window.JestaConverterEngine;
+        if (engine && typeof engine.inspect === "function") {
+            engine.inspect(single.file, undefined, "spreadsheet", { sheetName: sheetName }).then(function (info) {
+                if (info) {
+                    single.activeSheet = info.activeSheet || sheetName;
+                    single.rowCount = info.rowCount || 0;
+                    single.columnCount = info.columnCount || 0;
+                    single.previewRows = info.previewRows || [];
+                    render();
+                }
+            }).catch(function () {
+                render();
+            });
+        } else {
+            render();
+        }
+    }
+
     function handleClear() {
         if (isBusy()) {
             return;
@@ -1131,20 +1359,44 @@
         return svg;
     }
 
+    function renderCategoryHeader() {
+        var cfg = getCategoryConfig();
+        if (els.pageTitle) {
+            els.pageTitle.textContent = cfg.title;
+        }
+        var busy = isBusy();
+        if (els.tabImage) {
+            var isImg = state.category === "image";
+            els.tabImage.classList.toggle("jc-category-tab-active", isImg);
+            els.tabImage.setAttribute("aria-selected", String(isImg));
+            els.tabImage.disabled = busy;
+        }
+        if (els.tabSpreadsheet) {
+            var isSheet = state.category === "spreadsheet";
+            els.tabSpreadsheet.classList.toggle("jc-category-tab-active", isSheet);
+            els.tabSpreadsheet.setAttribute("aria-selected", String(isSheet));
+            els.tabSpreadsheet.disabled = busy;
+        }
+        if (els.fileInput && els.fileInput.accept !== cfg.accept) {
+            els.fileInput.accept = cfg.accept;
+        }
+    }
+
     function renderHeaderPills(stats, delta) {
+        var cfg = getCategoryConfig();
         els.headerPill.className = "jc-pill jc-mono";
         if (isBatchMode() && state.selectedTarget) {
             els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = stats.totalCount + " images → " + state.selectedTarget.displayName;
+            els.headerPill.textContent = stats.totalCount + " " + cfg.plural + " → " + state.selectedTarget.displayName;
         } else if (getSingleItem() && state.selectedTarget) {
             els.headerPill.classList.add("jc-pill-cobalt");
             els.headerPill.textContent = getSingleItem().format.displayName + " → " + state.selectedTarget.displayName;
         } else if (state.preferredTarget) {
             els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add images";
+            els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add " + cfg.plural;
         } else {
             els.headerPill.classList.add("jc-pill-neutral");
-            els.headerPill.textContent = FORMATS.length + " formats · Max " + MAX_FILE_SIZE_LABEL;
+            els.headerPill.textContent = cfg.formats.length + " formats · Max " + MAX_FILE_SIZE_LABEL;
         }
 
         if (stats.completedCount > 0 && delta) {
@@ -1154,6 +1406,56 @@
         } else {
             els.deltaPill.hidden = true;
         }
+    }
+
+    function renderTablePreview(single) {
+        if (!els.previewTable || !els.tableCaption || !single) {
+            return;
+        }
+        var rows = single.previewRows || [];
+        var shownRows = rows.length;
+        var totalRows = single.rowCount || 0;
+        var totalCols = single.columnCount || 0;
+        var sheetSuffix = single.activeSheet ? " · Sheet: " + single.activeSheet : "";
+        els.tableCaption.textContent = shownRows < totalRows
+            ? "Previewing first " + shownRows + " of " + totalRows.toLocaleString() + " rows · " + totalCols + " cols" + sheetSuffix
+            : totalRows.toLocaleString() + " rows · " + totalCols + " cols" + sheetSuffix;
+
+        els.previewTable.innerHTML = "";
+        if (rows.length === 0) {
+            var emptyTr = document.createElement("tr");
+            var emptyTd = document.createElement("td");
+            emptyTd.textContent = "No tabular rows found in this file.";
+            emptyTr.appendChild(emptyTd);
+            els.previewTable.appendChild(emptyTr);
+            return;
+        }
+
+        var thead = document.createElement("thead");
+        var headTr = document.createElement("tr");
+        var headerRow = rows[0];
+        for (var c = 0; c < headerRow.length; c++) {
+            var th = document.createElement("th");
+            th.textContent = headerRow[c] === "" ? "Col " + (c + 1) : headerRow[c];
+            th.title = th.textContent;
+            headTr.appendChild(th);
+        }
+        thead.appendChild(headTr);
+        els.previewTable.appendChild(thead);
+
+        var tbody = document.createElement("tbody");
+        for (var r = 1; r < rows.length; r++) {
+            var tr = document.createElement("tr");
+            var row = rows[r];
+            for (var k = 0; k < row.length; k++) {
+                var td = document.createElement("td");
+                td.textContent = row[k];
+                td.title = row[k];
+                tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+        }
+        els.previewTable.appendChild(tbody);
     }
 
     function renderQueueList() {
@@ -1169,7 +1471,7 @@
             row.setAttribute("role", "listitem");
 
             var thumb = document.createElement("div");
-            thumb.className = "jc-queue-thumb jc-checkerboard-subtle";
+            thumb.className = "jc-queue-thumb" + (item.previewUrl ? " jc-checkerboard-subtle" : "");
             if (item.previewUrl) {
                 var img = document.createElement("img");
                 img.src = item.previewUrl;
@@ -1178,14 +1480,16 @@
                 img.onerror = function () {
                     thumb.innerHTML = "";
                     var fallback = document.createElement("span");
-                    fallback.className = "jc-mono";
-                    fallback.style.fontSize = "10px";
-                    fallback.style.fontWeight = "700";
-                    fallback.style.color = "var(--jc-ink-muted)";
+                    fallback.className = "jc-mono jc-queue-thumb-badge";
                     fallback.textContent = item.format.displayName;
                     thumb.appendChild(fallback);
                 };
                 thumb.appendChild(img);
+            } else {
+                var badgeSpan = document.createElement("span");
+                badgeSpan.className = "jc-mono jc-queue-thumb-badge";
+                badgeSpan.textContent = item.format.displayName;
+                thumb.appendChild(badgeSpan);
             }
 
             var info = document.createElement("div");
@@ -1199,10 +1503,13 @@
 
             var metaEl = document.createElement("div");
             metaEl.className = "jc-queue-meta jc-mono";
+            var dimPart = isSpreadsheetCategory()
+                ? ((item.rowCount || 0) + "×" + (item.columnCount || 0) + " cells")
+                : (item.width + "×" + item.height);
             var metaParts = [
                 item.format.displayName,
                 formatBytes(item.size),
-                item.width + "×" + item.height
+                dimPart
             ];
             if (item.status === "completed" && item.outputSizeBytes != null) {
                 var itemDelta = computeDelta(item.size, item.outputSizeBytes);
@@ -1284,6 +1591,8 @@
     }
 
     function renderDropWell(stats) {
+        var cfg = getCategoryConfig();
+        var isSheet = isSpreadsheetCategory();
         var single = getSingleItem();
         var batch = isBatchMode();
         var staged = hasStagedFiles();
@@ -1293,6 +1602,7 @@
         els.clearBtn.disabled = busy;
         els.replaceBtn.setAttribute("aria-disabled", busy ? "true" : "false");
 
+        els.sourceLabel.textContent = cfg.sourceLabel;
         els.sourceLabel.hidden = staged;
         els.sourceFilenameWrap.hidden = !staged;
         els.byteVerifiedNote.hidden = staged;
@@ -1300,8 +1610,8 @@
         els.clearBtn.hidden = !staged;
 
         if (batch) {
-            els.sourceFilename.textContent = stats.totalCount + " images in batch queue";
-            els.sourceFilename.title = stats.totalCount + " images staged";
+            els.sourceFilename.textContent = stats.totalCount + " " + cfg.plural + " in batch queue";
+            els.sourceFilename.title = stats.totalCount + " " + cfg.plural + " staged";
             els.replaceBtn.textContent = "Add files";
             els.clearBtn.textContent = "Clear all";
         } else if (single) {
@@ -1311,41 +1621,52 @@
             els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single));
+        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && !isSheet));
         els.dropWell.classList.toggle("jc-checkerboard-subtle", !staged);
         els.dropWell.classList.toggle("jc-well-idle", !staged);
-        els.dropWell.classList.toggle("jc-well-batch", batch);
+        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && isSheet));
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
         if (state.isValidating && els.validatingHeading && els.validatingSub) {
-            if (state.engineStatus === "loading") {
+            if (!isSheet && state.engineStatus === "loading") {
                 els.validatingHeading.textContent = "Preparing local engine…";
                 els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
             } else if (state.validatingTotal > 1) {
-                els.validatingHeading.textContent = "Inspecting image " + state.validatingIndex + " of " + state.validatingTotal + "…";
-                els.validatingSub.textContent = "Verifying file signatures and dimensions locally.";
+                els.validatingHeading.textContent = "Inspecting " + cfg.singular + " " + state.validatingIndex + " of " + state.validatingTotal + "…";
+                els.validatingSub.textContent = isSheet
+                    ? "Parsing structure and verifying format locally."
+                    : "Verifying file signatures and dimensions locally.";
             } else {
                 els.validatingHeading.textContent = "Inspecting file bytes…";
-                els.validatingSub.textContent = "Checking file size and verifying image signature locally.";
+                els.validatingSub.textContent = isSheet
+                    ? "Checking file size and parsing spreadsheet structure locally."
+                    : "Checking file size and verifying image signature locally.";
             }
         }
 
-        els.proofStage.hidden = state.isValidating || !single;
+        els.proofStage.hidden = state.isValidating || !single || isSheet;
+        if (els.tableStage) {
+            els.tableStage.hidden = state.isValidating || !single || !isSheet;
+        }
         if (els.batchStage) {
             els.batchStage.hidden = state.isValidating || !batch;
         }
         els.wellEmpty.hidden = state.isValidating || staged;
         els.dropScrim.hidden = !(staged && state.dragDepth > 0 && !busy);
         if (els.dropScrimLabel) {
-            els.dropScrimLabel.textContent = "Drop images to add to queue";
+            els.dropScrimLabel.textContent = "Drop " + cfg.plural + " to add to queue";
         }
 
         els.dropHeading.textContent = state.dragDepth > 0
-            ? "Release to inspect images"
-            : "Drop one or more images to convert";
+            ? "Release to inspect " + cfg.plural
+            : "Drop one or more " + cfg.plural + " to convert";
 
-        if (single && !state.isValidating) {
+        if (els.idleChip) {
+            els.idleChip.textContent = "Choose " + cfg.plural;
+        }
+
+        if (single && !isSheet && !state.isValidating) {
             if (els.proofImg.src !== single.previewUrl) {
                 els.proofImg.src = single.previewUrl;
             }
@@ -1357,6 +1678,10 @@
             els.proofImg.alt = "";
         }
 
+        if (single && isSheet && !state.isValidating) {
+            renderTablePreview(single);
+        }
+
         if (batch && !state.isValidating) {
             renderQueueList();
         }
@@ -1364,8 +1689,8 @@
         // Metadata strip
         if (batch) {
             els.metaKFile.textContent = "Queue";
-            els.metaFile.textContent = stats.totalCount + " images";
-            els.metaFile.title = stats.totalCount + " images";
+            els.metaFile.textContent = stats.totalCount + " " + cfg.plural;
+            els.metaFile.title = stats.totalCount + " " + cfg.plural;
             els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
 
             els.metaKSignature.textContent = "Source formats";
@@ -1385,7 +1710,7 @@
             els.metaFile.title = single.name;
             els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
 
-            els.metaKSignature.textContent = "Byte signature";
+            els.metaKSignature.textContent = isSheet ? "Format" : "Byte signature";
             els.metaSignature.textContent = single.format.displayName + " (Verified)";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
 
@@ -1393,8 +1718,10 @@
             els.metaSize.textContent = formatBytes(single.size);
             els.metaSize.className = "jc-meta-v jc-mono";
 
-            els.metaKDimensions.textContent = "Dimensions";
-            els.metaDimensions.textContent = formatDimensions(single.width, single.height);
+            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : "Dimensions";
+            els.metaDimensions.textContent = isSheet
+                ? (single.rowCount.toLocaleString() + " × " + single.columnCount.toLocaleString())
+                : formatDimensions(single.width, single.height);
             els.metaDimensions.className = "jc-meta-v jc-mono";
         } else {
             els.metaKFile.textContent = "File";
@@ -1402,7 +1729,7 @@
             els.metaFile.title = "";
             els.metaFile.className = "jc-meta-v jc-truncate jc-meta-muted";
 
-            els.metaKSignature.textContent = "Byte signature";
+            els.metaKSignature.textContent = isSheet ? "Format" : "Byte signature";
             els.metaSignature.textContent = "—";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-muted";
 
@@ -1410,7 +1737,7 @@
             els.metaSize.textContent = "—";
             els.metaSize.className = "jc-meta-v jc-mono jc-meta-muted";
 
-            els.metaKDimensions.textContent = "Dimensions";
+            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : "Dimensions";
             els.metaDimensions.textContent = "—";
             els.metaDimensions.className = "jc-meta-v jc-mono jc-meta-muted";
         }
@@ -1422,14 +1749,16 @@
         var single = getSingleItem();
 
         if (!staged) {
+            var cfg = getCategoryConfig();
             els.formatCount.hidden = true;
             if (els.keepFormatBtn) {
                 els.keepFormatBtn.hidden = true;
             }
             els.formatIntro.hidden = false;
+            els.formatIntro.textContent = "Add a " + cfg.singular + " to unlock targets. The source format is hidden automatically.";
             els.formatList.removeAttribute("role");
 
-            FORMATS.forEach(function (format) {
+            cfg.formats.forEach(function (format) {
                 var isPreferred = state.preferredTarget && state.preferredTarget.id === format.id;
                 var row = document.createElement("div");
                 row.className = "jc-format-preview-row" + (isPreferred ? " jc-format-preferred" : "");
@@ -1464,7 +1793,7 @@
         els.formatCount.hidden = false;
         els.formatCount.textContent = state.compatibleTargets.length + " available";
         if (els.keepFormatBtn) {
-            var showKeepBtn = Boolean(single && isLossyFormat(single.format) && !shouldIncludeSourceFormat());
+            var showKeepBtn = Boolean(!isSpreadsheetCategory() && single && isLossyFormat(single.format) && !shouldIncludeSourceFormat());
             els.keepFormatBtn.hidden = !showKeepBtn;
             if (showKeepBtn) {
                 els.keepFormatBtn.textContent = "Optimize " + single.format.displayName;
@@ -1563,8 +1892,8 @@
         var batch = isBatchMode();
         var busy = isBusy();
 
-        els.utilitiesSection.hidden = !staged;
-        if (!staged) {
+        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory();
+        if (!staged || isSpreadsheetCategory()) {
             return;
         }
 
@@ -1633,6 +1962,71 @@
         if (els.stripMetadataToggle) {
             els.stripMetadataToggle.checked = state.utilities.stripMetadata;
             els.stripMetadataToggle.disabled = busy;
+        }
+    }
+
+    function renderSpreadsheetOptions() {
+        if (!els.spreadsheetOptions) {
+            return;
+        }
+        var staged = hasStagedFiles();
+        var single = getSingleItem();
+        var busy = isBusy();
+
+        if (!staged || !isSpreadsheetCategory()) {
+            els.spreadsheetOptions.hidden = true;
+            return;
+        }
+
+        var hasMultiSheet = Boolean(single && single.sheets && single.sheets.length > 1);
+        var isTargetJson = Boolean(state.selectedTarget && state.selectedTarget.id === "json");
+        var isTargetXlsx = Boolean(state.selectedTarget && state.selectedTarget.id === "xlsx");
+
+        var showSection = hasMultiSheet || isTargetJson || isTargetXlsx;
+        els.spreadsheetOptions.hidden = !showSection;
+        if (!showSection) {
+            return;
+        }
+
+        if (els.sheetGroup && els.sheetSelect) {
+            els.sheetGroup.hidden = !hasMultiSheet;
+            if (hasMultiSheet) {
+                var currentKey = single.sheets.join("\u0000");
+                if (els.sheetSelect.dataset.sheetsKey !== currentKey) {
+                    els.sheetSelect.innerHTML = "";
+                    single.sheets.forEach(function (name) {
+                        var opt = document.createElement("option");
+                        opt.value = name;
+                        opt.textContent = name;
+                        els.sheetSelect.appendChild(opt);
+                    });
+                    els.sheetSelect.dataset.sheetsKey = currentKey;
+                }
+                els.sheetSelect.value = state.spreadsheetOptions.sheetName || single.activeSheet || single.sheets[0];
+                els.sheetSelect.disabled = busy;
+            }
+        }
+
+        if (els.jsonOptionsGroup) {
+            els.jsonOptionsGroup.hidden = !isTargetJson;
+            if (els.jsonHeadersToggle) {
+                els.jsonHeadersToggle.checked = state.spreadsheetOptions.firstRowHeaders;
+                els.jsonHeadersToggle.disabled = busy;
+            }
+            if (els.jsonPrettyToggle) {
+                els.jsonPrettyToggle.checked = state.spreadsheetOptions.prettyJson;
+                els.jsonPrettyToggle.disabled = busy;
+            }
+        }
+
+        if (els.xlsxOptionsGroup) {
+            els.xlsxOptionsGroup.hidden = !isTargetXlsx;
+            if (els.xlsxSheetName) {
+                if (document.activeElement !== els.xlsxSheetName) {
+                    els.xlsxSheetName.value = state.spreadsheetOptions.outputSheetName;
+                }
+                els.xlsxSheetName.disabled = busy;
+            }
         }
     }
 
@@ -1798,7 +2192,7 @@
             ));
             var readySpan = document.createElement("span");
             if (batch) {
-                readySpan.textContent = stats.totalCount + " images verified · Ready to convert to " + state.selectedTarget.displayName;
+                readySpan.textContent = stats.totalCount + " " + getCategoryConfig().plural + " verified · Ready to convert to " + state.selectedTarget.displayName;
             } else if (sameFmtNoOp) {
                 readySpan.textContent = "Adjust dimensions or enable metadata stripping to optimize " + state.selectedTarget.displayName + " in place.";
             } else if (isSameFormatSingle()) {
@@ -1832,7 +2226,7 @@
             var strongFmt = document.createElement("strong");
             strongFmt.textContent = state.preferredTarget.displayName;
             prefSpan.appendChild(strongFmt);
-            prefSpan.appendChild(document.createTextNode(" pre-selected · Add one or more source images."));
+            prefSpan.appendChild(document.createTextNode(" pre-selected · Add one or more source " + getCategoryConfig().plural + "."));
             prefLine.appendChild(prefSpan);
             els.statusRegion.appendChild(prefLine);
         } else {
@@ -1840,7 +2234,7 @@
             idleLine.className = "jc-status-inline jc-status-inline-muted";
             idleLine.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'));
             var idleSpan = document.createElement("span");
-            idleSpan.textContent = "Awaiting one or more image files.";
+            idleSpan.textContent = "Awaiting one or more " + getCategoryConfig().singular + " files.";
             idleLine.appendChild(idleSpan);
             els.statusRegion.appendChild(idleLine);
         }
@@ -1881,15 +2275,16 @@
                 !getResizeValidationError() &&
                 (batch || !isSameFormatSingle() || hasActiveTransformForItem(single, state.selectedTarget))
             );
+            var cfg = getCategoryConfig();
             els.convertBtn.disabled = !canConvert;
             if (batch && state.selectedTarget) {
-                els.convertBtnLabel.textContent = "Convert " + stats.totalCount + " images to " + state.selectedTarget.displayName;
+                els.convertBtnLabel.textContent = "Convert " + stats.totalCount + " " + cfg.plural + " to " + state.selectedTarget.displayName;
             } else if (single && state.selectedTarget) {
                 els.convertBtnLabel.textContent = isSameFormatSingle()
                     ? "Optimize " + state.selectedTarget.displayName
                     : "Convert to " + state.selectedTarget.displayName;
             } else {
-                els.convertBtnLabel.textContent = "Convert image";
+                els.convertBtnLabel.textContent = "Convert " + cfg.singular;
             }
         }
     }
@@ -1900,19 +2295,32 @@
             ? computeDelta(stats.completedSourceBytes, stats.completedOutputBytes)
             : null;
 
+        renderCategoryHeader();
         renderHeaderPills(stats, delta);
         renderDropWell(stats);
         renderFormatSelector();
         renderUtilities();
+        renderSpreadsheetOptions();
         renderComparisonAndStatus(stats, delta);
         renderActions(stats);
     }
 
     function initFromQuery() {
         var params = new URLSearchParams(window.location.search);
-        var targetParam = params.get("target");
+        var categoryParam = (params.get("category") || "").trim().toLowerCase();
+        var targetParam = params.get("target") || params.get("to");
         var retryParam = params.get("retry");
-        state.preferredTarget = findFormatById(targetParam);
+
+        if (categoryParam && CATEGORY_CONFIG[categoryParam]) {
+            state.category = categoryParam;
+        }
+        var matchedTarget = findFormatAcrossAllCategories(targetParam);
+        if (matchedTarget) {
+            state.category = matchedTarget.category;
+            state.preferredTarget = matchedTarget.format;
+        } else {
+            state.preferredTarget = null;
+        }
         state.retryFileName = retryParam && retryParam.trim() ? retryParam.trim() : null;
     }
 
@@ -2114,6 +2522,65 @@
                 syncTargetsForUtilities();
                 clearLastResultOnOptionChange();
                 render();
+            });
+        }
+
+        if (els.tabImage) {
+            els.tabImage.addEventListener("click", function () {
+                switchCategory("image");
+            });
+        }
+
+        if (els.tabSpreadsheet) {
+            els.tabSpreadsheet.addEventListener("click", function () {
+                switchCategory("spreadsheet");
+            });
+        }
+
+        if (els.sheetSelect) {
+            els.sheetSelect.addEventListener("change", function (event) {
+                handleSheetChange(event.target.value);
+            });
+        }
+
+        if (els.jsonHeadersToggle) {
+            els.jsonHeadersToggle.addEventListener("change", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                state.spreadsheetOptions.firstRowHeaders = Boolean(event.target.checked);
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.jsonPrettyToggle) {
+            els.jsonPrettyToggle.addEventListener("change", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                state.spreadsheetOptions.prettyJson = Boolean(event.target.checked);
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.xlsxSheetName) {
+            els.xlsxSheetName.addEventListener("input", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                state.spreadsheetOptions.outputSheetName = event.target.value;
+                clearLastResultOnOptionChange();
+            });
+        }
+
+        if (els.proofImg) {
+            els.proofImg.addEventListener("error", function () {
+                var single = getSingleItem();
+                if (single && !isSpreadsheetCategory()) {
+                    els.proofImg.alt = single.format.displayName + " preview unavailable in browser (" + formatDimensions(single.width, single.height) + ")";
+                }
             });
         }
 
