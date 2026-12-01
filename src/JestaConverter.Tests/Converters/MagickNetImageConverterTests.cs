@@ -46,6 +46,33 @@ public class MagickNetImageConverterTests
         Category = ConversionCategory.Image
     };
 
+    private static SupportedFormat Avif => new()
+    {
+        Id = "avif",
+        DisplayName = "AVIF",
+        Extension = ".avif",
+        MimeType = "image/avif",
+        Category = ConversionCategory.Image
+    };
+
+    private static SupportedFormat Gif => new()
+    {
+        Id = "gif",
+        DisplayName = "GIF",
+        Extension = ".gif",
+        MimeType = "image/gif",
+        Category = ConversionCategory.Image
+    };
+
+    private static SupportedFormat Tiff => new()
+    {
+        Id = "tiff",
+        DisplayName = "TIFF",
+        Extension = ".tiff",
+        MimeType = "image/tiff",
+        Category = ConversionCategory.Image
+    };
+
     [Fact]
     public async Task ConvertAsync_ShouldConvertPngToJpeg()
     {
@@ -101,7 +128,10 @@ public class MagickNetImageConverterTests
                 (Png, MagickFormat.Png),
                 (Jpeg, MagickFormat.Jpeg),
                 (Webp, MagickFormat.WebP),
-                (Bmp, MagickFormat.Bmp)
+                (Bmp, MagickFormat.Bmp),
+                (Avif, MagickFormat.Avif),
+                (Gif, MagickFormat.Gif),
+                (Tiff, MagickFormat.Tiff)
             };
 
             foreach (var (sourceFormat, sourceMagick) in formats)

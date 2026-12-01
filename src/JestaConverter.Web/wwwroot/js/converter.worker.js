@@ -15,13 +15,16 @@ const MAX_IMAGE_DIMENSION = 16384; // 16,384 px max width or height
 const MAX_IMAGE_PIXELS = 100_000_000; // 100 MP
 const MIN_QUALITY = 1;
 const MAX_QUALITY = 100;
-const LOSSY_QUALITY_FORMATS = new Set(["jpeg", "webp"]);
+const LOSSY_QUALITY_FORMATS = new Set(["jpeg", "webp", "avif"]);
 
 const TARGET_FORMAT_MAP = {
     png: { magickFormat: MagickFormat.Png, mimeType: "image/png", extension: ".png" },
     jpeg: { magickFormat: MagickFormat.Jpeg, mimeType: "image/jpeg", extension: ".jpg" },
     webp: { magickFormat: MagickFormat.WebP, mimeType: "image/webp", extension: ".webp" },
-    bmp: { magickFormat: MagickFormat.Bmp, mimeType: "image/bmp", extension: ".bmp" }
+    bmp: { magickFormat: MagickFormat.Bmp, mimeType: "image/bmp", extension: ".bmp" },
+    avif: { magickFormat: MagickFormat.Avif, mimeType: "image/avif", extension: ".avif" },
+    gif: { magickFormat: MagickFormat.Gif, mimeType: "image/gif", extension: ".gif" },
+    tiff: { magickFormat: MagickFormat.Tiff, mimeType: "image/tiff", extension: ".tiff" }
 };
 
 let initPromise = null;
@@ -47,6 +50,15 @@ function normalizeDetectedFormat(rawFormat) {
     }
     if (upper === "BMP" || upper === "BMP2" || upper === "BMP3") {
         return "bmp";
+    }
+    if (upper === "AVIF") {
+        return "avif";
+    }
+    if (upper === "GIF" || upper === "GIF87") {
+        return "gif";
+    }
+    if (upper === "TIFF" || upper === "TIF" || upper === "TIFF64") {
+        return "tiff";
     }
 
     return null;
@@ -88,7 +100,7 @@ function inspectBytesPreDecode(bytes) {
         throw createUserError(
             "EmptyFile",
             "The selected file is empty.",
-            "Choose a non-empty PNG, JPEG, WebP, or BMP image up to 50 MB."
+            "Choose a non-empty PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF image up to 50 MB."
         );
     }
 
@@ -107,7 +119,7 @@ function inspectBytesPreDecode(bytes) {
         throw createUserError(
             "UnsupportedOrCorrupt",
             "Unsupported or corrupted image file.",
-            "Choose a valid PNG, JPEG, WebP, or BMP file up to 50 MB."
+            "Choose a valid PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF file up to 50 MB."
         );
     }
 
@@ -116,7 +128,7 @@ function inspectBytesPreDecode(bytes) {
         throw createUserError(
             "UnsupportedFormat",
             "Unsupported image format.",
-            "Only PNG, JPEG, WebP, and BMP images are supported."
+            "Supported formats are PNG, JPEG, WebP, BMP, AVIF, GIF, and TIFF."
         );
     }
 
@@ -242,7 +254,7 @@ async function handleConvert(bytesBuffer, targetFormatId, rawOptions) {
         throw createUserError(
             "UnsupportedTarget",
             "The selected target format is not supported.",
-            "Choose PNG, JPEG, WebP, or BMP."
+            "Choose PNG, JPEG, WebP, BMP, AVIF, GIF, or TIFF."
         );
     }
 

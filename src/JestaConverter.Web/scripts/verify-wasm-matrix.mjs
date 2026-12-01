@@ -32,6 +32,15 @@ function normalizeDetectedFormat(rawFormat) {
     if (upper === "BMP" || upper === "BMP2" || upper === "BMP3") {
         return "bmp";
     }
+    if (upper === "AVIF") {
+        return "avif";
+    }
+    if (upper === "GIF" || upper === "GIF87") {
+        return "gif";
+    }
+    if (upper === "TIFF" || upper === "TIF" || upper === "TIFF64") {
+        return "tiff";
+    }
 
     return null;
 }
@@ -57,7 +66,10 @@ async function main() {
         { id: "png", magickFormat: MagickFormat.Png },
         { id: "jpeg", magickFormat: MagickFormat.Jpeg },
         { id: "webp", magickFormat: MagickFormat.WebP },
-        { id: "bmp", magickFormat: MagickFormat.Bmp }
+        { id: "bmp", magickFormat: MagickFormat.Bmp },
+        { id: "avif", magickFormat: MagickFormat.Avif },
+        { id: "gif", magickFormat: MagickFormat.Gif },
+        { id: "tiff", magickFormat: MagickFormat.Tiff }
     ];
 
     const sourceBuffers = new Map();
@@ -300,7 +312,8 @@ async function main() {
     }
 
     const passedCount = results.filter((r) => r.status === "PASS").length;
-    console.log(`\nSummary: ${passedCount}/${results.length} checks passed (12 cross-format pairs + 1 guardrail + 4 utilities).`);
+    const pairCount = formats.length * (formats.length - 1);
+    console.log(`\nSummary: ${passedCount}/${results.length} checks passed (${pairCount} cross-format pairs + 1 guardrail + 4 utilities).`);
 
     process.exit(hasFailure ? 1 : 0);
 }
