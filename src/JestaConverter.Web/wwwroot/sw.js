@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 
 const PRECACHE_URLS = [
     "/converter",
@@ -19,6 +19,8 @@ const PRECACHE_URLS = [
     "/js/spreadsheet-core.mjs",
     "/js/document.worker.js",
     "/js/document-core.mjs",
+    "/js/media.worker.js",
+    "/js/media-core.mjs",
     "/js/vendor/fflate.mjs",
     "/js/vendor/pdf-lib.mjs",
     "/js/vendor/pdf.min.mjs",

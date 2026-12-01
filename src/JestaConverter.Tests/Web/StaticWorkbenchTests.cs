@@ -404,6 +404,48 @@ public class StaticWorkbenchTests
         Assert.Contains("\"/js/vendor/pdf.worker.min.mjs\"", swJs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AudioConverterAssets_AreWiredAndLazyLoadFfmpegWasm()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
+        string workerPath = Path.Combine(wwwroot, "js", "media.worker.js");
+        string corePath = Path.Combine(wwwroot, "js", "media-core.mjs");
+        string ffmpegJsPath = Path.Combine(wwwroot, "js", "wasm", "ffmpeg-core.mjs");
+        string ffmpegWasmPath = Path.Combine(wwwroot, "js", "wasm", "ffmpeg-core.wasm");
+        string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
+
+        foreach (string assetPath in new[] { workerPath, corePath, ffmpegJsPath, ffmpegWasmPath })
+        {
+            Assert.True(File.Exists(assetPath), $"Expected media asset at {assetPath}");
+            Assert.True(new FileInfo(assetPath).Length > 0, $"Expected non-empty asset at {assetPath}");
+        }
+
+        string workerJs = File.ReadAllText(workerPath);
+        Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/js/wasm/ffmpeg-core.wasm", workerJs, StringComparison.Ordinal);
+
+        Assert.Contains("id=\"jc-tab-audio\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-audio-stage\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-audio-options\"", html, StringComparison.Ordinal);
+
+        Assert.Contains("/js/media.worker.js", engineJs, StringComparison.Ordinal);
+        foreach (string ext in new[] { ".mp3", ".wav", ".ogg", ".flac", ".m4a" })
+        {
+            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+        }
+
+        // Lightweight media worker scripts are precached, while heavy 32 MB ffmpeg-core.wasm is lazy-loaded and cached on first use
+        Assert.Contains("\"/js/media.worker.js\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/js/media-core.mjs\"", swJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", swJs, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);

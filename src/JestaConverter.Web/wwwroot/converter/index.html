@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Converter — JestaConverter</title>
-    <meta name="description" content="Convert images, spreadsheets (XLSX, CSV, TSV, JSON), and documents (PDF, DOCX, Markdown, TXT) locally in your browser with zero uploads." />
+    <meta name="description" content="Convert images, spreadsheets, documents, and audio (MP3, WAV, OGG, FLAC, M4A) locally in your browser with zero uploads." />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/converter/converter.css" />
@@ -172,6 +172,14 @@
                                     data-category="document">
                                 Documents
                             </button>
+                            <button type="button"
+                                    class="jc-category-tab"
+                                    id="jc-tab-audio"
+                                    role="tab"
+                                    aria-selected="false"
+                                    data-category="audio">
+                                Audio
+                            </button>
                         </div>
                     </div>
 
@@ -260,6 +268,16 @@
                                     <span class="jc-mono jc-table-caption" id="jc-doc-caption"></span>
                                 </div>
                                 <pre class="jc-doc-preview" id="jc-doc-preview"></pre>
+                            </div>
+
+                            <!-- Staged single-audio player preview -->
+                            <div class="jc-media-stage" id="jc-audio-stage" hidden>
+                                <div class="jc-media-card">
+                                    <div class="jc-media-badge jc-mono" id="jc-audio-badge">AUDIO</div>
+                                    <div class="jc-media-title jc-truncate" id="jc-audio-title"></div>
+                                    <div class="jc-media-sub jc-mono" id="jc-audio-sub"></div>
+                                    <audio id="jc-audio-player" class="jc-audio-player" controls preload="metadata"></audio>
+                                </div>
                             </div>
 
                             <!-- Staged batch queue list -->
@@ -474,6 +492,36 @@
                                             <option value="1.5">1.5× Standard (~108 DPI)</option>
                                             <option value="2" selected>2× Crisp (~144 DPI, recommended)</option>
                                             <option value="3">3× High-DPI (~216 DPI)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Audio options (Bitrate & sample rate) -->
+                            <div class="jc-utilities-section" id="jc-audio-options" hidden>
+                                <div class="jc-utilities-header">
+                                    <h2 class="jc-section-label">Audio options</h2>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-audio-bitrate-group" hidden>
+                                    <div class="jc-dim-field">
+                                        <label for="jc-audio-bitrate" class="jc-dim-label">Bitrate</label>
+                                        <select id="jc-audio-bitrate" class="jc-select-input">
+                                            <option value="128">128 kbps (Compact)</option>
+                                            <option value="192" selected>192 kbps (Recommended)</option>
+                                            <option value="256">256 kbps (High quality)</option>
+                                            <option value="320">320 kbps (Maximum)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="jc-utility-block">
+                                    <div class="jc-dim-field">
+                                        <label for="jc-audio-samplerate" class="jc-dim-label">Sample rate</label>
+                                        <select id="jc-audio-samplerate" class="jc-select-input">
+                                            <option value="" selected>Keep original</option>
+                                            <option value="44100">44.1 kHz (CD quality)</option>
+                                            <option value="48000">48 kHz (Studio / Video)</option>
                                         </select>
                                     </div>
                                 </div>
