@@ -148,6 +148,8 @@
         dropHeading: document.getElementById("jc-drop-heading"),
         dropSub: document.getElementById("jc-drop-sub"),
         idleChip: document.getElementById("jc-idle-chip"),
+        idleTypePill: document.getElementById("jc-idle-type-pill"),
+        idleLimitPill: document.getElementById("jc-idle-limit-pill"),
         wellValidating: document.getElementById("jc-well-validating"),
         validatingHeading: document.getElementById("jc-validating-heading"),
         validatingSub: document.getElementById("jc-validating-sub"),
@@ -2204,26 +2206,32 @@
         var busy = isBusy();
 
         els.fileInput.disabled = busy;
-        els.clearBtn.disabled = busy;
-        els.replaceBtn.setAttribute("aria-disabled", busy ? "true" : "false");
+        if (els.clearBtn) els.clearBtn.disabled = busy;
+        if (els.replaceBtn) els.replaceBtn.setAttribute("aria-disabled", busy ? "true" : "false");
 
-        els.sourceLabel.textContent = cfg.sourceLabel;
-        els.sourceLabel.hidden = staged;
-        els.sourceFilenameWrap.hidden = !staged;
-        els.byteVerifiedNote.hidden = staged;
-        els.replaceBtn.hidden = !staged;
-        els.clearBtn.hidden = !staged;
+        if (els.sourceLabel) {
+            els.sourceLabel.textContent = cfg.label || cfg.sourceLabel;
+            els.sourceLabel.hidden = false;
+        }
+        if (els.sourceFilenameWrap) els.sourceFilenameWrap.hidden = !staged;
+        if (els.byteVerifiedNote) els.byteVerifiedNote.hidden = staged;
+        if (els.replaceBtn) els.replaceBtn.hidden = !staged;
+        if (els.clearBtn) els.clearBtn.hidden = !staged;
 
         if (batch) {
-            els.sourceFilename.textContent = stats.totalCount + " " + cfg.plural + " in batch queue";
-            els.sourceFilename.title = stats.totalCount + " " + cfg.plural + " staged";
-            els.replaceBtn.textContent = "Add files";
-            els.clearBtn.textContent = "Clear all";
+            if (els.sourceFilename) {
+                els.sourceFilename.textContent = stats.totalCount + " " + cfg.plural + " in batch queue";
+                els.sourceFilename.title = stats.totalCount + " " + cfg.plural + " staged";
+            }
+            if (els.replaceBtn) els.replaceBtn.textContent = "Add files";
+            if (els.clearBtn) els.clearBtn.textContent = "Clear all";
         } else if (single) {
-            els.sourceFilename.textContent = single.name;
-            els.sourceFilename.title = single.name;
-            els.replaceBtn.textContent = "Add more";
-            els.clearBtn.textContent = "Clear";
+            if (els.sourceFilename) {
+                els.sourceFilename.textContent = single.name;
+                els.sourceFilename.title = single.name;
+            }
+            if (els.replaceBtn) els.replaceBtn.textContent = "Add more";
+            if (els.clearBtn) els.clearBtn.textContent = "Clear";
         }
 
         els.dropWell.classList.add("jc-checkerboard-subtle");
@@ -2278,6 +2286,15 @@
 
         if (els.idleChip) {
             els.idleChip.textContent = isAudio ? "Choose audio or video" : ("Choose " + cfg.plural);
+        }
+        if (els.idleTypePill) {
+            var typeLabel = cfg.id === "audio"
+                ? "Audio"
+                : (cfg.singular ? cfg.singular.charAt(0).toUpperCase() + cfg.singular.slice(1) : cfg.label);
+            els.idleTypePill.textContent = typeLabel;
+        }
+        if (els.idleLimitPill && cfg.maxFileBytes) {
+            els.idleLimitPill.textContent = Math.round(cfg.maxFileBytes / (1024 * 1024)) + "MB";
         }
 
         els.proofImg.removeAttribute("src");
@@ -2402,9 +2419,34 @@
         }
         els.formatList.setAttribute("role", "radiogroup");
 
+        var primaryTargets = [];
+        var overflowTargets = [];
+        if (cfg.id === "image") {
+            var defaultImageOrder = ["png", "jpeg", "webp", "avif"];
+            defaultImageOrder.forEach(function (id) {
+                for (var t = 0; t < targets.length; t++) {
+                    if (targets[t].id === id) {
+                        primaryTargets.push(targets[t]);
+                        break;
+                    }
+                }
+            });
+            targets.forEach(function (fmt) {
+                if (defaultImageOrder.indexOf(fmt.id) === -1) {
+                    overflowTargets.push(fmt);
+                }
+            });
+        } else if (targets.length > 4) {
+            primaryTargets = targets.slice(0, 4);
+            overflowTargets = targets.slice(4);
+        } else {
+            primaryTargets = targets.slice();
+        }
+
+        var orderedTargets = primaryTargets.concat(overflowTargets);
         var selectedIndex = -1;
-        for (var i = 0; i < targets.length; i++) {
-            if (activeTarget && targets[i].id === activeTarget.id) {
+        for (var i = 0; i < orderedTargets.length; i++) {
+            if (activeTarget && orderedTargets[i].id === activeTarget.id) {
                 selectedIndex = i;
                 break;
             }
@@ -2412,7 +2454,16 @@
         var tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
         var busy = isBusy();
 
-        targets.forEach(function (format, index) {
+        function formatShortDesc(format) {
+            if (single && format.id === single.format.id) {
+                return "Keep format";
+            }
+            var raw = String(format.detail || "");
+            var sep = raw.indexOf("·");
+            return sep >= 0 ? raw.slice(sep + 1).trim() : raw;
+        }
+
+        function createFormatButton(format, index, onAfterSelect) {
             var isSelected = index === selectedIndex;
             var btn = document.createElement("button");
             btn.type = "button";
@@ -2422,55 +2473,51 @@
             btn.disabled = busy;
             btn.className = "jc-format-option jc-format-radio" + (isSelected ? " jc-format-selected" : "");
 
-            var left = document.createElement("span");
-            left.className = "jc-format-radio-left";
-
-            var dot = document.createElement("span");
-            dot.className = "jc-radio-dot";
-            dot.setAttribute("aria-hidden", "true");
-            if (isSelected) {
-                var inner = document.createElement("span");
-                inner.className = "jc-radio-dot-inner";
-                dot.appendChild(inner);
-            }
+            var textWrap = document.createElement("span");
+            textWrap.className = "jc-format-row-text";
 
             var name = document.createElement("span");
             name.className = "jc-format-radio-name";
             name.textContent = format.displayName;
 
-            left.appendChild(dot);
-            left.appendChild(name);
-
             var detail = document.createElement("span");
-            detail.className = "jc-mono jc-format-radio-detail";
-            detail.textContent = (single && format.id === single.format.id)
-                ? format.extension + " · Keep format"
-                : format.detail;
+            detail.className = "jc-format-radio-detail";
+            detail.textContent = formatShortDesc(format);
 
-            btn.appendChild(left);
-            btn.appendChild(detail);
+            textWrap.appendChild(name);
+            textWrap.appendChild(detail);
+
+            var dot = document.createElement("span");
+            dot.className = "jc-format-row-dot";
+            dot.setAttribute("aria-hidden", "true");
+
+            btn.appendChild(textWrap);
+            btn.appendChild(dot);
 
             btn.addEventListener("click", function () {
+                if (onAfterSelect) {
+                    onAfterSelect();
+                }
                 handleTargetSelected(format);
             });
 
             btn.addEventListener("keydown", function (event) {
-                if (isBusy() || targets.length === 0) {
+                if (isBusy() || orderedTargets.length === 0) {
                     return;
                 }
                 var nextIndex = -1;
                 if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-                    nextIndex = (index + 1) % targets.length;
+                    nextIndex = (index + 1) % orderedTargets.length;
                 } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-                    nextIndex = (index - 1 + targets.length) % targets.length;
+                    nextIndex = (index - 1 + orderedTargets.length) % orderedTargets.length;
                 } else if (event.key === "Home") {
                     nextIndex = 0;
                 } else if (event.key === "End") {
-                    nextIndex = targets.length - 1;
+                    nextIndex = orderedTargets.length - 1;
                 }
                 if (nextIndex >= 0) {
                     event.preventDefault();
-                    handleTargetSelected(targets[nextIndex]);
+                    handleTargetSelected(orderedTargets[nextIndex]);
                     var buttons = els.formatList.querySelectorAll('[role="radio"]');
                     if (buttons[nextIndex]) {
                         buttons[nextIndex].focus();
@@ -2478,8 +2525,49 @@
                 }
             });
 
-            els.formatList.appendChild(btn);
+            return btn;
+        }
+
+        primaryTargets.forEach(function (format, idx) {
+            els.formatList.appendChild(createFormatButton(format, idx));
         });
+
+        if (overflowTargets.length > 0) {
+            var selectedOverflow = null;
+            for (var k = 0; k < overflowTargets.length; k++) {
+                if (activeTarget && overflowTargets[k].id === activeTarget.id) {
+                    selectedOverflow = overflowTargets[k];
+                    break;
+                }
+            }
+
+            var details = document.createElement("details");
+            details.className = "jc-format-more" + (selectedOverflow ? " jc-format-more-selected" : "");
+
+            var summary = document.createElement("summary");
+            var labelSpan = document.createElement("span");
+            labelSpan.className = "jc-format-more-label";
+            labelSpan.textContent = selectedOverflow ? ("More · " + selectedOverflow.displayName) : "More";
+
+            var metaSpan = document.createElement("span");
+            metaSpan.className = "jc-format-more-meta";
+            metaSpan.textContent = overflowTargets.length + (overflowTargets.length === 1 ? " format ▾" : " formats ▾");
+
+            summary.appendChild(labelSpan);
+            summary.appendChild(metaSpan);
+            details.appendChild(summary);
+
+            var menu = document.createElement("div");
+            menu.className = "jc-format-more-menu";
+            overflowTargets.forEach(function (format, offset) {
+                var globalIndex = primaryTargets.length + offset;
+                menu.appendChild(createFormatButton(format, globalIndex, function () {
+                    details.open = false;
+                }));
+            });
+            details.appendChild(menu);
+            els.formatList.appendChild(details);
+        }
     }
 
     function renderUtilities() {
@@ -3166,7 +3254,7 @@
             }
         });
 
-        els.clearBtn.addEventListener("click", handleClear);
+        if (els.clearBtn) els.clearBtn.addEventListener("click", handleClear);
         els.convertBtn.addEventListener("click", handleConvert);
         els.cancelBtn.addEventListener("click", handleCancelAll);
         els.otherFormatBtn.addEventListener("click", handleConvertOtherFormat);

@@ -82,18 +82,7 @@
                     <!-- Left: Compact Drop Well + Scrollable Tabular Queue -->
                     <div class="jc-light-table jc-light-table-queue">
                         <div class="jc-well-header">
-                            <div class="jc-well-title-wrap">
-                                <span id="jc-source-label" class="jc-well-title">Source image</span>
-                                <span id="jc-source-filename-wrap" class="jc-source-filename" hidden>
-                                    <span id="jc-source-filename" class="jc-truncate"></span>
-                                </span>
-                            </div>
-
-                            <div class="jc-well-actions">
-                                <span id="jc-byte-verified-note" class="jc-well-hint">Byte-verified locally</span>
-                                <label for="jc-file-input" id="jc-replace-btn" class="jc-link-action" aria-disabled="false" hidden>Add files</label>
-                                <button type="button" id="jc-clear-btn" class="jc-clear-action" hidden>Clear</button>
-                            </div>
+                            <h2 id="jc-source-label" class="jc-well-title">Images</h2>
                         </div>
 
                         <div class="jc-well jc-well-compact jc-drop-surface jc-checkerboard-subtle jc-well-idle" id="jc-drop-well">
@@ -110,7 +99,8 @@
                                     Click anywhere here to browse
                                 </p>
                                 <div class="jc-drop-cta-wrap">
-                                    <span class="jc-idle-chip" id="jc-idle-chip">Choose images</span>
+                                    <span class="jc-info-pill" id="jc-idle-type-pill">Image</span>
+                                    <span class="jc-info-pill jc-info-pill-size" id="jc-idle-limit-pill">50MB</span>
                                 </div>
                             </div>
 
@@ -175,7 +165,7 @@
                                 <div class="jc-format-header">
                                     <h2 id="jc-target-format-heading" class="jc-section-label">Target format</h2>
                                     <div class="jc-format-header-right">
-                                        <button type="button" id="jc-keep-format-btn" class="jc-link-action jc-mono" hidden></button>
+                                        <button type="button" id="jc-keep-format-btn" class="jc-keep-format-btn" hidden></button>
                                         <span class="jc-mono jc-format-count" id="jc-format-count" hidden></span>
                                     </div>
                                 </div>
@@ -195,7 +185,10 @@
 
                                 <div class="jc-utility-block" id="jc-quality-group" hidden>
                                     <div class="jc-utility-row">
-                                        <label for="jc-quality-slider" class="jc-utility-label">Quality</label>
+                                        <span class="jc-utility-text">
+                                            <label for="jc-quality-slider" class="jc-utility-label">Quality</label>
+                                            <span class="jc-utility-hint" id="jc-quality-hint">Applies to JPEG, WebP, and AVIF. Lower values reduce file size.</span>
+                                        </span>
                                         <span class="jc-mono jc-utility-value" id="jc-quality-value">85%</span>
                                     </div>
                                     <input type="range"
@@ -206,18 +199,15 @@
                                            step="1"
                                            value="85"
                                            aria-label="Output image quality percentage" />
-                                    <div class="jc-utility-hint" id="jc-quality-hint">
-                                        Applies to JPEG, WebP, and AVIF. Lower values reduce file size.
-                                    </div>
                                 </div>
 
                                 <div class="jc-utility-block">
-                                    <label class="jc-checkbox-row" for="jc-resize-toggle">
-                                        <input type="checkbox" id="jc-resize-toggle" class="jc-checkbox" />
+                                    <label class="jc-checkbox-row jc-switch-row" for="jc-resize-toggle">
                                         <span class="jc-checkbox-text">
                                             <span class="jc-utility-label">Resize dimensions</span>
                                             <span class="jc-utility-hint" id="jc-resize-hint">Keep original pixel dimensions</span>
                                         </span>
+                                        <input type="checkbox" id="jc-resize-toggle" class="jc-checkbox jc-switch" />
                                     </label>
 
                                     <div class="jc-resize-controls" id="jc-resize-controls" hidden>
@@ -265,14 +255,15 @@
                                 </div>
 
                                 <div class="jc-utility-block">
-                                    <label class="jc-checkbox-row" for="jc-strip-metadata-toggle">
-                                        <input type="checkbox" id="jc-strip-metadata-toggle" class="jc-checkbox" />
+                                    <label class="jc-checkbox-row jc-switch-row" for="jc-strip-metadata-toggle">
                                         <span class="jc-checkbox-text">
                                             <span class="jc-utility-label">Strip EXIF &amp; metadata</span>
                                             <span class="jc-utility-hint">Removes camera, GPS, and embedded profile data</span>
                                         </span>
+                                        <input type="checkbox" id="jc-strip-metadata-toggle" class="jc-checkbox jc-switch" />
                                     </label>
                                 </div>
+                            </div>
                             </div>
 
                             <!-- Spreadsheet options (Sheet selector, JSON formatting, XLSX sheet name) -->
