@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Converter — JestaConverter</title>
-    <meta name="description" content="Convert images, spreadsheets, documents, and audio (MP3, WAV, OGG, FLAC, M4A) locally in your browser with zero uploads." />
+    <meta name="description" content="Convert images, spreadsheets, documents, audio, and video (MP4, WebM, MKV, MOV, GIF) locally in your browser with zero uploads." />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/converter/converter.css" />
@@ -180,6 +180,14 @@
                                     data-category="audio">
                                 Audio
                             </button>
+                            <button type="button"
+                                    class="jc-category-tab"
+                                    id="jc-tab-video"
+                                    role="tab"
+                                    aria-selected="false"
+                                    data-category="video">
+                                Video
+                            </button>
                         </div>
                     </div>
 
@@ -278,6 +286,11 @@
                                     <div class="jc-media-sub jc-mono" id="jc-audio-sub"></div>
                                     <audio id="jc-audio-player" class="jc-audio-player" controls preload="metadata"></audio>
                                 </div>
+                            </div>
+
+                            <!-- Staged single-video player preview -->
+                            <div class="jc-media-stage jc-video-stage" id="jc-video-stage" hidden>
+                                <video id="jc-video-player" class="jc-video-player" controls preload="metadata" playsinline></video>
                             </div>
 
                             <!-- Staged batch queue list -->
@@ -523,6 +536,73 @@
                                             <option value="44100">44.1 kHz (CD quality)</option>
                                             <option value="48000">48 kHz (Studio / Video)</option>
                                         </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Video options (Quality, resolution, mute, or GIF FPS/width) -->
+                            <div class="jc-utilities-section" id="jc-video-options" hidden>
+                                <div class="jc-utilities-header">
+                                    <h2 class="jc-section-label">Video options</h2>
+                                </div>
+
+                                <div id="jc-video-encode-group" hidden>
+                                    <div class="jc-utility-block">
+                                        <div class="jc-dim-field">
+                                            <label for="jc-video-crf" class="jc-dim-label">Quality preset</label>
+                                            <select id="jc-video-crf" class="jc-select-input">
+                                                <option value="20">High quality (larger file)</option>
+                                                <option value="24" selected>Balanced (recommended)</option>
+                                                <option value="30">Compact (smaller file)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="jc-utility-block">
+                                        <div class="jc-dim-field">
+                                            <label for="jc-video-resolution" class="jc-dim-label">Max resolution</label>
+                                            <select id="jc-video-resolution" class="jc-select-input">
+                                                <option value="" selected>Keep original</option>
+                                                <option value="1080">1080p (Full HD)</option>
+                                                <option value="720">720p (HD)</option>
+                                                <option value="480">480p (Compact)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="jc-utility-block">
+                                        <label class="jc-checkbox-row" for="jc-video-mute">
+                                            <input type="checkbox" id="jc-video-mute" class="jc-checkbox" />
+                                            <span class="jc-checkbox-text">
+                                                <span class="jc-utility-label">Remove audio track</span>
+                                                <span class="jc-utility-hint">Outputs a silent video file</span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div id="jc-video-gif-group" hidden>
+                                    <div class="jc-utility-block">
+                                        <div class="jc-dim-field">
+                                            <label for="jc-gif-fps" class="jc-dim-label">Frame rate</label>
+                                            <select id="jc-gif-fps" class="jc-select-input">
+                                                <option value="10">10 fps (Smallest)</option>
+                                                <option value="12" selected>12 fps (Balanced)</option>
+                                                <option value="15">15 fps (Smooth)</option>
+                                                <option value="24">24 fps (High motion)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="jc-utility-block">
+                                        <div class="jc-dim-field">
+                                            <label for="jc-gif-width" class="jc-dim-label">Max width</label>
+                                            <select id="jc-gif-width" class="jc-select-input">
+                                                <option value="360">360 px (Compact)</option>
+                                                <option value="480" selected>480 px (Recommended)</option>
+                                                <option value="640">640 px (Large)</option>
+                                            </select>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

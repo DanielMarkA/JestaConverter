@@ -76,6 +76,21 @@
 
     var AUDIO_LOSSY_IDS = { mp3: true, ogg: true, m4a: true };
 
+    var VIDEO_FORMATS = [
+        { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", detail: ".mp4 · H.264 universal" },
+        { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", detail: ".webm · VP8 web video" },
+        { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", detail: ".mkv · Matroska container" },
+        { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", detail: ".mov · QuickTime H.264" },
+        { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Animated clip" }
+    ];
+
+    var VIDEO_SOURCE_FORMATS = {
+        mp4: { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", kind: "video" },
+        webm: { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", kind: "video" },
+        mkv: { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", kind: "video" },
+        mov: { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", kind: "video" }
+    };
+
     var CATEGORY_CONFIG = {
         image: {
             id: "image",
@@ -120,12 +135,24 @@
             maxFileSizeLabel: MAX_MEDIA_FILE_SIZE_LABEL,
             accept: ".mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mkv,.mov,audio/*,video/mp4,video/webm,video/quicktime",
             formats: AUDIO_FORMATS
+        },
+        video: {
+            id: "video",
+            title: "Video Converter",
+            sourceLabel: "Source video",
+            singular: "video",
+            plural: "videos",
+            maxFileSizeBytes: MAX_MEDIA_FILE_SIZE_BYTES,
+            maxFileSizeLabel: MAX_MEDIA_FILE_SIZE_LABEL,
+            accept: ".mp4,.webm,.mkv,.mov,video/mp4,video/webm,video/quicktime,video/x-matroska",
+            formats: VIDEO_FORMATS
         }
     };
 
     var SPREADSHEET_EXT_SET = { ".xlsx": true, ".csv": true, ".tsv": true, ".json": true };
     var DOCUMENT_EXT_SET = { ".pdf": true, ".docx": true, ".md": true, ".markdown": true, ".txt": true };
     var AUDIO_EXT_SET = { ".mp3": true, ".wav": true, ".ogg": true, ".flac": true, ".m4a": true };
+    var VIDEO_EXT_SET = { ".mp4": true, ".webm": true, ".mkv": true, ".mov": true };
     var IMAGE_EXT_SET = { ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".bmp": true, ".avif": true, ".gif": true, ".tif": true, ".tiff": true };
 
     var nextQueueId = 1;
@@ -161,6 +188,13 @@
             bitrateKbps: 192,
             sampleRate: ""
         },
+        videoOptions: {
+            crf: 24,
+            maxHeight: "",
+            muteAudio: false,
+            gifFps: 12,
+            gifWidth: 480
+        },
         mediaProgress: null,
         mediaEngineStatus: "idle",
         isValidating: false,
@@ -195,6 +229,7 @@
         tabSpreadsheet: document.getElementById("jc-tab-spreadsheet"),
         tabDocument: document.getElementById("jc-tab-document"),
         tabAudio: document.getElementById("jc-tab-audio"),
+        tabVideo: document.getElementById("jc-tab-video"),
         headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceLabel: document.getElementById("jc-source-label"),
@@ -225,6 +260,8 @@
         audioTitle: document.getElementById("jc-audio-title"),
         audioSub: document.getElementById("jc-audio-sub"),
         audioPlayer: document.getElementById("jc-audio-player"),
+        videoStage: document.getElementById("jc-video-stage"),
+        videoPlayer: document.getElementById("jc-video-player"),
         batchStage: document.getElementById("jc-batch-stage"),
         queueList: document.getElementById("jc-queue-list"),
         dropScrim: document.getElementById("jc-drop-scrim"),
@@ -274,6 +311,14 @@
         audioBitrateGroup: document.getElementById("jc-audio-bitrate-group"),
         audioBitrate: document.getElementById("jc-audio-bitrate"),
         audioSampleRate: document.getElementById("jc-audio-samplerate"),
+        videoOptions: document.getElementById("jc-video-options"),
+        videoEncodeGroup: document.getElementById("jc-video-encode-group"),
+        videoCrf: document.getElementById("jc-video-crf"),
+        videoResolution: document.getElementById("jc-video-resolution"),
+        videoMute: document.getElementById("jc-video-mute"),
+        videoGifGroup: document.getElementById("jc-video-gif-group"),
+        gifFps: document.getElementById("jc-gif-fps"),
+        gifWidth: document.getElementById("jc-gif-width"),
         sourceSizeLabel: document.getElementById("jc-source-size-label"),
         sourceSizeValue: document.getElementById("jc-source-size-value"),
         outputSizeLabel: document.getElementById("jc-output-size-label"),
@@ -310,6 +355,14 @@
 
     function isAudioCategory() {
         return state.category === "audio";
+    }
+
+    function isVideoCategory() {
+        return state.category === "video";
+    }
+
+    function isMediaCategory() {
+        return state.category === "audio" || state.category === "video";
     }
 
     function formatMediaDuration(seconds) {
@@ -373,6 +426,10 @@
         if (audioFmt) {
             return { category: "audio", format: audioFmt };
         }
+        var videoFmt = findFormatById(id, "video");
+        if (videoFmt) {
+            return { category: "video", format: videoFmt };
+        }
         return null;
     }
 
@@ -385,6 +442,10 @@
             return null;
         }
         var ext = fileName.slice(dot).toLowerCase();
+        if (VIDEO_EXT_SET[ext]) {
+            // If user is already on Audio tab, keep them on Audio so they can extract audio from the video!
+            return state.category === "audio" ? "audio" : "video";
+        }
         if (AUDIO_EXT_SET[ext]) {
             return "audio";
         }
@@ -663,11 +724,16 @@
         state.documentOptions.pdfScale = 2;
         state.audioOptions.bitrateKbps = 192;
         state.audioOptions.sampleRate = "";
+        state.videoOptions.crf = 24;
+        state.videoOptions.maxHeight = "";
+        state.videoOptions.muteAudio = false;
+        state.videoOptions.gifFps = 12;
+        state.videoOptions.gifWidth = 480;
         state.mediaProgress = null;
     }
 
     function shouldIncludeSourceFormat() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
             return isBatchMode();
         }
         return Boolean(
@@ -748,7 +814,7 @@
     }
 
     function getResizeValidationError() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
             return null;
         }
         var rawW = String(state.utilities.resizeWidth || "").trim();
@@ -811,14 +877,14 @@
     }
 
     function hasActiveTransformForItem(item, target) {
-        if (!item || !target || isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
+        if (!item || !target || isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
             return false;
         }
         return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
     }
 
     function hasCustomUtilities() {
-        if (isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
             return false;
         }
         return state.utilities.quality !== DEFAULT_QUALITY ||
@@ -828,6 +894,18 @@
     }
 
     function buildConvertOptionsForItem(item, target) {
+        if (isVideoCategory()) {
+            var vidOpts = {
+                crf: state.videoOptions.crf,
+                muteAudio: state.videoOptions.muteAudio,
+                gifFps: state.videoOptions.gifFps,
+                gifWidth: state.videoOptions.gifWidth
+            };
+            if (state.videoOptions.maxHeight) {
+                vidOpts.maxHeight = Number(state.videoOptions.maxHeight);
+            }
+            return vidOpts;
+        }
         if (isAudioCategory()) {
             var audioOpts = { bitrateKbps: state.audioOptions.bitrateKbps };
             if (state.audioOptions.sampleRate) {
@@ -903,6 +981,45 @@
         }
 
         var engine = window.JestaConverterEngine;
+
+        if (isVideoCategory()) {
+            if (!engine || typeof engine.inspect !== "function") {
+                return Promise.reject({
+                    userMessage: "Local media engine is unavailable.",
+                    userHint: "Reload the page and try again."
+                });
+            }
+            return engine.inspect(file, signal, "video").then(function (info) {
+                var detected = info && info.formatId ? VIDEO_SOURCE_FORMATS[info.formatId] : null;
+                if (!detected) {
+                    throw {
+                        userMessage: "Unsupported or unrecognized video format.",
+                        userHint: "Choose a valid MP4, WebM, MKV, or MOV video file."
+                    };
+                }
+                return {
+                    id: "q-" + (nextQueueId++),
+                    file: file,
+                    name: file.name,
+                    size: file.size,
+                    format: detected,
+                    mediaKind: "video",
+                    mediaDurationSec: null,
+                    width: null,
+                    height: null,
+                    previewUrl: URL.createObjectURL(file),
+                    status: "ready",
+                    outputBlob: null,
+                    outputUrl: null,
+                    outputFileName: null,
+                    outputSizeBytes: null,
+                    outputWidth: null,
+                    outputHeight: null,
+                    durationMs: null,
+                    errorMessage: null
+                };
+            });
+        }
 
         if (isAudioCategory()) {
             if (!engine || typeof engine.inspect !== "function") {
@@ -1430,7 +1547,7 @@
                             });
                         });
                     }
-                    var onProgress = isAudioCategory()
+                    var onProgress = isMediaCategory()
                         ? function (ratio) {
                             state.mediaProgress = Math.round(ratio * 100);
                             if (state.isConverting) {
@@ -1438,7 +1555,7 @@
                             }
                         }
                         : null;
-                    state.mediaProgress = isAudioCategory() ? 0 : null;
+                    state.mediaProgress = isMediaCategory() ? 0 : null;
                     return engine.convert(item, currentTarget, signal, convertOptions, state.category, onProgress);
                 })
                 .then(function (result) {
@@ -1791,6 +1908,12 @@
             els.tabAudio.setAttribute("aria-selected", String(isAud));
             els.tabAudio.disabled = busy;
         }
+        if (els.tabVideo) {
+            var isVid = state.category === "video";
+            els.tabVideo.classList.toggle("jc-category-tab-active", isVid);
+            els.tabVideo.setAttribute("aria-selected", String(isVid));
+            els.tabVideo.disabled = busy;
+        }
         if (els.fileInput && els.fileInput.accept !== cfg.accept) {
             els.fileInput.accept = cfg.accept;
         }
@@ -2052,6 +2175,7 @@
         var isSheet = isSpreadsheetCategory();
         var isDoc = isDocumentCategory();
         var isAudio = isAudioCategory();
+        var isVideo = isVideoCategory();
         var single = getSingleItem();
         var singleIsDocImage = Boolean(isDoc && single && (single.format.id === "png" || single.format.id === "jpeg"));
         var batch = isBatchMode();
@@ -2081,31 +2205,31 @@
             els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && (!isSheet && !isAudio && (!isDoc || singleIsDocImage))));
+        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && (!isSheet && !isAudio && !isVideo && (!isDoc || singleIsDocImage))));
         els.dropWell.classList.toggle("jc-checkerboard-subtle", !staged);
         els.dropWell.classList.toggle("jc-well-idle", !staged);
-        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && (isSheet || isAudio || (isDoc && !singleIsDocImage))));
+        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && (isSheet || isAudio || isVideo || (isDoc && !singleIsDocImage))));
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
         if (state.isValidating && els.validatingHeading && els.validatingSub) {
-            if (!isSheet && !isDoc && !isAudio && state.engineStatus === "loading") {
+            if (!isSheet && !isDoc && !isAudio && !isVideo && state.engineStatus === "loading") {
                 els.validatingHeading.textContent = "Preparing local engine…";
                 els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
             } else if (state.validatingTotal > 1) {
                 els.validatingHeading.textContent = "Inspecting " + cfg.singular + " " + state.validatingIndex + " of " + state.validatingTotal + "…";
-                els.validatingSub.textContent = (isSheet || isDoc || isAudio)
+                els.validatingSub.textContent = (isSheet || isDoc || isAudio || isVideo)
                     ? "Verifying file signature and metadata locally."
                     : "Verifying file signatures and dimensions locally.";
             } else {
                 els.validatingHeading.textContent = "Inspecting file bytes…";
                 els.validatingSub.textContent = isSheet
                     ? "Checking file size and parsing spreadsheet structure locally."
-                    : (isDoc ? "Checking file signature and reading document locally." : (isAudio ? "Checking audio/video signature locally." : "Checking file size and verifying image signature locally."));
+                    : (isDoc ? "Checking file signature and reading document locally." : ((isAudio || isVideo) ? "Checking media signature locally." : "Checking file size and verifying image signature locally."));
             }
         }
 
-        var showImageProof = Boolean(single && (!isSheet && !isAudio && (!isDoc || singleIsDocImage)));
+        var showImageProof = Boolean(single && (!isSheet && !isAudio && !isVideo && (!isDoc || singleIsDocImage)));
         els.proofStage.hidden = state.isValidating || !showImageProof;
         if (els.tableStage) {
             els.tableStage.hidden = state.isValidating || !single || !isSheet;
@@ -2118,6 +2242,17 @@
             if ((!single || !isAudio) && els.audioPlayer && els.audioPlayer.src) {
                 els.audioPlayer.pause();
                 els.audioPlayer.removeAttribute("src");
+            }
+        }
+        if (els.videoStage) {
+            els.videoStage.hidden = state.isValidating || !single || !isVideo;
+            if (single && isVideo && !state.isValidating && els.videoPlayer) {
+                if (single.previewUrl && els.videoPlayer.src !== single.previewUrl) {
+                    els.videoPlayer.src = single.previewUrl;
+                }
+            } else if (els.videoPlayer && els.videoPlayer.src) {
+                els.videoPlayer.pause();
+                els.videoPlayer.removeAttribute("src");
             }
         }
         if (els.batchStage) {
@@ -2213,6 +2348,11 @@
             } else if (isAudio) {
                 els.metaKDimensions.textContent = "Duration";
                 els.metaDimensions.textContent = formatMediaDuration(single.mediaDurationSec);
+            } else if (isVideo) {
+                els.metaKDimensions.textContent = single.width && single.height ? "Resolution" : "Duration";
+                els.metaDimensions.textContent = single.width && single.height
+                    ? (single.width + "×" + single.height + (single.mediaDurationSec ? (" · " + formatMediaDuration(single.mediaDurationSec)) : ""))
+                    : formatMediaDuration(single.mediaDurationSec);
             } else {
                 els.metaKDimensions.textContent = "Dimensions";
                 els.metaDimensions.textContent = formatDimensions(single.width, single.height);
@@ -2387,8 +2527,8 @@
         var batch = isBatchMode();
         var busy = isBusy();
 
-        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory();
-        if (!staged || isSpreadsheetCategory() || isDocumentCategory() || isAudioCategory()) {
+        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory();
+        if (!staged || isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
             return;
         }
 
@@ -2601,6 +2741,52 @@
         }
     }
 
+    function renderVideoOptions() {
+        if (!els.videoOptions) {
+            return;
+        }
+        var staged = hasStagedFiles();
+        var busy = isBusy();
+
+        if (!staged || !isVideoCategory() || !state.selectedTarget) {
+            els.videoOptions.hidden = true;
+            return;
+        }
+
+        els.videoOptions.hidden = false;
+        var isGifTarget = state.selectedTarget.id === "gif";
+        if (els.videoEncodeGroup) {
+            els.videoEncodeGroup.hidden = isGifTarget;
+            if (!isGifTarget) {
+                if (els.videoCrf) {
+                    els.videoCrf.value = String(state.videoOptions.crf);
+                    els.videoCrf.disabled = busy;
+                }
+                if (els.videoResolution) {
+                    els.videoResolution.value = state.videoOptions.maxHeight || "";
+                    els.videoResolution.disabled = busy;
+                }
+                if (els.videoMute) {
+                    els.videoMute.checked = state.videoOptions.muteAudio;
+                    els.videoMute.disabled = busy;
+                }
+            }
+        }
+        if (els.videoGifGroup) {
+            els.videoGifGroup.hidden = !isGifTarget;
+            if (isGifTarget) {
+                if (els.gifFps) {
+                    els.gifFps.value = String(state.videoOptions.gifFps);
+                    els.gifFps.disabled = busy;
+                }
+                if (els.gifWidth) {
+                    els.gifWidth.value = String(state.videoOptions.gifWidth);
+                    els.gifWidth.disabled = busy;
+                }
+            }
+        }
+    }
+
     function renderComparisonAndStatus(stats, delta) {
         var staged = hasStagedFiles();
         var single = getSingleItem();
@@ -2643,10 +2829,10 @@
                 : "";
             els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
-            if (isAudioCategory() && state.mediaEngineStatus === "loading") {
+            if (isMediaCategory() && state.mediaEngineStatus === "loading") {
                 els.meterFill.style.width = "0%";
                 els.meterDetail.textContent = "Loading local FFmpeg engine (~31 MB, cached offline after first load)…";
-            } else if (isAudioCategory() && typeof state.mediaProgress === "number" && state.mediaProgress > 0) {
+            } else if (isMediaCategory() && typeof state.mediaProgress === "number" && state.mediaProgress > 0) {
                 els.meterFill.style.width = state.mediaProgress + "%";
                 els.meterFill.style.backgroundColor = "var(--jc-cobalt)";
                 els.meterDetail.textContent = (batch ? ("Transcoding " + state.convertingIndex + " of " + state.convertingTotal + " · ") : "Transcoding locally · ") + state.mediaProgress + "%";
@@ -2887,6 +3073,7 @@
         renderSpreadsheetOptions();
         renderDocumentOptions();
         renderAudioOptions();
+        renderVideoOptions();
         renderComparisonAndStatus(stats, delta);
         renderActions(stats);
     }
@@ -3135,6 +3322,76 @@
             });
         }
 
+        if (els.tabVideo) {
+            els.tabVideo.addEventListener("click", function () {
+                switchCategory("video");
+            });
+        }
+
+        if (els.videoCrf) {
+            els.videoCrf.addEventListener("change", function (event) {
+                if (isBusy()) return;
+                var val = parseInt(event.target.value, 10);
+                state.videoOptions.crf = isFinite(val) ? val : 24;
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.videoResolution) {
+            els.videoResolution.addEventListener("change", function (event) {
+                if (isBusy()) return;
+                state.videoOptions.maxHeight = event.target.value || "";
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.videoMute) {
+            els.videoMute.addEventListener("change", function (event) {
+                if (isBusy()) return;
+                state.videoOptions.muteAudio = Boolean(event.target.checked);
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.gifFps) {
+            els.gifFps.addEventListener("change", function (event) {
+                if (isBusy()) return;
+                var val = parseInt(event.target.value, 10);
+                state.videoOptions.gifFps = isFinite(val) ? val : 12;
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.gifWidth) {
+            els.gifWidth.addEventListener("change", function (event) {
+                if (isBusy()) return;
+                var val = parseInt(event.target.value, 10);
+                state.videoOptions.gifWidth = isFinite(val) ? val : 480;
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.videoPlayer) {
+            els.videoPlayer.addEventListener("loadedmetadata", function () {
+                var single = getSingleItem();
+                if (single && isVideoCategory()) {
+                    if (isFinite(els.videoPlayer.duration)) {
+                        single.mediaDurationSec = els.videoPlayer.duration;
+                    }
+                    if (els.videoPlayer.videoWidth && els.videoPlayer.videoHeight) {
+                        single.width = els.videoPlayer.videoWidth;
+                        single.height = els.videoPlayer.videoHeight;
+                    }
+                    renderDropWell(getBatchStats());
+                }
+            });
+        }
+
         if (els.audioBitrate) {
             els.audioBitrate.addEventListener("change", function (event) {
                 if (isBusy()) {
@@ -3286,7 +3543,7 @@
         }, "image");
         window.JestaConverterEngine.onStatusChange(function (status) {
             state.mediaEngineStatus = status;
-            if (isBusy() && isAudioCategory()) {
+            if (isBusy() && isMediaCategory()) {
                 render();
             }
         }, "audio");

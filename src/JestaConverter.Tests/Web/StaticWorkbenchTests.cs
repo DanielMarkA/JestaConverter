@@ -446,6 +446,33 @@ public class StaticWorkbenchTests
         Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", swJs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void VideoConverterAssets_AreWiredAcrossStaticUiAndMediaWorker()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
+        string workerJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media.worker.js"));
+        string coreJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media-core.mjs"));
+
+        Assert.Contains("id=\"jc-tab-video\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-video-stage\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-video-player\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-video-options\"", html, StringComparison.Ordinal);
+
+        Assert.Contains("VIDEO_TIMEOUT_MS", engineJs, StringComparison.Ordinal);
+        Assert.Contains("convertVideoWithCore", workerJs, StringComparison.Ordinal);
+        Assert.Contains("palettegen", coreJs, StringComparison.Ordinal);
+
+        foreach (string ext in new[] { ".mp4", ".webm", ".mkv", ".mov", ".gif" })
+        {
+            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+        }
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);

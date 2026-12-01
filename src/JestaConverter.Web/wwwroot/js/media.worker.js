@@ -1,5 +1,5 @@
 import createFFmpegCore from "./wasm/ffmpeg-core.mjs";
-import { inspectMedia, convertAudioWithCore } from "./media-core.mjs";
+import { inspectMedia, convertAudioWithCore, convertVideoWithCore, VIDEO_TARGET_FORMATS } from "./media-core.mjs";
 
 const FFMPEG_WASM_URL = "/js/wasm/ffmpeg-core.wasm";
 let corePromise = null;
@@ -59,7 +59,9 @@ self.addEventListener("message", async (event) => {
 
         if (msg.type === "convert") {
             const core = await ensureFfmpegCore();
-            const result = convertAudioWithCore(
+            const isVideoMode = msg.mediaMode === "video" || Boolean(VIDEO_TARGET_FORMATS[msg.targetFormatId]);
+            const convertFn = isVideoMode ? convertVideoWithCore : convertAudioWithCore;
+            const result = convertFn(
                 core,
                 bytes,
                 msg.fileName,

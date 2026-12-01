@@ -12,7 +12,8 @@
     var MAX_PDF_RENDER_PAGES = 50;
     var pdfJsModulePromise = null;
     var DEFAULT_TIMEOUT_MS = 60000; // 60 s mirroring Phase 5 ConversionTimeout
-    var MEDIA_TIMEOUT_MS = 180000; // 180 s for local FFmpeg transcoding
+    var MEDIA_TIMEOUT_MS = 180000; // 180 s for local FFmpeg audio transcoding
+    var VIDEO_TIMEOUT_MS = 300000; // 300 s for local FFmpeg video transcoding
 
     function createAbortError() {
         var err = new Error("Operation cancelled.");
@@ -238,6 +239,9 @@
     };
 
     function getChannel(category) {
+        if (category === "video") {
+            return channels.audio;
+        }
         return channels[category] || channels.image;
     }
 
@@ -271,7 +275,9 @@
         }
 
         var channel = getChannel(category);
-        var timeoutMs = category === "audio" ? MEDIA_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+        var timeoutMs = category === "video"
+            ? VIDEO_TIMEOUT_MS
+            : (category === "audio" ? MEDIA_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
         return readFileBuffer(stagedFile.file).then(function (buffer) {
             if (signal && signal.aborted) {
                 throw createAbortError();
@@ -282,6 +288,7 @@
                     bytes: buffer,
                     fileName: stagedFile.name || "",
                     targetFormatId: targetFormat.id,
+                    mediaMode: category,
                     options: options || null
                 },
                 [buffer],

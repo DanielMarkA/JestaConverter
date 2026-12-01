@@ -9,6 +9,14 @@ export const AUDIO_TARGET_FORMATS = {
     m4a: { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", lossy: true, detail: ".m4a · AAC audio" }
 };
 
+export const VIDEO_TARGET_FORMATS = {
+    mp4: { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", detail: ".mp4 · H.264 universal" },
+    webm: { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", detail: ".webm · VP8 web video" },
+    mkv: { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", detail: ".mkv · Matroska container" },
+    mov: { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", detail: ".mov · QuickTime H.264" },
+    gif: { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Animated clip" }
+};
+
 export const MEDIA_SOURCE_FORMATS = {
     mp3: { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", kind: "audio" },
     wav: { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", kind: "audio" },
@@ -92,6 +100,11 @@ export function detectMediaFormat(bytes, fileName) {
             return MEDIA_SOURCE_FORMATS.webm;
         }
         return MEDIA_SOURCE_FORMATS.mkv;
+    }
+
+    // GIF (for re-inspection of GIF output): GIF87a / GIF89a
+    if (bytes.length >= 6 && (readAscii(bytes, 0, 6) === "GIF89a" || readAscii(bytes, 0, 6) === "GIF87a")) {
+        return { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", kind: "image" };
     }
 
     return null;
@@ -218,6 +231,142 @@ export function convertAudioWithCore(core, bytes, fileName, targetFormatId, opti
                 "OutputTooLarge",
                 "Converted audio exceeded the 150 MB local safety limit.",
                 "Try a compressed format like MP3, OGG, or M4A."
+            );
+        }
+
+        const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - start;
+        return {
+            bytes: outBytes,
+            sourceFormatId: inspected.formatId,
+            sourceKind: inspected.kind,
+            targetFormatId: target.id,
+            mimeType: target.mimeType,
+            durationMs: Math.max(1, Math.round(elapsed))
+        };
+    } finally {
+        try { core.FS.unlink(inputPath); } catch {}
+        try { core.FS.unlink(outputPath); } catch {}
+        if (typeof core.setProgress === "function") {
+            core.setProgress(() => {});
+        }
+    }
+}
+
+export function buildVideoFfmpegArgs(inputPath, outputPath, targetFormatId, options = {}) {
+    const crfNum = Number(options && options.crf);
+    const crf = [18, 20, 24, 28, 30, 32].includes(crfNum) ? crfNum : 24;
+    const maxHeightNum = Number(options && options.maxHeight);
+    const maxHeight = [480, 720, 1080].includes(maxHeightNum) ? maxHeightNum : null;
+    const muteAudio = Boolean(options && options.muteAudio);
+
+    if (targetFormatId === "gif") {
+        const fpsNum = Number(options && options.gifFps);
+        const fps = [10, 12, 15, 20, 24].includes(fpsNum) ? fpsNum : 12;
+        const widthNum = Number(options && options.gifWidth);
+        const width = [320, 360, 480, 640].includes(widthNum) ? widthNum : 480;
+        const filter = `fps=${fps},scale='min(${width},iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`;
+        return ["-y", "-i", inputPath, "-an", "-vf", filter, outputPath];
+    }
+
+    const args = ["-y", "-i", inputPath];
+    if (maxHeight) {
+        args.push("-vf", `scale=-2:'min(ih,${maxHeight})'`);
+    }
+
+    if (targetFormatId === "mp4" || targetFormatId === "mov") {
+        args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", String(crf), "-pix_fmt", "yuv420p");
+        if (muteAudio) {
+            args.push("-an");
+        } else {
+            args.push("-c:a", "aac", "-b:a", "128k");
+        }
+        args.push("-movflags", "+faststart");
+    } else if (targetFormatId === "mkv") {
+        args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", String(crf), "-pix_fmt", "yuv420p");
+        if (muteAudio) {
+            args.push("-an");
+        } else {
+            args.push("-c:a", "aac", "-b:a", "128k");
+        }
+    } else if (targetFormatId === "webm") {
+        args.push("-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "5", "-crf", String(Math.max(10, crf)), "-b:v", "1M");
+        if (muteAudio) {
+            args.push("-an");
+        } else {
+            args.push("-c:a", "libvorbis", "-q:a", "5");
+        }
+    } else {
+        throw createEngineError("UnsupportedConversion", `Video target "${targetFormatId}" is not supported.`, null);
+    }
+
+    args.push(outputPath);
+    return args;
+}
+
+export function convertVideoWithCore(core, bytes, fileName, targetFormatId, options = {}, onProgress = null) {
+    const target = VIDEO_TARGET_FORMATS[targetFormatId];
+    if (!target) {
+        throw createEngineError(
+            "UnsupportedConversion",
+            `Target format "${targetFormatId}" is not supported.`,
+            "Choose MP4, WebM, MKV, MOV, or GIF."
+        );
+    }
+
+    const inspected = inspectMedia(bytes, fileName);
+    if (inspected.kind !== "video") {
+        throw createEngineError(
+            "UnsupportedFormat",
+            "Video conversion requires a video file (MP4, WebM, MKV, or MOV).",
+            "Switch to the Audio or Images tab for other file types."
+        );
+    }
+
+    const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const runTag = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    const inputPath = `in-${runTag}${MEDIA_SOURCE_FORMATS[inspected.formatId].extension}`;
+    const outputPath = `out-${runTag}${target.extension}`;
+
+    const logLines = [];
+    if (typeof core.setLogger === "function") {
+        core.setLogger(({ message }) => {
+            if (message) {
+                logLines.push(message);
+                if (logLines.length > 40) {
+                    logLines.shift();
+                }
+            }
+        });
+    }
+    if (typeof core.setProgress === "function") {
+        core.setProgress(({ progress }) => {
+            if (typeof onProgress === "function" && Number.isFinite(progress)) {
+                onProgress(Math.min(1, Math.max(0, progress)));
+            }
+        });
+    }
+
+    try {
+        core.FS.writeFile(inputPath, bytes);
+        const args = buildVideoFfmpegArgs(inputPath, outputPath, target.id, options);
+        const exitCode = core.exec(...args);
+        if (exitCode !== 0) {
+            throw createEngineError(
+                "ConversionFailed",
+                `FFmpeg failed to encode ${target.displayName} (exit code ${exitCode}).`,
+                "The source video may be damaged or use an unsupported codec."
+            );
+        }
+
+        const outBytes = core.FS.readFile(outputPath);
+        if (!outBytes || outBytes.byteLength === 0) {
+            throw createEngineError("ConversionFailed", "Video conversion produced empty output.", null);
+        }
+        if (outBytes.byteLength > MAX_MEDIA_OUTPUT_BYTES) {
+            throw createEngineError(
+                "OutputTooLarge",
+                "Converted video exceeded the 150 MB local safety limit.",
+                "Try a lower resolution or higher compression preset."
             );
         }
 

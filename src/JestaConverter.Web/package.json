@@ -10,7 +10,8 @@
     "wasm:verify": "node scripts/verify-wasm-matrix.mjs",
     "spreadsheet:verify": "node scripts/verify-spreadsheet-matrix.mjs",
     "document:verify": "node scripts/verify-document-matrix.mjs",
-    "audio:verify": "node scripts/verify-audio-matrix.mjs"
+    "audio:verify": "node scripts/verify-audio-matrix.mjs",
+    "video:verify": "node scripts/verify-video-matrix.mjs"
   },
   "keywords": [],
   "author": "",
