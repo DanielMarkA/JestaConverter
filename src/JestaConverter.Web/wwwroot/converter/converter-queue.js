@@ -1,7 +1,4 @@
-(function () {
-    "use strict";
-
-    window.createJestaConverterQueue = function (render, resetPicker) {
+export function createConverterQueue(render, resetPicker) {
         var caps = window.jestaCapabilities;
         if (!caps || !caps.LIMITS || typeof caps.getCategory !== "function" || typeof caps.getCategories !== "function") {
             throw new Error("JestaConverter: window.jestaCapabilities must be loaded before converter.js.");
@@ -1266,5 +1263,4 @@
             handleClear,
             getBatchStats
         };
-    };
-})();
+    }

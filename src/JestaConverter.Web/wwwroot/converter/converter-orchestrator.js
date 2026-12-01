@@ -1,7 +1,4 @@
-(function () {
-    "use strict";
-
-    window.createJestaConverterOrchestrator = function (queue, render, renderProgress, recordHistoryEntry) {
+export function createConverterOrchestrator(queue, render, renderProgress, recordHistoryEntry) {
         var {
             state,
             getCategoryConfig,
@@ -385,5 +382,4 @@
             handleCancelAll,
             handleCancelSingleItem
         };
-    };
-})();
+    }

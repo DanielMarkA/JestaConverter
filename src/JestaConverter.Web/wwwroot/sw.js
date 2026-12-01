@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v13`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 
 const PRECACHE_URLS = [
     "/",
@@ -20,6 +20,11 @@ const PRECACHE_URLS = [
     "/converter/converter-worker-channel.js",
     "/converter/converter-queue.js",
     "/converter/converter-orchestrator.js",
+    "/converter/converter-formatters.js",
+    "/converter/converter-queue-view.js",
+    "/converter/converter-format-picker.js",
+    "/converter/converter-options-panel.js",
+    "/converter/converter-status-view.js",
     "/history/history.css",
     "/history/history.js",
     "/settings/settings.css",

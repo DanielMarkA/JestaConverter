@@ -380,6 +380,8 @@ public class StaticWorkbenchTests
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
         string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string queueViewJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-queue-view.js"));
+        string statusViewJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-status-view.js"));
         string orchestratorJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-orchestrator.js"));
         string zipJsPath = Path.Combine(wwwroot, "js", "zip-builder.js");
         string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
@@ -392,21 +394,22 @@ public class StaticWorkbenchTests
         Assert.Contains("0x04034b50", zipJs, StringComparison.Ordinal);
         Assert.Contains("0x06054b50", zipJs, StringComparison.Ordinal);
 
-        // Multi-file input, queue table, and ZIP script wired in static converter HTML
+        // Multi-file input, queue table, ES module entry, and ZIP script wired in static converter HTML
         Assert.Contains("multiple", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-queue-table-wrap\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-queue-tbody\"", html, StringComparison.Ordinal);
         Assert.Contains("/js/zip-builder.js", html, StringComparison.Ordinal);
-        Assert.Contains("/converter/converter-queue.js", html, StringComparison.Ordinal);
-        Assert.Contains("/converter/converter-orchestrator.js", html, StringComparison.Ordinal);
+        Assert.Contains("<script type=\"module\" src=\"/converter/converter.js\"></script>", html, StringComparison.Ordinal);
+        Assert.Contains("./converter-queue.js", converterJs, StringComparison.Ordinal);
+        Assert.Contains("./converter-orchestrator.js", converterJs, StringComparison.Ordinal);
 
         // Service Worker precaches ZIP builder for offline batch downloads
         Assert.Contains("\"/js/zip-builder.js\"", swJs, StringComparison.Ordinal);
 
         // Converter & orchestrator support sequential queue, per-item cancel, cancel-all, and bounded ZIP creation
         Assert.Contains("JestaZipBuilder.packageOutputs", orchestratorJs, StringComparison.Ordinal);
-        Assert.Contains("handleCancelSingleItem", converterJs, StringComparison.Ordinal);
-        Assert.Contains("handleCancelAll", converterJs, StringComparison.Ordinal);
+        Assert.Contains("handleCancelSingleItem", queueViewJs, StringComparison.Ordinal);
+        Assert.Contains("handleCancelAll", statusViewJs, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -415,16 +418,16 @@ public class StaticWorkbenchTests
         string repoRoot = FindRepoRoot();
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
-        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string formatPickerJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-format-picker.js"));
         string queueJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-queue.js"));
         string converterCss = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.css"));
 
         // The empty queue renders the same 2-column target cards as a staged queue,
         // and clicking one pre-selects the target for the next added file.
-        Assert.Contains("var targets = staged ? state.compatibleTargets : cfg.targetFormats;", converterJs, StringComparison.Ordinal);
-        Assert.Contains("els.formatList.setAttribute(\"role\", \"radiogroup\");", converterJs, StringComparison.Ordinal);
+        Assert.Contains("const targets = staged ? state.compatibleTargets : cfg.targetFormats;", formatPickerJs, StringComparison.Ordinal);
+        Assert.Contains("els.formatList.setAttribute(\"role\", \"radiogroup\");", formatPickerJs, StringComparison.Ordinal);
         Assert.Contains("preferredTarget", queueJs, StringComparison.Ordinal);
-        Assert.DoesNotContain("jc-format-idle-chip", converterJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("jc-format-idle-chip", formatPickerJs, StringComparison.Ordinal);
         Assert.DoesNotContain("jc-format-idle-chip", converterCss, StringComparison.Ordinal);
     }
 

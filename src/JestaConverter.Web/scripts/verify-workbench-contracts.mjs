@@ -129,6 +129,20 @@ for (const page of ["index.html", "converter/index.html", "history/index.html", 
         assert.ok(precache.has(script), `${page} loads ${script}, missing from precache`);
     }
 }
+const moduleQueue = ["/converter/converter.js"];
+const visitedModules = new Set();
+while (moduleQueue.length > 0) {
+    const modUrl = moduleQueue.shift();
+    if (visitedModules.has(modUrl)) continue;
+    visitedModules.add(modUrl);
+    assert.ok(precache.has(modUrl), `ES module ${modUrl} is missing from precache`);
+    const modSource = text(modUrl.slice(1));
+    for (const [, spec] of modSource.matchAll(/import\s+[\s\S]*?\s+from\s+"(\.[^"]+)"/g)) {
+        const resolved = new URL(spec, `https://local.test${modUrl}`).pathname;
+        assertLocalAsset(resolved);
+        moduleQueue.push(resolved);
+    }
+}
 
 let blobReads = 0;
 let activeReads = 0;
