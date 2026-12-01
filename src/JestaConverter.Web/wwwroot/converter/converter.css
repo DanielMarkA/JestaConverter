@@ -1453,6 +1453,36 @@
     background-color: var(--jc-cobalt-tint);
 }
 
+/* Document text preview surface */
+.jc-doc-stage {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--jc-surface);
+    overflow: hidden;
+}
+
+.jc-doc-stage[hidden] {
+    display: none;
+}
+
+.jc-doc-preview {
+    flex: 1;
+    margin: 0;
+    padding: 16px 18px;
+    overflow: auto;
+    max-height: 440px;
+    font-family: var(--jc-font-mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--jc-ink-secondary);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .jc-sidebar,
     .jc-nav-link,

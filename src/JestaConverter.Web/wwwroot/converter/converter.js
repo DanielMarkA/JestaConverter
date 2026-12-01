@@ -26,6 +26,32 @@
         { id: "json", displayName: "JSON", extension: ".json", mimeType: "application/json;charset=utf-8", detail: ".json · Structured records" }
     ];
 
+    var DOCUMENT_FORMATS = [
+        { id: "pdf", displayName: "PDF", extension: ".pdf", mimeType: "application/pdf", detail: ".pdf · Portable document" },
+        { id: "html", displayName: "HTML", extension: ".html", mimeType: "text/html;charset=utf-8", detail: ".html · Standalone web page" },
+        { id: "txt", displayName: "TXT", extension: ".txt", mimeType: "text/plain;charset=utf-8", detail: ".txt · Plain text" },
+        { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · PDF pages as images" },
+        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · PDF pages as images" }
+    ];
+
+    var DOCUMENT_SOURCE_FORMATS = {
+        pdf: { id: "pdf", displayName: "PDF", extension: ".pdf", mimeType: "application/pdf" },
+        docx: { id: "docx", displayName: "DOCX", extension: ".docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+        md: { id: "md", displayName: "Markdown", extension: ".md", mimeType: "text/markdown;charset=utf-8" },
+        txt: { id: "txt", displayName: "TXT", extension: ".txt", mimeType: "text/plain;charset=utf-8" },
+        png: { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png" },
+        jpeg: { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg" }
+    };
+
+    var DOCUMENT_COMPATIBLE_TARGETS = {
+        pdf: ["png", "jpeg"],
+        docx: ["pdf", "html", "txt"],
+        md: ["pdf", "html", "txt"],
+        txt: ["pdf", "html"],
+        png: ["pdf"],
+        jpeg: ["pdf"]
+    };
+
     var CATEGORY_CONFIG = {
         image: {
             id: "image",
@@ -44,20 +70,30 @@
             plural: "spreadsheets",
             accept: ".xlsx,.csv,.tsv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,application/json",
             formats: SPREADSHEET_FORMATS
+        },
+        document: {
+            id: "document",
+            title: "Document Converter",
+            sourceLabel: "Source document",
+            singular: "document",
+            plural: "documents",
+            accept: ".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,image/png,image/jpeg",
+            formats: DOCUMENT_FORMATS
         }
     };
 
     var SPREADSHEET_EXT_SET = { ".xlsx": true, ".csv": true, ".tsv": true, ".json": true };
+    var DOCUMENT_EXT_SET = { ".pdf": true, ".docx": true, ".md": true, ".markdown": true, ".txt": true };
     var IMAGE_EXT_SET = { ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".bmp": true, ".avif": true, ".gif": true, ".tif": true, ".tiff": true };
 
     var nextQueueId = 1;
 
     var state = {
-        category: "image", // "image" | "spreadsheet"
+        category: "image", // "image" | "spreadsheet" | "document"
         mobileDrawerOpen: false,
         preferredTarget: null,
         retryFileName: null,
-        queue: [], // image or spreadsheet items
+        queue: [], // image, spreadsheet, or document items
         compatibleTargets: [],
         selectedTarget: null,
         utilities: {
@@ -74,6 +110,10 @@
             firstRowHeaders: true,
             prettyJson: true,
             outputSheetName: ""
+        },
+        documentOptions: {
+            pageSize: "a4",
+            pdfScale: 2
         },
         isValidating: false,
         validatingIndex: 0,
@@ -105,6 +145,7 @@
         categoryTabs: document.getElementById("jc-category-tabs"),
         tabImage: document.getElementById("jc-tab-image"),
         tabSpreadsheet: document.getElementById("jc-tab-spreadsheet"),
+        tabDocument: document.getElementById("jc-tab-document"),
         headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceLabel: document.getElementById("jc-source-label"),
@@ -127,6 +168,9 @@
         tableStage: document.getElementById("jc-table-stage"),
         tableCaption: document.getElementById("jc-table-caption"),
         previewTable: document.getElementById("jc-preview-table"),
+        docStage: document.getElementById("jc-doc-stage"),
+        docCaption: document.getElementById("jc-doc-caption"),
+        docPreview: document.getElementById("jc-doc-preview"),
         batchStage: document.getElementById("jc-batch-stage"),
         queueList: document.getElementById("jc-queue-list"),
         dropScrim: document.getElementById("jc-drop-scrim"),
@@ -167,6 +211,11 @@
         jsonPrettyToggle: document.getElementById("jc-json-pretty-toggle"),
         xlsxOptionsGroup: document.getElementById("jc-xlsx-options-group"),
         xlsxSheetName: document.getElementById("jc-xlsx-sheet-name"),
+        documentOptions: document.getElementById("jc-document-options"),
+        docPageSizeGroup: document.getElementById("jc-doc-page-size-group"),
+        docPageSize: document.getElementById("jc-doc-page-size"),
+        pdfScaleGroup: document.getElementById("jc-pdf-scale-group"),
+        pdfScale: document.getElementById("jc-pdf-scale"),
         sourceSizeLabel: document.getElementById("jc-source-size-label"),
         sourceSizeValue: document.getElementById("jc-source-size-value"),
         outputSizeLabel: document.getElementById("jc-output-size-label"),
@@ -195,6 +244,23 @@
 
     function isSpreadsheetCategory() {
         return state.category === "spreadsheet";
+    }
+
+    function isDocumentCategory() {
+        return state.category === "document";
+    }
+
+    function isAllStagedDocImages() {
+        if (!isDocumentCategory() || state.queue.length === 0) {
+            return false;
+        }
+        for (var i = 0; i < state.queue.length; i++) {
+            var fmtId = state.queue[i].format && state.queue[i].format.id;
+            if (fmtId !== "png" && fmtId !== "jpeg") {
+                return false;
+            }
+        }
+        return true;
     }
 
     function findFormatById(id, categoryOverride) {
@@ -227,6 +293,10 @@
         if (sheetFmt) {
             return { category: "spreadsheet", format: sheetFmt };
         }
+        var docFmt = findFormatById(id, "document");
+        if (docFmt) {
+            return { category: "document", format: docFmt };
+        }
         return null;
     }
 
@@ -239,6 +309,9 @@
             return null;
         }
         var ext = fileName.slice(dot).toLowerCase();
+        if (DOCUMENT_EXT_SET[ext]) {
+            return "document";
+        }
         if (SPREADSHEET_EXT_SET[ext]) {
             return "spreadsheet";
         }
@@ -507,10 +580,12 @@
         state.spreadsheetOptions.firstRowHeaders = true;
         state.spreadsheetOptions.prettyJson = true;
         state.spreadsheetOptions.outputSheetName = "";
+        state.documentOptions.pageSize = (single && (single.format.id === "png" || single.format.id === "jpeg")) ? "fit" : "a4";
+        state.documentOptions.pdfScale = 2;
     }
 
     function shouldIncludeSourceFormat() {
-        if (isSpreadsheetCategory()) {
+        if (isSpreadsheetCategory() || isDocumentCategory()) {
             return isBatchMode();
         }
         return Boolean(
@@ -524,6 +599,27 @@
     function computeCompatibleTargets() {
         if (!hasStagedFiles()) {
             return [];
+        }
+        if (isDocumentCategory()) {
+            // Compute intersection of allowed targets across staged documents, or union if mixed
+            var allowedSet = {};
+            if (isBatchMode()) {
+                for (var q = 0; q < state.queue.length; q++) {
+                    var qTargets = DOCUMENT_COMPATIBLE_TARGETS[state.queue[q].format.id] || [];
+                    for (var t = 0; t < qTargets.length; t++) {
+                        allowedSet[qTargets[t]] = true;
+                    }
+                }
+            } else {
+                var singleDoc = getSingleItem();
+                var singleTargets = DOCUMENT_COMPATIBLE_TARGETS[singleDoc.format.id] || [];
+                for (var s = 0; s < singleTargets.length; s++) {
+                    allowedSet[singleTargets[s]] = true;
+                }
+            }
+            return DOCUMENT_FORMATS.filter(function (f) {
+                return Boolean(allowedSet[f.id]);
+            });
         }
         var activeFormats = getActiveFormats();
         if (isBatchMode()) {
@@ -570,7 +666,7 @@
     }
 
     function getResizeValidationError() {
-        if (isSpreadsheetCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
+        if (isSpreadsheetCategory() || isDocumentCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
             return null;
         }
         var rawW = String(state.utilities.resizeWidth || "").trim();
@@ -633,14 +729,14 @@
     }
 
     function hasActiveTransformForItem(item, target) {
-        if (!item || !target || isSpreadsheetCategory()) {
+        if (!item || !target || isSpreadsheetCategory() || isDocumentCategory()) {
             return false;
         }
         return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
     }
 
     function hasCustomUtilities() {
-        if (isSpreadsheetCategory()) {
+        if (isSpreadsheetCategory() || isDocumentCategory()) {
             return false;
         }
         return state.utilities.quality !== DEFAULT_QUALITY ||
@@ -650,6 +746,12 @@
     }
 
     function buildConvertOptionsForItem(item, target) {
+        if (isDocumentCategory()) {
+            return {
+                pageSize: state.documentOptions.pageSize,
+                scale: state.documentOptions.pdfScale
+            };
+        }
         if (isSpreadsheetCategory()) {
             var sheetOpts = {
                 firstRowHeaders: state.spreadsheetOptions.firstRowHeaders,
@@ -710,6 +812,47 @@
         }
 
         var engine = window.JestaConverterEngine;
+
+        if (isDocumentCategory()) {
+            if (!engine || typeof engine.inspect !== "function") {
+                return Promise.reject({
+                    userMessage: "Local document engine is unavailable.",
+                    userHint: "Reload the page and try again."
+                });
+            }
+            return engine.inspect(file, signal, "document").then(function (info) {
+                var detected = info && info.formatId ? DOCUMENT_SOURCE_FORMATS[info.formatId] : null;
+                if (!detected) {
+                    throw {
+                        userMessage: "Unsupported or unrecognized document format.",
+                        userHint: "Choose a valid PDF, DOCX, Markdown (.md), TXT, PNG, or JPEG file."
+                    };
+                }
+                var isDocImage = detected.id === "png" || detected.id === "jpeg";
+                return {
+                    id: "q-" + (nextQueueId++),
+                    file: file,
+                    name: file.name,
+                    size: file.size,
+                    format: detected,
+                    width: null,
+                    height: null,
+                    pageCount: info.pageCount || null,
+                    wordCount: info.wordCount != null ? info.wordCount : null,
+                    previewText: info.previewText || null,
+                    previewUrl: isDocImage ? URL.createObjectURL(file) : null,
+                    status: "ready",
+                    outputBlob: null,
+                    outputUrl: null,
+                    outputFileName: null,
+                    outputSizeBytes: null,
+                    outputWidth: null,
+                    outputHeight: null,
+                    durationMs: null,
+                    errorMessage: null
+                };
+            });
+        }
 
         if (isSpreadsheetCategory()) {
             if (!engine || typeof engine.inspect !== "function") {
@@ -973,8 +1116,90 @@
         return baseName + suffix + targetFormat.extension;
     }
 
+    function handleCombinedImagesToPdf() {
+        var engine = window.JestaConverterEngine;
+        if (!engine || typeof engine.imagesToPdf !== "function") {
+            return;
+        }
+        revokeAllQueueOutputs();
+        state.errorMessage = null;
+        state.errorHint = null;
+        state.infoNotice = null;
+        state.isConverting = true;
+        state.convertingIndex = 1;
+        state.convertingTotal = state.queue.length;
+        state.convertingFileName = "combined.pdf";
+        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
+        var itemsToPack = state.queue.slice();
+        for (var i = 0; i < itemsToPack.length; i++) {
+            itemsToPack[i].status = "converting";
+        }
+        render();
+
+        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
+        var startedAt = performance.now();
+        var totalSource = itemsToPack.reduce(function (sum, it) { return sum + it.size; }, 0);
+        var outFileName = "jestaconverter-" + itemsToPack.length + "-pages.pdf";
+
+        engine.imagesToPdf(itemsToPack, { pageSize: state.documentOptions.pageSize }, signal)
+            .then(function (result) {
+                var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
+                var pdfUrl = URL.createObjectURL(result.blob);
+                for (var j = 0; j < itemsToPack.length; j++) {
+                    itemsToPack[j].status = "completed";
+                }
+                // Attach combined PDF to first item and batchZip so Download CTA points directly to the combined PDF
+                itemsToPack[0].outputBlob = result.blob;
+                itemsToPack[0].outputUrl = pdfUrl;
+                itemsToPack[0].outputFileName = outFileName;
+                itemsToPack[0].outputSizeBytes = result.blob.size;
+                itemsToPack[0].durationMs = durationMs;
+
+                state.batchZip = {
+                    url: pdfUrl,
+                    fileName: outFileName,
+                    count: itemsToPack.length,
+                    isCombinedPdf: true
+                };
+
+                recordHistoryEntry({
+                    sourceFileName: itemsToPack.length + " images",
+                    sourceFormatId: "images",
+                    sourceFormatName: itemsToPack.length + " images",
+                    targetFormatId: "pdf",
+                    targetFormatName: "PDF",
+                    width: null,
+                    height: null,
+                    sourceSizeBytes: totalSource,
+                    outputSizeBytes: result.blob.size,
+                    outputFileName: outFileName,
+                    durationMs: durationMs,
+                    status: "completed",
+                    outputBlob: result.blob
+                });
+            })
+            .catch(function (err) {
+                var cancelled = err && err.name === "AbortError";
+                for (var k = 0; k < itemsToPack.length; k++) {
+                    itemsToPack[k].status = cancelled ? "cancelled" : "failed";
+                }
+                state.errorMessage = cancelled ? "PDF creation was cancelled." : ((err && err.userMessage) || "Could not combine images into PDF.");
+                state.errorHint = cancelled ? null : ((err && err.userHint) || "Verify all staged files are valid PNG or JPEG images.");
+            })
+            .finally(function () {
+                state.isConverting = false;
+                state.activeAbortController = null;
+                state.batchCompletedRun = true;
+                render();
+            });
+    }
+
     function handleConvert() {
         if (!hasStagedFiles() || !state.selectedTarget || isBusy()) {
+            return;
+        }
+        if (isDocumentCategory() && isBatchMode() && isAllStagedDocImages() && state.selectedTarget.id === "pdf") {
+            handleCombinedImagesToPdf();
             return;
         }
         if (getResizeValidationError()) {
@@ -1019,8 +1244,16 @@
                 return;
             }
 
-            // In batch mode, skip items that are already in the target format when no transform is requested.
-            if (item.format.id === currentTarget.id && !hasActiveTransformForItem(item, currentTarget)) {
+            // In batch mode, skip items that are already in the target format (or unsupported pair in Documents) when no transform is requested.
+            if (isDocumentCategory()) {
+                var allowedForItem = DOCUMENT_COMPATIBLE_TARGETS[item.format.id] || [];
+                if (allowedForItem.indexOf(currentTarget.id) < 0) {
+                    item.status = "skipped";
+                    item.errorMessage = item.format.displayName + " → " + currentTarget.displayName + " unsupported";
+                    runNext(idx + 1);
+                    return;
+                }
+            } else if (item.format.id === currentTarget.id && !hasActiveTransformForItem(item, currentTarget)) {
                 item.status = "skipped";
                 item.errorMessage = "Already " + currentTarget.displayName;
                 runNext(idx + 1);
@@ -1039,6 +1272,34 @@
 
             Promise.resolve()
                 .then(function () {
+                    if (isDocumentCategory() && item.format.id === "pdf" && (currentTarget.id === "png" || currentTarget.id === "jpeg")) {
+                        return engine.renderPdfToImages(item.file, currentTarget, convertOptions, signal).then(function (pdfRes) {
+                            if (!pdfRes || !pdfRes.pages || pdfRes.pages.length === 0) {
+                                throw new Error("PDF rendering produced no pages.");
+                            }
+                            if (pdfRes.pages.length === 1) {
+                                var p0 = pdfRes.pages[0];
+                                return {
+                                    blob: p0.blob,
+                                    fileName: p0.fileName,
+                                    width: p0.width,
+                                    height: p0.height,
+                                    durationMs: pdfRes.durationMs
+                                };
+                            }
+                            var zipEntries = pdfRes.pages.map(function (pg) {
+                                return { name: pg.fileName, blob: pg.blob };
+                            });
+                            var baseDoc = item.name.replace(/\.[^.]+$/, "");
+                            return window.JestaZipBuilder.createZipBlob(zipEntries).then(function (zipBlob) {
+                                return {
+                                    blob: zipBlob,
+                                    fileName: baseDoc + "-" + pdfRes.pages.length + "-pages.zip",
+                                    durationMs: pdfRes.durationMs
+                                };
+                            });
+                        });
+                    }
                     return engine.convert(item, currentTarget, signal, convertOptions, state.category);
                 })
                 .then(function (result) {
@@ -1049,12 +1310,14 @@
                     var outputWidth = Number(result.width) || item.width;
                     var outputHeight = Number(result.height) || item.height;
                     var isSameFmt = item.format.id === currentTarget.id;
-                    var outputFileName = buildOutputFileName(item.name, currentTarget, {
-                        sameFormat: isSameFmt,
-                        resized: Boolean(outputWidth && item.width && (outputWidth !== item.width || outputHeight !== item.height)),
-                        width: outputWidth,
-                        height: outputHeight
-                    });
+                    var outputFileName = (isDocumentCategory() && result.fileName)
+                        ? result.fileName
+                        : buildOutputFileName(item.name, currentTarget, {
+                            sameFormat: isSameFmt,
+                            resized: Boolean(outputWidth && item.width && (outputWidth !== item.width || outputHeight !== item.height)),
+                            width: outputWidth,
+                            height: outputHeight
+                        });
                     var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
 
                     item.status = "completed";
@@ -1377,6 +1640,12 @@
             els.tabSpreadsheet.setAttribute("aria-selected", String(isSheet));
             els.tabSpreadsheet.disabled = busy;
         }
+        if (els.tabDocument) {
+            var isDoc = state.category === "document";
+            els.tabDocument.classList.toggle("jc-category-tab-active", isDoc);
+            els.tabDocument.setAttribute("aria-selected", String(isDoc));
+            els.tabDocument.disabled = busy;
+        }
         if (els.fileInput && els.fileInput.accept !== cfg.accept) {
             els.fileInput.accept = cfg.accept;
         }
@@ -1458,6 +1727,21 @@
         els.previewTable.appendChild(tbody);
     }
 
+    function renderDocPreview(single) {
+        if (!els.docPreview || !els.docCaption || !single) {
+            return;
+        }
+        if (single.format.id === "pdf") {
+            els.docCaption.textContent = "PDF · " + (single.pageCount || 1) + ((single.pageCount || 1) === 1 ? " page" : " pages");
+            els.docPreview.textContent = (single.previewText || "PDF ready to render to page images.") +
+                "\n\nSelect PNG or JPEG on the right to render every page locally in your browser.";
+        } else {
+            var wc = single.wordCount != null ? (single.wordCount.toLocaleString() + " words") : "";
+            els.docCaption.textContent = single.format.displayName + (wc ? " · " + wc : "") + " · Text preview";
+            els.docPreview.textContent = single.previewText || "(Empty document)";
+        }
+    }
+
     function renderQueueList() {
         if (!els.queueList) {
             return;
@@ -1503,14 +1787,21 @@
 
             var metaEl = document.createElement("div");
             metaEl.className = "jc-queue-meta jc-mono";
-            var dimPart = isSpreadsheetCategory()
-                ? ((item.rowCount || 0) + "×" + (item.columnCount || 0) + " cells")
-                : (item.width + "×" + item.height);
             var metaParts = [
                 item.format.displayName,
-                formatBytes(item.size),
-                dimPart
+                formatBytes(item.size)
             ];
+            if (isSpreadsheetCategory()) {
+                metaParts.push((item.rowCount || 0) + "×" + (item.columnCount || 0) + " cells");
+            } else if (isDocumentCategory()) {
+                if (item.pageCount) {
+                    metaParts.push(item.pageCount + (item.pageCount === 1 ? " page" : " pages"));
+                } else if (item.wordCount != null) {
+                    metaParts.push(item.wordCount.toLocaleString() + " words");
+                }
+            } else if (item.width && item.height) {
+                metaParts.push(item.width + "×" + item.height);
+            }
             if (item.status === "completed" && item.outputSizeBytes != null) {
                 var itemDelta = computeDelta(item.size, item.outputSizeBytes);
                 metaParts.push("→ " + formatBytes(item.outputSizeBytes) + (itemDelta ? " (" + itemDelta.badgeLabel + ")" : ""));
@@ -1593,7 +1884,9 @@
     function renderDropWell(stats) {
         var cfg = getCategoryConfig();
         var isSheet = isSpreadsheetCategory();
+        var isDoc = isDocumentCategory();
         var single = getSingleItem();
+        var singleIsDocImage = Boolean(isDoc && single && (single.format.id === "png" || single.format.id === "jpeg"));
         var batch = isBatchMode();
         var staged = hasStagedFiles();
         var busy = isBusy();
@@ -1621,33 +1914,37 @@
             els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && !isSheet));
+        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && (!isSheet && (!isDoc || singleIsDocImage))));
         els.dropWell.classList.toggle("jc-checkerboard-subtle", !staged);
         els.dropWell.classList.toggle("jc-well-idle", !staged);
-        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && isSheet));
+        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && (isSheet || (isDoc && !singleIsDocImage))));
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
         if (state.isValidating && els.validatingHeading && els.validatingSub) {
-            if (!isSheet && state.engineStatus === "loading") {
+            if (!isSheet && !isDoc && state.engineStatus === "loading") {
                 els.validatingHeading.textContent = "Preparing local engine…";
                 els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
             } else if (state.validatingTotal > 1) {
                 els.validatingHeading.textContent = "Inspecting " + cfg.singular + " " + state.validatingIndex + " of " + state.validatingTotal + "…";
-                els.validatingSub.textContent = isSheet
+                els.validatingSub.textContent = (isSheet || isDoc)
                     ? "Parsing structure and verifying format locally."
                     : "Verifying file signatures and dimensions locally.";
             } else {
                 els.validatingHeading.textContent = "Inspecting file bytes…";
                 els.validatingSub.textContent = isSheet
                     ? "Checking file size and parsing spreadsheet structure locally."
-                    : "Checking file size and verifying image signature locally.";
+                    : (isDoc ? "Checking file signature and reading document locally." : "Checking file size and verifying image signature locally.");
             }
         }
 
-        els.proofStage.hidden = state.isValidating || !single || isSheet;
+        var showImageProof = Boolean(single && (!isSheet && (!isDoc || singleIsDocImage)));
+        els.proofStage.hidden = state.isValidating || !showImageProof;
         if (els.tableStage) {
             els.tableStage.hidden = state.isValidating || !single || !isSheet;
+        }
+        if (els.docStage) {
+            els.docStage.hidden = state.isValidating || !single || !isDoc || singleIsDocImage;
         }
         if (els.batchStage) {
             els.batchStage.hidden = state.isValidating || !batch;
@@ -1660,19 +1957,24 @@
 
         els.dropHeading.textContent = state.dragDepth > 0
             ? "Release to inspect " + cfg.plural
-            : "Drop one or more " + cfg.plural + " to convert";
+            : (isDoc ? "Drop PDF, DOCX, Markdown, TXT, or images" : "Drop one or more " + cfg.plural + " to convert");
 
         if (els.idleChip) {
             els.idleChip.textContent = "Choose " + cfg.plural;
         }
 
-        if (single && !isSheet && !state.isValidating) {
+        if (showImageProof && !state.isValidating) {
             if (els.proofImg.src !== single.previewUrl) {
                 els.proofImg.src = single.previewUrl;
             }
             els.proofImg.alt = "Preview of " + single.name;
-            els.proofImg.width = single.width;
-            els.proofImg.height = single.height;
+            if (single.width && single.height) {
+                els.proofImg.width = single.width;
+                els.proofImg.height = single.height;
+            } else {
+                els.proofImg.removeAttribute("width");
+                els.proofImg.removeAttribute("height");
+            }
         } else {
             els.proofImg.removeAttribute("src");
             els.proofImg.alt = "";
@@ -1680,6 +1982,10 @@
 
         if (single && isSheet && !state.isValidating) {
             renderTablePreview(single);
+        }
+
+        if (single && isDoc && !singleIsDocImage && !state.isValidating) {
+            renderDocPreview(single);
         }
 
         if (batch && !state.isValidating) {
@@ -1710,7 +2016,7 @@
             els.metaFile.title = single.name;
             els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
 
-            els.metaKSignature.textContent = isSheet ? "Format" : "Byte signature";
+            els.metaKSignature.textContent = (isSheet || isDoc) ? "Format" : "Byte signature";
             els.metaSignature.textContent = single.format.displayName + " (Verified)";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
 
@@ -1718,10 +2024,18 @@
             els.metaSize.textContent = formatBytes(single.size);
             els.metaSize.className = "jc-meta-v jc-mono";
 
-            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : "Dimensions";
-            els.metaDimensions.textContent = isSheet
-                ? (single.rowCount.toLocaleString() + " × " + single.columnCount.toLocaleString())
-                : formatDimensions(single.width, single.height);
+            if (isSheet) {
+                els.metaKDimensions.textContent = "Rows × Cols";
+                els.metaDimensions.textContent = single.rowCount.toLocaleString() + " × " + single.columnCount.toLocaleString();
+            } else if (isDoc) {
+                els.metaKDimensions.textContent = single.pageCount ? "Pages" : "Words";
+                els.metaDimensions.textContent = single.pageCount
+                    ? (single.pageCount + (single.pageCount === 1 ? " page" : " pages"))
+                    : (single.wordCount != null ? single.wordCount.toLocaleString() : "—");
+            } else {
+                els.metaKDimensions.textContent = "Dimensions";
+                els.metaDimensions.textContent = formatDimensions(single.width, single.height);
+            }
             els.metaDimensions.className = "jc-meta-v jc-mono";
         } else {
             els.metaKFile.textContent = "File";
@@ -1729,7 +2043,7 @@
             els.metaFile.title = "";
             els.metaFile.className = "jc-meta-v jc-truncate jc-meta-muted";
 
-            els.metaKSignature.textContent = isSheet ? "Format" : "Byte signature";
+            els.metaKSignature.textContent = (isSheet || isDoc) ? "Format" : "Byte signature";
             els.metaSignature.textContent = "—";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-muted";
 
@@ -1737,7 +2051,7 @@
             els.metaSize.textContent = "—";
             els.metaSize.className = "jc-meta-v jc-mono jc-meta-muted";
 
-            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : "Dimensions";
+            els.metaKDimensions.textContent = isSheet ? "Rows × Cols" : (isDoc ? "Length" : "Dimensions");
             els.metaDimensions.textContent = "—";
             els.metaDimensions.className = "jc-meta-v jc-mono jc-meta-muted";
         }
@@ -1892,8 +2206,8 @@
         var batch = isBatchMode();
         var busy = isBusy();
 
-        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory();
-        if (!staged || isSpreadsheetCategory()) {
+        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory();
+        if (!staged || isSpreadsheetCategory() || isDocumentCategory()) {
             return;
         }
 
@@ -2026,6 +2340,55 @@
                     els.xlsxSheetName.value = state.spreadsheetOptions.outputSheetName;
                 }
                 els.xlsxSheetName.disabled = busy;
+            }
+        }
+    }
+
+    function renderDocumentOptions() {
+        if (!els.documentOptions) {
+            return;
+        }
+        var staged = hasStagedFiles();
+        var busy = isBusy();
+
+        if (!staged || !isDocumentCategory() || !state.selectedTarget) {
+            els.documentOptions.hidden = true;
+            return;
+        }
+
+        var isTargetPdf = state.selectedTarget.id === "pdf";
+        var isPdfToImg = (state.selectedTarget.id === "png" || state.selectedTarget.id === "jpeg") &&
+            state.queue.some(function (q) { return q.format.id === "pdf"; });
+
+        var showSection = isTargetPdf || isPdfToImg;
+        els.documentOptions.hidden = !showSection;
+        if (!showSection) {
+            return;
+        }
+
+        if (els.docPageSizeGroup && els.docPageSize) {
+            els.docPageSizeGroup.hidden = !isTargetPdf;
+            if (isTargetPdf) {
+                var hasImageSource = state.queue.some(function (q) {
+                    return q.format.id === "png" || q.format.id === "jpeg";
+                });
+                var fitOption = els.docPageSize.querySelector('option[value="fit"]');
+                if (fitOption) {
+                    fitOption.hidden = !hasImageSource;
+                }
+                if (!hasImageSource && state.documentOptions.pageSize === "fit") {
+                    state.documentOptions.pageSize = "a4";
+                }
+                els.docPageSize.value = state.documentOptions.pageSize;
+                els.docPageSize.disabled = busy;
+            }
+        }
+
+        if (els.pdfScaleGroup && els.pdfScale) {
+            els.pdfScaleGroup.hidden = !isPdfToImg;
+            if (isPdfToImg) {
+                els.pdfScale.value = String(state.documentOptions.pdfScale);
+                els.pdfScale.disabled = busy;
             }
         }
     }
@@ -2258,7 +2621,9 @@
             if (batch && state.batchZip && state.batchZip.url) {
                 els.downloadLink.href = state.batchZip.url;
                 els.downloadLink.download = state.batchZip.fileName;
-                els.downloadLabel.textContent = "Download all as ZIP (" + state.batchZip.count + ")";
+                els.downloadLabel.textContent = state.batchZip.isCombinedPdf
+                    ? ("Download " + state.batchZip.fileName)
+                    : ("Download all as ZIP (" + state.batchZip.count + ")");
             } else {
                 var firstDone = state.queue.find(function (q) { return q.status === "completed" && q.outputUrl; });
                 if (firstDone) {
@@ -2277,7 +2642,9 @@
             );
             var cfg = getCategoryConfig();
             els.convertBtn.disabled = !canConvert;
-            if (batch && state.selectedTarget) {
+            if (isDocumentCategory() && batch && isAllStagedDocImages() && state.selectedTarget && state.selectedTarget.id === "pdf") {
+                els.convertBtnLabel.textContent = "Combine " + stats.totalCount + " images into PDF";
+            } else if (batch && state.selectedTarget) {
                 els.convertBtnLabel.textContent = "Convert " + stats.totalCount + " " + cfg.plural + " to " + state.selectedTarget.displayName;
             } else if (single && state.selectedTarget) {
                 els.convertBtnLabel.textContent = isSameFormatSingle()
@@ -2301,6 +2668,7 @@
         renderFormatSelector();
         renderUtilities();
         renderSpreadsheetOptions();
+        renderDocumentOptions();
         renderComparisonAndStatus(stats, delta);
         renderActions(stats);
     }
@@ -2534,6 +2902,35 @@
         if (els.tabSpreadsheet) {
             els.tabSpreadsheet.addEventListener("click", function () {
                 switchCategory("spreadsheet");
+            });
+        }
+
+        if (els.tabDocument) {
+            els.tabDocument.addEventListener("click", function () {
+                switchCategory("document");
+            });
+        }
+
+        if (els.docPageSize) {
+            els.docPageSize.addEventListener("change", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                state.documentOptions.pageSize = event.target.value || "a4";
+                clearLastResultOnOptionChange();
+                render();
+            });
+        }
+
+        if (els.pdfScale) {
+            els.pdfScale.addEventListener("change", function (event) {
+                if (isBusy()) {
+                    return;
+                }
+                var parsed = Number(event.target.value);
+                state.documentOptions.pdfScale = isFinite(parsed) ? parsed : 2;
+                clearLastResultOnOptionChange();
+                render();
             });
         }
 

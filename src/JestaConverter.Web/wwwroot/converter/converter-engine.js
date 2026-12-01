@@ -3,8 +3,13 @@
 
     var WORKER_URLS = {
         image: "/js/converter.worker.js",
-        spreadsheet: "/js/spreadsheet.worker.js"
+        spreadsheet: "/js/spreadsheet.worker.js",
+        document: "/js/document.worker.js"
     };
+    var PDFJS_MODULE_URL = "/js/vendor/pdf.min.mjs";
+    var PDFJS_WORKER_URL = "/js/vendor/pdf.worker.min.mjs";
+    var MAX_PDF_RENDER_PAGES = 50;
+    var pdfJsModulePromise = null;
     var DEFAULT_TIMEOUT_MS = 60000; // 60 s mirroring Phase 5 ConversionTimeout
 
     function createAbortError() {
@@ -214,7 +219,8 @@
 
     var channels = {
         image: createWorkerChannel(WORKER_URLS.image),
-        spreadsheet: createWorkerChannel(WORKER_URLS.spreadsheet)
+        spreadsheet: createWorkerChannel(WORKER_URLS.spreadsheet),
+        document: createWorkerChannel(WORKER_URLS.document)
     };
 
     function getChannel(category) {
@@ -282,6 +288,160 @@
         });
     }
 
+    function loadPdfJs() {
+        if (!pdfJsModulePromise) {
+            pdfJsModulePromise = import(PDFJS_MODULE_URL).then(function (mod) {
+                if (mod && mod.GlobalWorkerOptions) {
+                    mod.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+                }
+                return mod;
+            });
+        }
+        return pdfJsModulePromise;
+    }
+
+    function canvasToBlob(canvas, mimeType, quality) {
+        return new Promise(function (resolve, reject) {
+            canvas.toBlob(function (blob) {
+                if (blob) {
+                    resolve(blob);
+                } else {
+                    reject(new Error("Could not encode rendered PDF page."));
+                }
+            }, mimeType, quality);
+        });
+    }
+
+    function renderPdfToImages(file, targetFormat, options, signal) {
+        if (signal && signal.aborted) {
+            return Promise.reject(createAbortError());
+        }
+
+        var startedAt = performance.now();
+        var scale = (options && Number(options.scale)) || 2;
+        scale = Math.min(3, Math.max(1, scale));
+        var quality = (options && Number(options.quality)) ? (Number(options.quality) / 100) : 0.9;
+        var mimeType = targetFormat.mimeType || "image/png";
+        var ext = targetFormat.extension || ".png";
+        var baseName = file.name ? file.name.replace(/\.[^.]+$/, "") : "document";
+
+        return Promise.all([readFileBuffer(file), loadPdfJs()]).then(function (pair) {
+            if (signal && signal.aborted) {
+                throw createAbortError();
+            }
+            var buffer = pair[0];
+            var pdfjsLib = pair[1];
+            var loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
+            return loadingTask.promise;
+        }).then(function (pdfDoc) {
+            var totalPages = pdfDoc.numPages || 0;
+            if (totalPages <= 0) {
+                var emptyErr = new Error("PDF has no pages.");
+                emptyErr.userMessage = "This PDF contains no pages to render.";
+                throw emptyErr;
+            }
+            if (totalPages > MAX_PDF_RENDER_PAGES) {
+                var limitErr = new Error("PDF exceeds page limit.");
+                limitErr.userMessage = "This PDF has " + totalPages + " pages, exceeding the " + MAX_PDF_RENDER_PAGES + "-page browser render limit.";
+                limitErr.userHint = "Split the PDF into smaller sections before rendering to images.";
+                throw limitErr;
+            }
+
+            var renderedPages = [];
+            var chain = Promise.resolve();
+
+            for (var p = 1; p <= totalPages; p++) {
+                (function (pageNum) {
+                    chain = chain.then(function () {
+                        if (signal && signal.aborted) {
+                            throw createAbortError();
+                        }
+                        return pdfDoc.getPage(pageNum).then(function (page) {
+                            var viewport = page.getViewport({ scale: scale });
+                            var canvas = document.createElement("canvas");
+                            canvas.width = Math.max(1, Math.round(viewport.width));
+                            canvas.height = Math.max(1, Math.round(viewport.height));
+                            var ctx = canvas.getContext("2d", { alpha: mimeType === "image/png" });
+                            if (mimeType === "image/jpeg") {
+                                ctx.fillStyle = "#ffffff";
+                                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                            }
+                            return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+                                return canvasToBlob(canvas, mimeType, mimeType === "image/jpeg" ? quality : undefined);
+                            }).then(function (blob) {
+                                // Free canvas memory immediately after encoding
+                                canvas.width = 0;
+                                canvas.height = 0;
+                                var pageName = totalPages === 1
+                                    ? (baseName + ext)
+                                    : (baseName + "-page-" + String(pageNum).padStart(String(totalPages).length, "0") + ext);
+                                renderedPages.push({
+                                    pageNumber: pageNum,
+                                    fileName: pageName,
+                                    blob: blob,
+                                    width: Math.round(viewport.width),
+                                    height: Math.round(viewport.height)
+                                });
+                            });
+                        });
+                    });
+                })(p);
+            }
+
+            return chain.then(function () {
+                if (typeof pdfDoc.destroy === "function") {
+                    try {
+                        pdfDoc.destroy();
+                    } catch (e) {
+                    }
+                }
+                return {
+                    pages: renderedPages,
+                    pageCount: renderedPages.length,
+                    durationMs: Math.max(1, Math.round(performance.now() - startedAt))
+                };
+            });
+        });
+    }
+
+    function imagesToPdf(files, options, signal) {
+        if (signal && signal.aborted) {
+            return Promise.reject(createAbortError());
+        }
+        var channel = getChannel("document");
+        var readPromises = files.map(function (item) {
+            var rawFile = item.file || item;
+            var name = item.name || rawFile.name || "image";
+            return readFileBuffer(rawFile).then(function (buffer) {
+                return { name: name, bytes: buffer };
+            });
+        });
+
+        return Promise.all(readPromises).then(function (loaded) {
+            if (signal && signal.aborted) {
+                throw createAbortError();
+            }
+            var transferables = loaded.map(function (item) { return item.bytes; });
+            return channel.send(
+                {
+                    type: "images-to-pdf",
+                    images: loaded,
+                    options: options || {}
+                },
+                transferables,
+                signal,
+                DEFAULT_TIMEOUT_MS
+            );
+        }).then(function (result) {
+            var blob = new Blob([result.bytes], { type: "application/pdf" });
+            return {
+                blob: blob,
+                pageCount: result.pageCount,
+                durationMs: result.durationMs
+            };
+        });
+    }
+
     function onStatusChange(listener, category) {
         return getChannel(category).onStatusChange(listener);
     }
@@ -308,6 +468,8 @@
     window.JestaConverterEngine = {
         inspect: inspect,
         convert: convert,
+        renderPdfToImages: renderPdfToImages,
+        imagesToPdf: imagesToPdf,
         onStatusChange: onStatusChange,
         getStatus: getStatus,
         terminate: terminate

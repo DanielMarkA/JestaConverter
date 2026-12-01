@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 
 const PRECACHE_URLS = [
     "/converter",
@@ -17,7 +17,12 @@ const PRECACHE_URLS = [
     "/js/converter.worker.js",
     "/js/spreadsheet.worker.js",
     "/js/spreadsheet-core.mjs",
+    "/js/document.worker.js",
+    "/js/document-core.mjs",
     "/js/vendor/fflate.mjs",
+    "/js/vendor/pdf-lib.mjs",
+    "/js/vendor/pdf.min.mjs",
+    "/js/vendor/pdf.worker.min.mjs",
     "/js/wasm/magick-wasm.js",
     "/js/wasm/magick.wasm",
     "/fonts/work-sans-latin.woff2",

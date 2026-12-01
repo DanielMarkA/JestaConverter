@@ -359,6 +359,51 @@ public class StaticWorkbenchTests
         Assert.Contains("\"/js/vendor/fflate.mjs\"", swJs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void DocumentConverterAssets_AreWiredAcrossStaticUiWorkerAndServiceWorker()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
+        string workerPath = Path.Combine(wwwroot, "js", "document.worker.js");
+        string corePath = Path.Combine(wwwroot, "js", "document-core.mjs");
+        string pdfLibPath = Path.Combine(wwwroot, "js", "vendor", "pdf-lib.mjs");
+        string pdfJsPath = Path.Combine(wwwroot, "js", "vendor", "pdf.min.mjs");
+        string pdfJsWorkerPath = Path.Combine(wwwroot, "js", "vendor", "pdf.worker.min.mjs");
+        string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
+
+        foreach (string assetPath in new[] { workerPath, corePath, pdfLibPath, pdfJsPath, pdfJsWorkerPath })
+        {
+            Assert.True(File.Exists(assetPath), $"Expected document asset at {assetPath}");
+            Assert.True(new FileInfo(assetPath).Length > 0, $"Expected non-empty asset at {assetPath}");
+        }
+
+        string workerJs = File.ReadAllText(workerPath);
+        Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("./document-core.mjs", workerJs, StringComparison.Ordinal);
+
+        Assert.Contains("id=\"jc-tab-document\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-doc-stage\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-document-options\"", html, StringComparison.Ordinal);
+
+        Assert.Contains("/js/document.worker.js", engineJs, StringComparison.Ordinal);
+        Assert.Contains("/js/vendor/pdf.min.mjs", engineJs, StringComparison.Ordinal);
+        Assert.Contains("/js/vendor/pdf.worker.min.mjs", engineJs, StringComparison.Ordinal);
+        Assert.Contains("renderPdfToImages", engineJs, StringComparison.Ordinal);
+        Assert.Contains("imagesToPdf", engineJs, StringComparison.Ordinal);
+        Assert.Contains("handleCombinedImagesToPdf", converterJs, StringComparison.Ordinal);
+
+        Assert.Contains("\"/js/document.worker.js\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/js/document-core.mjs\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/js/vendor/pdf-lib.mjs\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/js/vendor/pdf.min.mjs\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/js/vendor/pdf.worker.min.mjs\"", swJs, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);

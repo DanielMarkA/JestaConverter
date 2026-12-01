@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Converter — JestaConverter</title>
-    <meta name="description" content="Convert PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF images and XLSX, CSV, TSV, JSON spreadsheets locally in your browser with zero uploads." />
+    <meta name="description" content="Convert images, spreadsheets (XLSX, CSV, TSV, JSON), and documents (PDF, DOCX, Markdown, TXT) locally in your browser with zero uploads." />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/converter/converter.css" />
@@ -164,6 +164,14 @@
                                     data-category="spreadsheet">
                                 Spreadsheets
                             </button>
+                            <button type="button"
+                                    class="jc-category-tab"
+                                    id="jc-tab-document"
+                                    role="tab"
+                                    aria-selected="false"
+                                    data-category="document">
+                                Documents
+                            </button>
                         </div>
                     </div>
 
@@ -244,6 +252,14 @@
                                 <div class="jc-table-scroll">
                                     <table class="jc-preview-table" id="jc-preview-table"></table>
                                 </div>
+                            </div>
+
+                            <!-- Staged single-document text/info preview -->
+                            <div class="jc-doc-stage" id="jc-doc-stage" hidden>
+                                <div class="jc-table-bar">
+                                    <span class="jc-mono jc-table-caption" id="jc-doc-caption"></span>
+                                </div>
+                                <pre class="jc-doc-preview" id="jc-doc-preview"></pre>
                             </div>
 
                             <!-- Staged batch queue list -->
@@ -430,6 +446,35 @@
                                                class="jc-num-input"
                                                maxlength="31"
                                                placeholder="Sheet1" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Document options (PDF page size & PDF-to-image render scale) -->
+                            <div class="jc-utilities-section" id="jc-document-options" hidden>
+                                <div class="jc-utilities-header">
+                                    <h2 class="jc-section-label">Document options</h2>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-doc-page-size-group" hidden>
+                                    <div class="jc-dim-field">
+                                        <label for="jc-doc-page-size" class="jc-dim-label">PDF page size</label>
+                                        <select id="jc-doc-page-size" class="jc-select-input">
+                                            <option value="a4">A4 (210 × 297 mm)</option>
+                                            <option value="letter">US Letter (8.5 × 11 in)</option>
+                                            <option value="fit">Fit to image dimensions</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-pdf-scale-group" hidden>
+                                    <div class="jc-dim-field">
+                                        <label for="jc-pdf-scale" class="jc-dim-label">Render resolution</label>
+                                        <select id="jc-pdf-scale" class="jc-select-input">
+                                            <option value="1.5">1.5× Standard (~108 DPI)</option>
+                                            <option value="2" selected>2× Crisp (~144 DPI, recommended)</option>
+                                            <option value="3">3× High-DPI (~216 DPI)</option>
+                                        </select>
                                     </div>
                                 </div>
                             </div>
