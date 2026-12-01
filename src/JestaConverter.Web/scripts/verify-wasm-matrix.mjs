@@ -240,6 +240,52 @@ async function main() {
         });
     }
 
+    // Utility check 4: Browser ZIP archive builder (PKZIP STORE + CRC-32 + deduplication)
+    try {
+        const zipSrc = fs.readFileSync(new URL("../wwwroot/js/zip-builder.js", import.meta.url), "utf8");
+        const zipExports = {};
+        const zipFn = new Function("module", "exports", "globalThis", zipSrc);
+        const mod = { exports: zipExports };
+        zipFn(mod, zipExports, {});
+        const zipApi = mod.exports;
+
+        const pngBytes = sourceBuffers.get("png");
+        const webpBytes = sourceBuffers.get("webp");
+        const zipBytes = zipApi.createZipUint8Array([
+            { name: "photo.png", bytes: pngBytes },
+            { name: "photo.png", bytes: webpBytes }
+        ]);
+
+        // Verify Local File Header (PK\x03\x04) and EOCD (PK\x05\x06) with 2 entries + deduplicated name
+        const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+        const localSig = view.getUint32(0, true);
+        const eocdOffset = zipBytes.byteLength - 22;
+        const eocdSig = view.getUint32(eocdOffset, true);
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        const zipText = Buffer.from(zipBytes).toString("latin1");
+
+        if (localSig !== 0x04034b50 || eocdSig !== 0x06054b50 || totalEntries !== 2) {
+            throw new Error(`Invalid ZIP structure: localSig=0x${localSig.toString(16)}, eocdSig=0x${eocdSig.toString(16)}, entries=${totalEntries}`);
+        }
+        if (!zipText.includes("photo.png") || !zipText.includes("photo (2).png")) {
+            throw new Error("Expected deduplicated filenames 'photo.png' and 'photo (2).png' in ZIP headers");
+        }
+        results.push({
+            check: "utility: batch zip builder",
+            status: "PASS",
+            source: `2 images (${pngBytes.byteLength + webpBytes.byteLength} B)`,
+            output: `Valid PKZIP (${zipBytes.byteLength} B, 2 entries, deduplicated)`
+        });
+    } catch (err) {
+        hasFailure = true;
+        results.push({
+            check: "utility: batch zip builder",
+            status: "FAIL",
+            source: "2 images",
+            output: err instanceof Error ? err.message : String(err)
+        });
+    }
+
     const headers = ["Check", "Status", "Input", "Output / Detail"];
     const rows = results.map((r) => [r.check, r.status, r.source, r.output]);
     const widths = headers.map((h, i) =>
@@ -254,7 +300,7 @@ async function main() {
     }
 
     const passedCount = results.filter((r) => r.status === "PASS").length;
-    console.log(`\nSummary: ${passedCount}/${results.length} checks passed (12 cross-format pairs + 1 guardrail + 3 image utilities).`);
+    console.log(`\nSummary: ${passedCount}/${results.length} checks passed (12 cross-format pairs + 1 guardrail + 4 utilities).`);
 
     process.exit(hasFailure ? 1 : 0);
 }

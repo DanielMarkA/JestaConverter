@@ -175,7 +175,7 @@
 
                             <div class="jc-well-actions">
                                 <span id="jc-byte-verified-note" class="jc-well-hint">Byte-verified locally</span>
-                                <label for="jc-file-input" id="jc-replace-btn" class="jc-link-action" hidden>Replace file</label>
+                                <label for="jc-file-input" id="jc-replace-btn" class="jc-link-action" hidden>Add files</label>
                                 <button type="button" id="jc-clear-btn" class="jc-clear-action" hidden>Clear</button>
                             </div>
                         </div>
@@ -184,8 +184,9 @@
                             <input type="file"
                                    id="jc-file-input"
                                    class="jc-file-overlay"
+                                   multiple
                                    accept=".png,.jpg,.jpeg,.webp,.bmp,image/png,image/jpeg,image/webp,image/bmp"
-                                   aria-label="Choose or drop an image file to convert" />
+                                   aria-label="Choose or drop one or more image files to convert" />
 
                             <!-- Idle empty state -->
                             <div class="jc-well-empty" id="jc-well-empty">
@@ -196,12 +197,12 @@
                                         <polyline points="21 15 16 10 5 21" />
                                     </svg>
                                 </div>
-                                <p class="jc-drop-heading" id="jc-drop-heading">Drop an image here to convert</p>
+                                <p class="jc-drop-heading" id="jc-drop-heading">Drop one or more images to convert</p>
                                 <p class="jc-drop-sub">
-                                    Click anywhere in this area to choose a file. Format is verified from file bytes locally in your browser.
+                                    Click anywhere in this area to choose one or multiple files. Formats are verified from file bytes locally in your browser.
                                 </p>
                                 <div class="jc-drop-cta-wrap">
-                                    <span class="jc-idle-chip">Choose image</span>
+                                    <span class="jc-idle-chip">Choose images</span>
                                 </div>
                             </div>
 
@@ -212,37 +213,42 @@
                                 <p class="jc-drop-sub" id="jc-validating-sub">Checking file size and verifying image signature locally.</p>
                             </div>
 
-                            <!-- Staged proof preview -->
+                            <!-- Staged single-file proof preview -->
                             <div class="jc-proof-stage" id="jc-proof-stage" hidden>
                                 <img id="jc-proof-img" class="jc-proof-img" alt="" decoding="async" />
                             </div>
 
-                            <!-- Drag-over replacement scrim -->
+                            <!-- Staged batch queue list -->
+                            <div class="jc-batch-stage" id="jc-batch-stage" hidden>
+                                <div class="jc-queue-list" id="jc-queue-list" role="list" aria-label="Batch conversion queue"></div>
+                            </div>
+
+                            <!-- Drag-over scrim -->
                             <div class="jc-drop-scrim" id="jc-drop-scrim" hidden aria-hidden="true">
                                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                                     <polyline points="17 8 12 3 7 8" />
                                     <line x1="12" y1="3" x2="12" y2="15" />
                                 </svg>
-                                <span>Drop image to replace current file</span>
+                                <span id="jc-drop-scrim-label">Drop images to add to queue</span>
                             </div>
                         </div>
 
                         <dl class="jc-meta-strip">
                             <div class="jc-min-w-0">
-                                <dt class="jc-meta-k">File</dt>
+                                <dt class="jc-meta-k" id="jc-meta-k-file">File</dt>
                                 <dd class="jc-meta-v jc-truncate jc-meta-muted" id="jc-meta-file">No file staged</dd>
                             </div>
                             <div class="jc-min-w-0">
-                                <dt class="jc-meta-k">Byte signature</dt>
+                                <dt class="jc-meta-k" id="jc-meta-k-signature">Byte signature</dt>
                                 <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-signature">—</dd>
                             </div>
                             <div class="jc-min-w-0">
-                                <dt class="jc-meta-k">Original size</dt>
+                                <dt class="jc-meta-k" id="jc-meta-k-size">Original size</dt>
                                 <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-size">—</dd>
                             </div>
                             <div class="jc-min-w-0">
-                                <dt class="jc-meta-k">Dimensions</dt>
+                                <dt class="jc-meta-k" id="jc-meta-k-dimensions">Dimensions</dt>
                                 <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-dimensions">—</dd>
                             </div>
                         </dl>
@@ -435,6 +441,7 @@
 
     <script src="/js/sw-register.js" defer></script>
     <script src="/js/local-history-store.js" defer></script>
+    <script src="/js/zip-builder.js" defer></script>
     <script src="/converter/converter-engine.js" defer></script>
     <script src="/converter/converter.js" defer></script>
 </body>

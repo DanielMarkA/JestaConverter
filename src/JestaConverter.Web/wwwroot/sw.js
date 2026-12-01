@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 
 const PRECACHE_URLS = [
     "/converter",
@@ -12,6 +12,7 @@ const PRECACHE_URLS = [
     "/history/history.js",
     "/js/theme.js",
     "/js/local-history-store.js",
+    "/js/zip-builder.js",
     "/js/sw-register.js",
     "/js/converter.worker.js",
     "/js/wasm/magick-wasm.js",

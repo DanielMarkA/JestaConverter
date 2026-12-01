@@ -5,6 +5,7 @@
     var MAX_FILE_SIZE_LABEL = "50 MB";
     var MAX_IMAGE_DIMENSION = 16384;
     var MAX_IMAGE_PIXELS = 100000000; // 100 MP
+    var MAX_BATCH_FILES = 50;
     var DEFAULT_QUALITY = 85;
     var LOSSY_FORMAT_IDS = { jpeg: true, webp: true };
 
@@ -15,11 +16,13 @@
         { id: "bmp", displayName: "BMP", extension: ".bmp", mimeType: "image/bmp", detail: ".bmp · Uncompressed" }
     ];
 
+    var nextQueueId = 1;
+
     var state = {
         mobileDrawerOpen: false,
         preferredTarget: null,
         retryFileName: null,
-        stagedFile: null, // { file, name, size, format, width, height, previewUrl }
+        queue: [], // [{ id, file, name, size, format, width, height, previewUrl, status, outputBlob, outputUrl, outputFileName, outputSizeBytes, outputWidth, outputHeight, durationMs, errorMessage }]
         compatibleTargets: [],
         selectedTarget: null,
         utilities: {
@@ -32,9 +35,16 @@
             keepSourceFormat: false
         },
         isValidating: false,
+        validatingIndex: 0,
+        validatingTotal: 0,
         isConverting: false,
+        convertingIndex: 0,
+        convertingTotal: 0,
+        convertingFileName: "",
+        batchCancelAllRequested: false,
+        batchCompletedRun: false,
+        batchZip: null, // { url, fileName, count }
         engineStatus: "idle",
-        lastResult: null, // { outputBlob, outputUrl, outputFileName, outputSizeBytes, outputWidth, outputHeight, durationMs, status }
         errorMessage: null,
         errorHint: null,
         infoNotice: null,
@@ -67,7 +77,14 @@
         validatingSub: document.getElementById("jc-validating-sub"),
         proofStage: document.getElementById("jc-proof-stage"),
         proofImg: document.getElementById("jc-proof-img"),
+        batchStage: document.getElementById("jc-batch-stage"),
+        queueList: document.getElementById("jc-queue-list"),
         dropScrim: document.getElementById("jc-drop-scrim"),
+        dropScrimLabel: document.getElementById("jc-drop-scrim-label"),
+        metaKFile: document.getElementById("jc-meta-k-file"),
+        metaKSignature: document.getElementById("jc-meta-k-signature"),
+        metaKSize: document.getElementById("jc-meta-k-size"),
+        metaKDimensions: document.getElementById("jc-meta-k-dimensions"),
         metaFile: document.getElementById("jc-meta-file"),
         metaSignature: document.getElementById("jc-meta-signature"),
         metaSize: document.getElementById("jc-meta-size"),
@@ -124,6 +141,18 @@
             }
         }
         return null;
+    }
+
+    function isBatchMode() {
+        return state.queue.length > 1;
+    }
+
+    function getSingleItem() {
+        return state.queue.length === 1 ? state.queue[0] : null;
+    }
+
+    function hasStagedFiles() {
+        return state.queue.length > 0;
     }
 
     function formatBytes(bytes) {
@@ -193,23 +222,19 @@
         if (!bytes || bytes.length < 4) {
             return null;
         }
-        // PNG: 89 50 4E 47 0D 0A 1A 0A
         if (bytes.length >= 8 &&
             bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
             bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A) {
             return findFormatById("png");
         }
-        // JPEG: FF D8 FF
         if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
             return findFormatById("jpeg");
         }
-        // WebP: RIFF....WEBP
         if (bytes.length >= 12 &&
             bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
             bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
             return findFormatById("webp");
         }
-        // BMP: 42 4D ("BM")
         if (bytes[0] === 0x42 && bytes[1] === 0x4D) {
             return findFormatById("bmp");
         }
@@ -263,17 +288,52 @@
         });
     }
 
-    function revokeStagedPreview() {
-        if (state.stagedFile && state.stagedFile.previewUrl) {
-            URL.revokeObjectURL(state.stagedFile.previewUrl);
-            state.stagedFile.previewUrl = null;
+    function revokeItemOutput(item) {
+        if (item && item.outputUrl) {
+            URL.revokeObjectURL(item.outputUrl);
+            item.outputUrl = null;
         }
     }
 
-    function revokeOutputUrl() {
-        if (state.lastResult && state.lastResult.outputUrl) {
-            URL.revokeObjectURL(state.lastResult.outputUrl);
-            state.lastResult.outputUrl = null;
+    function revokeItemAllUrls(item) {
+        if (!item) {
+            return;
+        }
+        if (item.previewUrl) {
+            URL.revokeObjectURL(item.previewUrl);
+            item.previewUrl = null;
+        }
+        revokeItemOutput(item);
+    }
+
+    function revokeBatchZip() {
+        if (state.batchZip && state.batchZip.url) {
+            URL.revokeObjectURL(state.batchZip.url);
+        }
+        state.batchZip = null;
+    }
+
+    function revokeAllQueueOutputs() {
+        revokeBatchZip();
+        for (var i = 0; i < state.queue.length; i++) {
+            var item = state.queue[i];
+            revokeItemOutput(item);
+            item.outputBlob = null;
+            item.outputFileName = null;
+            item.outputSizeBytes = null;
+            item.outputWidth = null;
+            item.outputHeight = null;
+            item.durationMs = null;
+            item.errorMessage = null;
+            item.status = "ready";
+        }
+        state.batchCompletedRun = false;
+    }
+
+    function revokeAllQueueUrls() {
+        revokeBatchZip();
+        for (var i = 0; i < state.queue.length; i++) {
+            revokeItemAllUrls(state.queue[i]);
         }
     }
 
@@ -312,11 +372,12 @@
         return Boolean(format && LOSSY_FORMAT_IDS[format.id]);
     }
 
-    function resetUtilitiesForStaged(staged) {
+    function resetUtilitiesForCurrentQueue() {
+        var single = getSingleItem();
         state.utilities.quality = DEFAULT_QUALITY;
         state.utilities.resizeEnabled = false;
-        state.utilities.resizeWidth = staged ? String(staged.width) : "";
-        state.utilities.resizeHeight = staged ? String(staged.height) : "";
+        state.utilities.resizeWidth = single ? String(single.width) : "";
+        state.utilities.resizeHeight = single ? String(single.height) : "";
         state.utilities.lockAspectRatio = true;
         state.utilities.stripMetadata = false;
         state.utilities.keepSourceFormat = false;
@@ -324,29 +385,34 @@
 
     function shouldIncludeSourceFormat() {
         return Boolean(
+            isBatchMode() ||
             state.utilities.keepSourceFormat ||
             state.utilities.resizeEnabled ||
             state.utilities.stripMetadata
         );
     }
 
-    function computeCompatibleTargets(staged) {
-        if (!staged) {
+    function computeCompatibleTargets() {
+        if (!hasStagedFiles()) {
             return [];
         }
+        if (isBatchMode()) {
+            return FORMATS.slice();
+        }
+        var single = getSingleItem();
         var includeSource = shouldIncludeSourceFormat();
         return FORMATS.filter(function (f) {
-            return includeSource || f.id !== staged.format.id;
+            return includeSource || f.id !== single.format.id;
         });
     }
 
     function syncTargetsForUtilities() {
-        if (!state.stagedFile) {
+        if (!hasStagedFiles()) {
             state.compatibleTargets = [];
             state.selectedTarget = null;
             return;
         }
-        state.compatibleTargets = computeCompatibleTargets(state.stagedFile);
+        state.compatibleTargets = computeCompatibleTargets();
         var stillValid = false;
         if (state.selectedTarget) {
             for (var i = 0; i < state.compatibleTargets.length; i++) {
@@ -374,11 +440,33 @@
     }
 
     function getResizeValidationError() {
-        if (!state.utilities.resizeEnabled || !state.stagedFile) {
+        if (!state.utilities.resizeEnabled || !hasStagedFiles()) {
             return null;
         }
-        var w = parsePositiveInt(state.utilities.resizeWidth);
-        var h = parsePositiveInt(state.utilities.resizeHeight);
+        var rawW = String(state.utilities.resizeWidth || "").trim();
+        var rawH = String(state.utilities.resizeHeight || "").trim();
+        var w = parsePositiveInt(rawW);
+        var h = parsePositiveInt(rawH);
+
+        if (isBatchMode()) {
+            if (!rawW && !rawH) {
+                return "Enter a target width, height, or both.";
+            }
+            if (rawW && !w) {
+                return "Width must be a positive whole number.";
+            }
+            if (rawH && !h) {
+                return "Height must be a positive whole number.";
+            }
+            if ((w && w > MAX_IMAGE_DIMENSION) || (h && h > MAX_IMAGE_DIMENSION)) {
+                return "Dimensions cannot exceed " + MAX_IMAGE_DIMENSION.toLocaleString() + " px per side.";
+            }
+            if (w && h && (w * h > MAX_IMAGE_PIXELS)) {
+                return "Target dimensions exceed the 100 megapixel browser safety limit.";
+            }
+            return null;
+        }
+
         if (!w || !h) {
             return "Enter positive whole pixel dimensions for width and height.";
         }
@@ -391,28 +479,34 @@
         return null;
     }
 
-    function hasResizeChange() {
-        if (!state.utilities.resizeEnabled || !state.stagedFile || getResizeValidationError()) {
+    function hasResizeChangeForItem(item) {
+        if (!state.utilities.resizeEnabled || !item || getResizeValidationError()) {
             return false;
         }
         var w = parsePositiveInt(state.utilities.resizeWidth);
         var h = parsePositiveInt(state.utilities.resizeHeight);
-        return Boolean(w && h && (w !== state.stagedFile.width || h !== state.stagedFile.height));
+        if (w && h) {
+            return w !== item.width || h !== item.height;
+        }
+        if (w && !h) {
+            return w !== item.width;
+        }
+        if (!w && h) {
+            return h !== item.height;
+        }
+        return false;
     }
 
-    function isSameFormatSelected() {
-        return Boolean(
-            state.stagedFile &&
-            state.selectedTarget &&
-            state.stagedFile.format.id === state.selectedTarget.id
-        );
+    function isSameFormatSingle() {
+        var single = getSingleItem();
+        return Boolean(single && state.selectedTarget && single.format.id === state.selectedTarget.id);
     }
 
-    function hasActiveTransform() {
-        if (!state.selectedTarget) {
+    function hasActiveTransformForItem(item, target) {
+        if (!item || !target) {
             return false;
         }
-        return isLossyFormat(state.selectedTarget) || hasResizeChange() || state.utilities.stripMetadata;
+        return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
     }
 
     function hasCustomUtilities() {
@@ -422,16 +516,21 @@
             state.utilities.keepSourceFormat;
     }
 
-    function buildConvertOptions() {
+    function buildConvertOptionsForItem(item, target) {
         var options = {};
-        if (isLossyFormat(state.selectedTarget)) {
+        if (isLossyFormat(target)) {
             options.quality = state.utilities.quality;
         }
-        if (hasResizeChange()) {
-            options.resize = {
-                width: parsePositiveInt(state.utilities.resizeWidth),
-                height: parsePositiveInt(state.utilities.resizeHeight)
-            };
+        if (hasResizeChangeForItem(item)) {
+            var w = parsePositiveInt(state.utilities.resizeWidth);
+            var h = parsePositiveInt(state.utilities.resizeHeight);
+            options.resize = {};
+            if (w) {
+                options.resize.width = w;
+            }
+            if (h) {
+                options.resize.height = h;
+            }
         }
         if (state.utilities.stripMetadata) {
             options.stripMetadata = true;
@@ -443,43 +542,26 @@
         state.errorMessage = null;
         state.errorHint = null;
         state.infoNotice = null;
-        if (state.lastResult) {
-            revokeOutputUrl();
-            state.lastResult = null;
+        if (state.batchCompletedRun || state.batchZip || state.queue.some(function (q) { return q.status !== "ready"; })) {
+            revokeAllQueueOutputs();
         }
     }
 
-    function handleFileSelected(file) {
-        if (!file || isBusy()) {
-            return;
-        }
-
-        revokeOutputUrl();
-        state.lastResult = null;
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-
+    function inspectSingleFile(file, signal) {
         if (file.size <= 0) {
-            state.errorMessage = "The selected file is empty.";
-            state.errorHint = "Choose a non-empty image file up to " + MAX_FILE_SIZE_LABEL + ".";
-            render();
-            return;
+            return Promise.reject({
+                userMessage: "The selected file is empty.",
+                userHint: "Choose a non-empty image file up to " + MAX_FILE_SIZE_LABEL + "."
+            });
         }
-
         if (file.size > MAX_FILE_SIZE_BYTES) {
-            state.errorMessage = "The selected file exceeds the " + MAX_FILE_SIZE_LABEL + " limit.";
-            state.errorHint = "Select a smaller file or compress it before staging.";
-            render();
-            return;
+            return Promise.reject({
+                userMessage: "The selected file exceeds the " + MAX_FILE_SIZE_LABEL + " limit.",
+                userHint: "Select a smaller file or compress it before staging."
+            });
         }
-
-        state.isValidating = true;
-        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
-        render();
 
         var previewUrl = URL.createObjectURL(file);
-        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
         var engine = window.JestaConverterEngine;
 
         var inspectPromise = (engine && typeof engine.inspect === "function")
@@ -491,11 +573,7 @@
                         userHint: "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + "."
                     };
                 }
-                return {
-                    format: detected,
-                    width: info.width,
-                    height: info.height
-                };
+                return { format: detected, width: info.width, height: info.height };
             })
             : readHeaderBytes(file).then(function (headerBytes) {
                 var detected = detectFormatFromMagicBytes(headerBytes);
@@ -510,7 +588,7 @@
                 });
             });
 
-        inspectPromise.then(function (inspected) {
+        return inspectPromise.then(function (inspected) {
             if (!inspected.width || !inspected.height) {
                 throw {
                     userMessage: "The image dimensions could not be verified.",
@@ -530,37 +608,144 @@
                 };
             }
 
-            revokeStagedPreview();
-            state.stagedFile = {
+            return {
+                id: "q-" + (nextQueueId++),
                 file: file,
                 name: file.name,
                 size: file.size,
                 format: inspected.format,
                 width: inspected.width,
                 height: inspected.height,
-                previewUrl: previewUrl
+                previewUrl: previewUrl,
+                status: "ready",
+                outputBlob: null,
+                outputUrl: null,
+                outputFileName: null,
+                outputSizeBytes: null,
+                outputWidth: null,
+                outputHeight: null,
+                durationMs: null,
+                errorMessage: null
             };
-            resetUtilitiesForStaged(state.stagedFile);
-            state.compatibleTargets = computeCompatibleTargets(state.stagedFile);
-            state.selectedTarget = selectInitialTarget(state.compatibleTargets, state.preferredTarget);
         }).catch(function (err) {
             URL.revokeObjectURL(previewUrl);
-            if (err && err.name === "AbortError") {
-                state.errorMessage = "File validation was cancelled.";
-                state.errorHint = "Choose a file again whenever you're ready.";
-            } else if (err && err.userMessage) {
-                state.errorMessage = err.userMessage;
-                state.errorHint = err.userHint || null;
-            } else {
-                state.errorMessage = "The selected file could not be read as a valid image.";
-                state.errorHint = "Choose a valid PNG, JPEG, WebP, or BMP file up to " + MAX_FILE_SIZE_LABEL + ".";
+            throw err;
+        });
+    }
+
+    function handleFilesSelected(fileList) {
+        if (!fileList || fileList.length === 0 || isBusy()) {
+            return;
+        }
+
+        var incoming = Array.prototype.slice.call(fileList);
+        var wasEmpty = state.queue.length === 0;
+        var remainingSlots = MAX_BATCH_FILES - state.queue.length;
+
+        state.errorMessage = null;
+        state.errorHint = null;
+        state.infoNotice = null;
+
+        if (remainingSlots <= 0) {
+            state.errorMessage = "Batch limit reached (" + MAX_BATCH_FILES + " files maximum).";
+            state.errorHint = "Clear or remove items before adding more images.";
+            render();
+            return;
+        }
+
+        var truncatedCount = 0;
+        if (incoming.length > remainingSlots) {
+            truncatedCount = incoming.length - remainingSlots;
+            incoming = incoming.slice(0, remainingSlots);
+        }
+
+        if (state.batchCompletedRun || state.batchZip) {
+            revokeAllQueueOutputs();
+        }
+
+        state.isValidating = true;
+        state.validatingIndex = 0;
+        state.validatingTotal = incoming.length;
+        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
+        render();
+
+        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
+        var addedItems = [];
+        var rejectedErrors = [];
+        var cancelled = false;
+
+        (function processNext(idx) {
+            if (idx >= incoming.length) {
+                finishValidation();
+                return;
             }
-        }).finally(function () {
+            if (signal && signal.aborted) {
+                cancelled = true;
+                finishValidation();
+                return;
+            }
+
+            state.validatingIndex = idx + 1;
+            render();
+
+            inspectSingleFile(incoming[idx], signal).then(function (item) {
+                addedItems.push(item);
+                processNext(idx + 1);
+            }).catch(function (err) {
+                if (err && err.name === "AbortError") {
+                    cancelled = true;
+                    finishValidation();
+                    return;
+                }
+                rejectedErrors.push({
+                    fileName: incoming[idx].name,
+                    userMessage: (err && err.userMessage) || "Unsupported or invalid image file.",
+                    userHint: (err && err.userHint) || null
+                });
+                processNext(idx + 1);
+            });
+        })(0);
+
+        function finishValidation() {
+            var previousCount = state.queue.length;
+            for (var i = 0; i < addedItems.length; i++) {
+                state.queue.push(addedItems[i]);
+            }
+
+            if (addedItems.length > 0) {
+                if (wasEmpty && state.queue.length === 1) {
+                    resetUtilitiesForCurrentQueue();
+                } else if (previousCount <= 1 && state.queue.length > 1) {
+                    // Transitioned into batch mode: clear single-file default dimensions so batch resize defaults to proportional Auto.
+                    state.utilities.resizeWidth = "";
+                    state.utilities.resizeHeight = "";
+                    state.utilities.keepSourceFormat = false;
+                }
+                syncTargetsForUtilities();
+            }
+
+            if (cancelled) {
+                state.errorMessage = "File validation was cancelled.";
+                state.errorHint = "Choose files again whenever you're ready.";
+            } else if (rejectedErrors.length === 1 && incoming.length === 1 && addedItems.length === 0) {
+                state.errorMessage = rejectedErrors[0].userMessage;
+                state.errorHint = rejectedErrors[0].userHint;
+            } else if (rejectedErrors.length > 0) {
+                state.errorMessage = rejectedErrors.length + " of " + incoming.length + " files could not be staged.";
+                state.errorHint = rejectedErrors[0].fileName + ": " + rejectedErrors[0].userMessage;
+            }
+
+            if (truncatedCount > 0) {
+                state.infoNotice = "Only the first " + MAX_BATCH_FILES + " files were queued (" + truncatedCount + " skipped).";
+            }
+
             state.isValidating = false;
+            state.validatingIndex = 0;
+            state.validatingTotal = 0;
             state.activeAbortController = null;
             els.fileInput.value = "";
             render();
-        });
+        }
     }
 
     function handleTargetSelected(format) {
@@ -568,141 +753,8 @@
             return;
         }
         state.selectedTarget = format;
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        if (state.lastResult) {
-            revokeOutputUrl();
-            state.lastResult = null;
-        }
+        clearLastResultOnOptionChange();
         render();
-    }
-
-    function handleConvert() {
-        if (!state.stagedFile || !state.selectedTarget || isBusy()) {
-            return;
-        }
-        if (getResizeValidationError()) {
-            return;
-        }
-        if (isSameFormatSelected() && !hasActiveTransform()) {
-            return;
-        }
-
-        var engine = window.JestaConverterEngine;
-        if (!engine || typeof engine.convert !== "function") {
-            state.errorMessage = null;
-            state.errorHint = null;
-            state.infoNotice = "Local WASM conversion engine is unavailable. Reload the page and try again.";
-            render();
-            return;
-        }
-
-        revokeOutputUrl();
-        state.lastResult = null;
-        state.errorMessage = null;
-        state.errorHint = null;
-        state.infoNotice = null;
-        state.isConverting = true;
-        state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
-        render();
-
-        var startedAt = performance.now();
-        var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
-        var currentStaged = state.stagedFile;
-        var currentTarget = state.selectedTarget;
-        var convertOptions = buildConvertOptions();
-
-        Promise.resolve()
-            .then(function () {
-                return engine.convert(currentStaged, currentTarget, signal, convertOptions);
-            })
-            .then(function (result) {
-                if (!result || !result.blob) {
-                    throw new Error("Conversion did not produce output data.");
-                }
-                var outputUrl = URL.createObjectURL(result.blob);
-                var outputWidth = Number(result.width) || currentStaged.width;
-                var outputHeight = Number(result.height) || currentStaged.height;
-                var isSameFmt = currentStaged.format.id === currentTarget.id;
-                var outputFileName = buildOutputFileName(currentStaged.name, currentTarget, {
-                    sameFormat: isSameFmt,
-                    resized: outputWidth !== currentStaged.width || outputHeight !== currentStaged.height,
-                    width: outputWidth,
-                    height: outputHeight
-                });
-                var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
-                state.lastResult = {
-                    status: "completed",
-                    outputBlob: result.blob,
-                    outputUrl: outputUrl,
-                    outputFileName: outputFileName,
-                    outputSizeBytes: result.blob.size,
-                    outputWidth: outputWidth,
-                    outputHeight: outputHeight,
-                    durationMs: durationMs
-                };
-
-                recordHistoryEntry({
-                    sourceFileName: currentStaged.name,
-                    sourceFormatId: currentStaged.format.id,
-                    sourceFormatName: currentStaged.format.displayName,
-                    targetFormatId: currentTarget.id,
-                    targetFormatName: currentTarget.displayName,
-                    width: outputWidth,
-                    height: outputHeight,
-                    sourceSizeBytes: currentStaged.size,
-                    outputSizeBytes: result.blob.size,
-                    outputFileName: outputFileName,
-                    durationMs: durationMs,
-                    status: "completed",
-                    outputBlob: result.blob
-                });
-            })
-            .catch(function (err) {
-                if (err && err.name === "AbortError") {
-                    state.lastResult = { status: "cancelled" };
-                    recordHistoryEntry({
-                        sourceFileName: currentStaged.name,
-                        sourceFormatId: currentStaged.format.id,
-                        sourceFormatName: currentStaged.format.displayName,
-                        targetFormatId: currentTarget.id,
-                        targetFormatName: currentTarget.displayName,
-                        width: currentStaged.width,
-                        height: currentStaged.height,
-                        sourceSizeBytes: currentStaged.size,
-                        outputSizeBytes: null,
-                        outputFileName: null,
-                        durationMs: performance.now() - startedAt,
-                        status: "cancelled",
-                        outputBlob: null
-                    });
-                } else {
-                    state.errorMessage = (err && err.userMessage) || "The image could not be converted. Please try again.";
-                    state.errorHint = (err && err.userHint) || "Your original file was not modified. Retry or pick another target format.";
-                    recordHistoryEntry({
-                        sourceFileName: currentStaged.name,
-                        sourceFormatId: currentStaged.format.id,
-                        sourceFormatName: currentStaged.format.displayName,
-                        targetFormatId: currentTarget.id,
-                        targetFormatName: currentTarget.displayName,
-                        width: currentStaged.width,
-                        height: currentStaged.height,
-                        sourceSizeBytes: currentStaged.size,
-                        outputSizeBytes: null,
-                        outputFileName: null,
-                        durationMs: performance.now() - startedAt,
-                        status: "failed",
-                        errorMessage: state.errorMessage,
-                        outputBlob: null
-                    });
-                }
-            })
-            .finally(function () {
-                state.isConverting = false;
-                state.activeAbortController = null;
-                render();
-            });
     }
 
     function buildOutputFileName(originalName, targetFormat, suffixOpts) {
@@ -719,15 +771,251 @@
         return baseName + suffix + targetFormat.extension;
     }
 
-    function handleCancel() {
+    function handleConvert() {
+        if (!hasStagedFiles() || !state.selectedTarget || isBusy()) {
+            return;
+        }
+        if (getResizeValidationError()) {
+            return;
+        }
+        if (!isBatchMode() && isSameFormatSingle() && !hasActiveTransformForItem(getSingleItem(), state.selectedTarget)) {
+            return;
+        }
+
+        var engine = window.JestaConverterEngine;
+        if (!engine || typeof engine.convert !== "function") {
+            state.errorMessage = "Local WASM conversion engine is unavailable. Reload the page and try again.";
+            state.errorHint = null;
+            render();
+            return;
+        }
+
+        revokeAllQueueOutputs();
+        state.errorMessage = null;
+        state.errorHint = null;
+        state.infoNotice = null;
+        state.isConverting = true;
+        state.batchCancelAllRequested = false;
+        state.convertingIndex = 0;
+        state.convertingTotal = state.queue.length;
+        state.convertingFileName = "";
+        render();
+
+        var currentTarget = state.selectedTarget;
+        var itemsToRun = state.queue.slice();
+
+        (function runNext(idx) {
+            if (idx >= itemsToRun.length) {
+                finalizeRun();
+                return;
+            }
+
+            var item = itemsToRun[idx];
+            if (state.batchCancelAllRequested) {
+                item.status = "cancelled";
+                runNext(idx + 1);
+                return;
+            }
+
+            // In batch mode, skip items that are already in the target format when no transform is requested.
+            if (item.format.id === currentTarget.id && !hasActiveTransformForItem(item, currentTarget)) {
+                item.status = "skipped";
+                item.errorMessage = "Already " + currentTarget.displayName;
+                runNext(idx + 1);
+                return;
+            }
+
+            state.convertingIndex = idx + 1;
+            state.convertingFileName = item.name;
+            item.status = "converting";
+            state.activeAbortController = typeof AbortController === "function" ? new AbortController() : null;
+            render();
+
+            var startedAt = performance.now();
+            var signal = state.activeAbortController ? state.activeAbortController.signal : undefined;
+            var convertOptions = buildConvertOptionsForItem(item, currentTarget);
+
+            Promise.resolve()
+                .then(function () {
+                    return engine.convert(item, currentTarget, signal, convertOptions);
+                })
+                .then(function (result) {
+                    if (!result || !result.blob) {
+                        throw new Error("Conversion did not produce output data.");
+                    }
+                    var outputUrl = URL.createObjectURL(result.blob);
+                    var outputWidth = Number(result.width) || item.width;
+                    var outputHeight = Number(result.height) || item.height;
+                    var isSameFmt = item.format.id === currentTarget.id;
+                    var outputFileName = buildOutputFileName(item.name, currentTarget, {
+                        sameFormat: isSameFmt,
+                        resized: outputWidth !== item.width || outputHeight !== item.height,
+                        width: outputWidth,
+                        height: outputHeight
+                    });
+                    var durationMs = typeof result.durationMs === "number" ? result.durationMs : (performance.now() - startedAt);
+
+                    item.status = "completed";
+                    item.outputBlob = result.blob;
+                    item.outputUrl = outputUrl;
+                    item.outputFileName = outputFileName;
+                    item.outputSizeBytes = result.blob.size;
+                    item.outputWidth = outputWidth;
+                    item.outputHeight = outputHeight;
+                    item.durationMs = durationMs;
+
+                    recordHistoryEntry({
+                        sourceFileName: item.name,
+                        sourceFormatId: item.format.id,
+                        sourceFormatName: item.format.displayName,
+                        targetFormatId: currentTarget.id,
+                        targetFormatName: currentTarget.displayName,
+                        width: outputWidth,
+                        height: outputHeight,
+                        sourceSizeBytes: item.size,
+                        outputSizeBytes: result.blob.size,
+                        outputFileName: outputFileName,
+                        durationMs: durationMs,
+                        status: "completed",
+                        outputBlob: result.blob
+                    });
+                })
+                .catch(function (err) {
+                    if (err && err.name === "AbortError") {
+                        item.status = "cancelled";
+                        recordHistoryEntry({
+                            sourceFileName: item.name,
+                            sourceFormatId: item.format.id,
+                            sourceFormatName: item.format.displayName,
+                            targetFormatId: currentTarget.id,
+                            targetFormatName: currentTarget.displayName,
+                            width: item.width,
+                            height: item.height,
+                            sourceSizeBytes: item.size,
+                            outputSizeBytes: null,
+                            outputFileName: null,
+                            durationMs: performance.now() - startedAt,
+                            status: "cancelled",
+                            outputBlob: null
+                        });
+                    } else {
+                        item.status = "failed";
+                        item.errorMessage = (err && err.userMessage) || "Conversion failed.";
+                        if (!isBatchMode()) {
+                            state.errorMessage = item.errorMessage;
+                            state.errorHint = (err && err.userHint) || "Your original file was not modified. Retry or pick another target format.";
+                        }
+                        recordHistoryEntry({
+                            sourceFileName: item.name,
+                            sourceFormatId: item.format.id,
+                            sourceFormatName: item.format.displayName,
+                            targetFormatId: currentTarget.id,
+                            targetFormatName: currentTarget.displayName,
+                            width: item.width,
+                            height: item.height,
+                            sourceSizeBytes: item.size,
+                            outputSizeBytes: null,
+                            outputFileName: null,
+                            durationMs: performance.now() - startedAt,
+                            status: "failed",
+                            errorMessage: item.errorMessage,
+                            outputBlob: null
+                        });
+                    }
+                })
+                .finally(function () {
+                    state.activeAbortController = null;
+                    render();
+                    runNext(idx + 1);
+                });
+        })(0);
+
+        function finalizeRun() {
+            var completedItems = state.queue.filter(function (q) {
+                return q.status === "completed" && q.outputBlob instanceof Blob;
+            });
+
+            var zipPromise = Promise.resolve();
+            if (isBatchMode() && completedItems.length >= 2 && window.JestaZipBuilder && typeof window.JestaZipBuilder.createZipBlob === "function") {
+                var zipEntries = completedItems.map(function (q) {
+                    return { name: q.outputFileName, blob: q.outputBlob };
+                });
+                zipPromise = window.JestaZipBuilder.createZipBlob(zipEntries).then(function (zipBlob) {
+                    revokeBatchZip();
+                    state.batchZip = {
+                        url: URL.createObjectURL(zipBlob),
+                        fileName: "jestaconverter-" + completedItems.length + "-images.zip",
+                        count: completedItems.length
+                    };
+                }).catch(function () {
+                    revokeBatchZip();
+                });
+            }
+
+            zipPromise.finally(function () {
+                state.isConverting = false;
+                state.convertingIndex = 0;
+                state.convertingTotal = 0;
+                state.convertingFileName = "";
+                state.batchCompletedRun = true;
+                render();
+            });
+        }
+    }
+
+    function handleCancelAll() {
+        state.batchCancelAllRequested = true;
         if (state.activeAbortController) {
             state.activeAbortController.abort();
         }
     }
 
+    function handleCancelSingleItem(itemId) {
+        var active = state.queue.find(function (q) { return q.id === itemId && q.status === "converting"; });
+        if (active && state.activeAbortController) {
+            // Abort only the active worker; do NOT set batchCancelAllRequested so the queue continues.
+            state.activeAbortController.abort();
+        }
+    }
+
+    function handleRemoveItem(itemId) {
+        if (isBusy()) {
+            return;
+        }
+        var idx = -1;
+        for (var i = 0; i < state.queue.length; i++) {
+            if (state.queue[i].id === itemId) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) {
+            return;
+        }
+
+        revokeItemAllUrls(state.queue[idx]);
+        state.queue.splice(idx, 1);
+        revokeBatchZip();
+
+        if (state.queue.length === 0) {
+            handleClear();
+            return;
+        }
+
+        if (state.queue.length === 1) {
+            var single = state.queue[0];
+            if (!state.utilities.resizeEnabled) {
+                state.utilities.resizeWidth = String(single.width);
+                state.utilities.resizeHeight = String(single.height);
+            }
+        }
+
+        syncTargetsForUtilities();
+        render();
+    }
+
     function handleConvertOtherFormat() {
-        revokeOutputUrl();
-        state.lastResult = null;
+        revokeAllQueueOutputs();
         state.errorMessage = null;
         state.errorHint = null;
         state.infoNotice = null;
@@ -747,18 +1035,60 @@
         if (isBusy()) {
             return;
         }
-        revokeStagedPreview();
-        revokeOutputUrl();
-        state.stagedFile = null;
+        revokeAllQueueUrls();
+        state.queue = [];
         state.compatibleTargets = [];
         state.selectedTarget = null;
-        resetUtilitiesForStaged(null);
-        state.lastResult = null;
+        resetUtilitiesForCurrentQueue();
+        state.batchCompletedRun = false;
         state.errorMessage = null;
         state.errorHint = null;
         state.infoNotice = null;
         els.fileInput.value = "";
         render();
+    }
+
+    function getBatchStats() {
+        var totalSource = 0;
+        var completedSource = 0;
+        var completedOutput = 0;
+        var completedCount = 0;
+        var failedCount = 0;
+        var skippedCount = 0;
+        var cancelledCount = 0;
+        var totalDurationMs = 0;
+        var formatSet = {};
+
+        for (var i = 0; i < state.queue.length; i++) {
+            var item = state.queue[i];
+            totalSource += item.size;
+            formatSet[item.format.displayName] = true;
+            if (item.status === "completed") {
+                completedCount++;
+                completedSource += item.size;
+                completedOutput += item.outputSizeBytes || 0;
+                totalDurationMs += item.durationMs || 0;
+            } else if (item.status === "failed") {
+                failedCount++;
+            } else if (item.status === "skipped") {
+                skippedCount++;
+            } else if (item.status === "cancelled") {
+                cancelledCount++;
+            }
+        }
+
+        return {
+            totalCount: state.queue.length,
+            totalSourceBytes: totalSource,
+            completedSourceBytes: completedSource,
+            completedOutputBytes: completedOutput,
+            completedCount: completedCount,
+            failedCount: failedCount,
+            skippedCount: skippedCount,
+            cancelledCount: cancelledCount,
+            totalDurationMs: totalDurationMs,
+            formatNames: Object.keys(formatSet)
+        };
     }
 
     function createSvgIcon(pathMarkup, color) {
@@ -779,20 +1109,23 @@
         return svg;
     }
 
-    function renderHeaderPills(delta) {
+    function renderHeaderPills(stats, delta) {
         els.headerPill.className = "jc-pill jc-mono";
-        if (state.stagedFile && state.selectedTarget) {
+        if (isBatchMode() && state.selectedTarget) {
             els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = state.stagedFile.format.displayName + " → " + state.selectedTarget.displayName;
+            els.headerPill.textContent = stats.totalCount + " images → " + state.selectedTarget.displayName;
+        } else if (getSingleItem() && state.selectedTarget) {
+            els.headerPill.classList.add("jc-pill-cobalt");
+            els.headerPill.textContent = getSingleItem().format.displayName + " → " + state.selectedTarget.displayName;
         } else if (state.preferredTarget) {
             els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add source image";
+            els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add images";
         } else {
             els.headerPill.classList.add("jc-pill-neutral");
             els.headerPill.textContent = FORMATS.length + " formats · Max " + MAX_FILE_SIZE_LABEL;
         }
 
-        if (state.lastResult && state.lastResult.status === "completed" && delta) {
+        if (stats.completedCount > 0 && delta) {
             els.deltaPill.hidden = false;
             els.deltaPill.className = "jc-pill jc-mono " + (delta.isReduction ? "jc-pill-emerald" : "jc-pill-neutral");
             els.deltaPill.textContent = delta.badgeLabel;
@@ -801,28 +1134,155 @@
         }
     }
 
-    function renderDropWell() {
-        var staged = state.stagedFile;
+    function renderQueueList() {
+        if (!els.queueList) {
+            return;
+        }
+        els.queueList.innerHTML = "";
+        var busy = isBusy();
+
+        state.queue.forEach(function (item) {
+            var row = document.createElement("div");
+            row.className = "jc-queue-item jc-queue-" + item.status;
+            row.setAttribute("role", "listitem");
+
+            var thumb = document.createElement("div");
+            thumb.className = "jc-queue-thumb jc-checkerboard-subtle";
+            if (item.previewUrl) {
+                var img = document.createElement("img");
+                img.src = item.previewUrl;
+                img.alt = "";
+                img.decoding = "async";
+                thumb.appendChild(img);
+            }
+
+            var info = document.createElement("div");
+            info.className = "jc-queue-info";
+
+            var nameEl = document.createElement("div");
+            nameEl.className = "jc-queue-name jc-truncate";
+            nameEl.textContent = item.name;
+            nameEl.title = item.name;
+            info.appendChild(nameEl);
+
+            var metaEl = document.createElement("div");
+            metaEl.className = "jc-queue-meta jc-mono";
+            var metaParts = [
+                item.format.displayName,
+                formatBytes(item.size),
+                item.width + "×" + item.height
+            ];
+            if (item.status === "completed" && item.outputSizeBytes != null) {
+                var itemDelta = computeDelta(item.size, item.outputSizeBytes);
+                metaParts.push("→ " + formatBytes(item.outputSizeBytes) + (itemDelta ? " (" + itemDelta.badgeLabel + ")" : ""));
+            }
+            metaEl.textContent = metaParts.join(" · ");
+            info.appendChild(metaEl);
+
+            if ((item.status === "failed" || item.status === "skipped") && item.errorMessage) {
+                var errEl = document.createElement("div");
+                errEl.className = "jc-queue-error";
+                errEl.textContent = item.errorMessage;
+                info.appendChild(errEl);
+            }
+
+            var right = document.createElement("div");
+            right.className = "jc-queue-right";
+
+            var badge = document.createElement("span");
+            badge.className = "jc-queue-badge jc-mono";
+            if (item.status === "converting") {
+                badge.classList.add("jc-queue-badge-cobalt");
+                badge.textContent = "Converting…";
+            } else if (item.status === "completed") {
+                badge.classList.add("jc-queue-badge-emerald");
+                badge.textContent = "Done";
+            } else if (item.status === "skipped") {
+                badge.classList.add("jc-queue-badge-amber");
+                badge.textContent = "Skipped";
+            } else if (item.status === "cancelled") {
+                badge.classList.add("jc-queue-badge-amber");
+                badge.textContent = "Cancelled";
+            } else if (item.status === "failed") {
+                badge.classList.add("jc-queue-badge-danger");
+                badge.textContent = "Failed";
+            } else {
+                badge.textContent = "Queued";
+            }
+            right.appendChild(badge);
+
+            if (item.status === "converting") {
+                var cancelItemBtn = document.createElement("button");
+                cancelItemBtn.type = "button";
+                cancelItemBtn.className = "jc-queue-action-btn jc-queue-action-danger";
+                cancelItemBtn.textContent = "Cancel";
+                cancelItemBtn.setAttribute("aria-label", "Cancel " + item.name);
+                cancelItemBtn.addEventListener("click", function () {
+                    handleCancelSingleItem(item.id);
+                });
+                right.appendChild(cancelItemBtn);
+            } else if (item.status === "completed" && item.outputUrl) {
+                var dlLink = document.createElement("a");
+                dlLink.className = "jc-queue-action-btn jc-queue-action-download";
+                dlLink.href = item.outputUrl;
+                dlLink.download = item.outputFileName || item.name;
+                dlLink.textContent = "Save";
+                dlLink.setAttribute("aria-label", "Download " + (item.outputFileName || item.name));
+                right.appendChild(dlLink);
+            }
+
+            if (!busy) {
+                var removeBtn = document.createElement("button");
+                removeBtn.type = "button";
+                removeBtn.className = "jc-queue-action-btn";
+                removeBtn.textContent = "×";
+                removeBtn.title = "Remove from queue";
+                removeBtn.setAttribute("aria-label", "Remove " + item.name);
+                removeBtn.addEventListener("click", function () {
+                    handleRemoveItem(item.id);
+                });
+                right.appendChild(removeBtn);
+            }
+
+            row.appendChild(thumb);
+            row.appendChild(info);
+            row.appendChild(right);
+            els.queueList.appendChild(row);
+        });
+    }
+
+    function renderDropWell(stats) {
+        var single = getSingleItem();
+        var batch = isBatchMode();
+        var staged = hasStagedFiles();
         var busy = isBusy();
 
         els.fileInput.disabled = busy;
         els.clearBtn.disabled = busy;
         els.replaceBtn.setAttribute("aria-disabled", busy ? "true" : "false");
 
-        els.sourceLabel.hidden = Boolean(staged);
+        els.sourceLabel.hidden = staged;
         els.sourceFilenameWrap.hidden = !staged;
-        els.byteVerifiedNote.hidden = Boolean(staged);
+        els.byteVerifiedNote.hidden = staged;
         els.replaceBtn.hidden = !staged;
         els.clearBtn.hidden = !staged;
 
-        if (staged) {
-            els.sourceFilename.textContent = staged.name;
-            els.sourceFilename.title = staged.name;
+        if (batch) {
+            els.sourceFilename.textContent = stats.totalCount + " images in batch queue";
+            els.sourceFilename.title = stats.totalCount + " images staged";
+            els.replaceBtn.textContent = "Add files";
+            els.clearBtn.textContent = "Clear all";
+        } else if (single) {
+            els.sourceFilename.textContent = single.name;
+            els.sourceFilename.title = single.name;
+            els.replaceBtn.textContent = "Add more";
+            els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.toggle("jc-checkerboard", Boolean(staged));
+        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single));
         els.dropWell.classList.toggle("jc-checkerboard-subtle", !staged);
         els.dropWell.classList.toggle("jc-well-idle", !staged);
+        els.dropWell.classList.toggle("jc-well-batch", batch);
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
@@ -830,56 +1290,95 @@
             if (state.engineStatus === "loading") {
                 els.validatingHeading.textContent = "Preparing local engine…";
                 els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
+            } else if (state.validatingTotal > 1) {
+                els.validatingHeading.textContent = "Inspecting image " + state.validatingIndex + " of " + state.validatingTotal + "…";
+                els.validatingSub.textContent = "Verifying file signatures and dimensions locally.";
             } else {
                 els.validatingHeading.textContent = "Inspecting file bytes…";
                 els.validatingSub.textContent = "Checking file size and verifying image signature locally.";
             }
         }
-        els.proofStage.hidden = state.isValidating || !staged;
-        els.wellEmpty.hidden = state.isValidating || Boolean(staged);
+
+        els.proofStage.hidden = state.isValidating || !single;
+        if (els.batchStage) {
+            els.batchStage.hidden = state.isValidating || !batch;
+        }
+        els.wellEmpty.hidden = state.isValidating || staged;
         els.dropScrim.hidden = !(staged && state.dragDepth > 0 && !busy);
+        if (els.dropScrimLabel) {
+            els.dropScrimLabel.textContent = "Drop images to add to queue";
+        }
 
         els.dropHeading.textContent = state.dragDepth > 0
-            ? "Release to inspect image"
-            : "Drop an image here to convert";
+            ? "Release to inspect images"
+            : "Drop one or more images to convert";
 
-        if (staged && !state.isValidating) {
-            if (els.proofImg.src !== staged.previewUrl) {
-                els.proofImg.src = staged.previewUrl;
+        if (single && !state.isValidating) {
+            if (els.proofImg.src !== single.previewUrl) {
+                els.proofImg.src = single.previewUrl;
             }
-            els.proofImg.alt = "Preview of " + staged.name;
-            els.proofImg.width = staged.width;
-            els.proofImg.height = staged.height;
+            els.proofImg.alt = "Preview of " + single.name;
+            els.proofImg.width = single.width;
+            els.proofImg.height = single.height;
         } else {
             els.proofImg.removeAttribute("src");
             els.proofImg.alt = "";
         }
 
+        if (batch && !state.isValidating) {
+            renderQueueList();
+        }
+
         // Metadata strip
-        if (staged) {
-            els.metaFile.textContent = staged.name;
-            els.metaFile.title = staged.name;
+        if (batch) {
+            els.metaKFile.textContent = "Queue";
+            els.metaFile.textContent = stats.totalCount + " images";
+            els.metaFile.title = stats.totalCount + " images";
             els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
 
-            els.metaSignature.textContent = staged.format.displayName + " (Verified)";
+            els.metaKSignature.textContent = "Source formats";
+            els.metaSignature.textContent = stats.formatNames.join(", ");
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
 
-            els.metaSize.textContent = formatBytes(staged.size);
+            els.metaKSize.textContent = "Total source";
+            els.metaSize.textContent = formatBytes(stats.totalSourceBytes);
             els.metaSize.className = "jc-meta-v jc-mono";
 
-            els.metaDimensions.textContent = formatDimensions(staged.width, staged.height);
+            els.metaKDimensions.textContent = "Completed";
+            els.metaDimensions.textContent = stats.completedCount + " / " + stats.totalCount;
+            els.metaDimensions.className = "jc-meta-v jc-mono";
+        } else if (single) {
+            els.metaKFile.textContent = "File";
+            els.metaFile.textContent = single.name;
+            els.metaFile.title = single.name;
+            els.metaFile.className = "jc-meta-v jc-truncate jc-mono";
+
+            els.metaKSignature.textContent = "Byte signature";
+            els.metaSignature.textContent = single.format.displayName + " (Verified)";
+            els.metaSignature.className = "jc-meta-v jc-mono jc-meta-emerald";
+
+            els.metaKSize.textContent = "Original size";
+            els.metaSize.textContent = formatBytes(single.size);
+            els.metaSize.className = "jc-meta-v jc-mono";
+
+            els.metaKDimensions.textContent = "Dimensions";
+            els.metaDimensions.textContent = formatDimensions(single.width, single.height);
             els.metaDimensions.className = "jc-meta-v jc-mono";
         } else {
+            els.metaKFile.textContent = "File";
             els.metaFile.textContent = "No file staged";
             els.metaFile.title = "";
             els.metaFile.className = "jc-meta-v jc-truncate jc-meta-muted";
 
+            els.metaKSignature.textContent = "Byte signature";
             els.metaSignature.textContent = "—";
             els.metaSignature.className = "jc-meta-v jc-mono jc-meta-muted";
 
+            els.metaKSize.textContent = "Original size";
             els.metaSize.textContent = "—";
             els.metaSize.className = "jc-meta-v jc-mono jc-meta-muted";
 
+            els.metaKDimensions.textContent = "Dimensions";
             els.metaDimensions.textContent = "—";
             els.metaDimensions.className = "jc-meta-v jc-mono jc-meta-muted";
         }
@@ -887,7 +1386,8 @@
 
     function renderFormatSelector() {
         els.formatList.innerHTML = "";
-        var staged = state.stagedFile;
+        var staged = hasStagedFiles();
+        var single = getSingleItem();
 
         if (!staged) {
             els.formatCount.hidden = true;
@@ -932,10 +1432,10 @@
         els.formatCount.hidden = false;
         els.formatCount.textContent = state.compatibleTargets.length + " available";
         if (els.keepFormatBtn) {
-            var showKeepBtn = isLossyFormat(staged.format) && !shouldIncludeSourceFormat();
+            var showKeepBtn = Boolean(single && isLossyFormat(single.format) && !shouldIncludeSourceFormat());
             els.keepFormatBtn.hidden = !showKeepBtn;
             if (showKeepBtn) {
-                els.keepFormatBtn.textContent = "Optimize " + staged.format.displayName;
+                els.keepFormatBtn.textContent = "Optimize " + single.format.displayName;
                 els.keepFormatBtn.disabled = isBusy();
             }
         }
@@ -983,7 +1483,7 @@
 
             var detail = document.createElement("span");
             detail.className = "jc-mono jc-format-radio-detail";
-            detail.textContent = (staged && format.id === staged.format.id)
+            detail.textContent = (single && format.id === single.format.id)
                 ? format.extension + " · Keep format"
                 : format.detail;
 
@@ -1026,7 +1526,9 @@
         if (!els.utilitiesSection) {
             return;
         }
-        var staged = state.stagedFile;
+        var staged = hasStagedFiles();
+        var single = getSingleItem();
+        var batch = isBatchMode();
         var busy = isBusy();
 
         els.utilitiesSection.hidden = !staged;
@@ -1054,7 +1556,9 @@
             els.resizeToggle.disabled = busy;
         }
         if (els.resizeHint) {
-            els.resizeHint.textContent = "Original: " + formatDimensions(staged.width, staged.height);
+            els.resizeHint.textContent = batch
+                ? "Leave one side blank to scale each image proportionally"
+                : "Original: " + formatDimensions(single.width, single.height);
         }
         if (els.resizeControls) {
             els.resizeControls.hidden = !state.utilities.resizeEnabled;
@@ -1063,20 +1567,24 @@
             if (document.activeElement !== els.resizeWidth) {
                 els.resizeWidth.value = state.utilities.resizeWidth;
             }
+            els.resizeWidth.placeholder = batch ? "Auto" : "";
             els.resizeWidth.disabled = busy;
         }
         if (els.resizeHeight) {
             if (document.activeElement !== els.resizeHeight) {
                 els.resizeHeight.value = state.utilities.resizeHeight;
             }
+            els.resizeHeight.placeholder = batch ? "Auto" : "";
             els.resizeHeight.disabled = busy;
         }
         if (els.resizeLockBtn) {
-            var locked = state.utilities.lockAspectRatio;
-            els.resizeLockBtn.disabled = busy;
+            var locked = batch ? false : state.utilities.lockAspectRatio;
+            els.resizeLockBtn.disabled = busy || batch;
             els.resizeLockBtn.classList.toggle("jc-lock-active", locked);
             els.resizeLockBtn.setAttribute("aria-pressed", String(locked));
-            els.resizeLockBtn.title = locked ? "Aspect ratio locked" : "Aspect ratio unlocked";
+            els.resizeLockBtn.title = batch
+                ? "Leave one side blank to keep each image's aspect ratio"
+                : (locked ? "Aspect ratio locked" : "Aspect ratio unlocked");
             if (els.lockIconLocked) {
                 els.lockIconLocked.hidden = !locked;
             }
@@ -1096,19 +1604,25 @@
         }
     }
 
-    function renderComparisonAndStatus(delta) {
-        var staged = state.stagedFile;
-        var hasCompleted = Boolean(state.lastResult && state.lastResult.status === "completed");
+    function renderComparisonAndStatus(stats, delta) {
+        var staged = hasStagedFiles();
+        var single = getSingleItem();
+        var batch = isBatchMode();
+        var hasCompleted = stats.completedCount > 0;
 
-        els.sourceSizeLabel.textContent = staged ? "Source " + staged.format.displayName : "Source";
-        els.sourceSizeValue.textContent = staged ? formatBytes(staged.size) : "—";
+        els.sourceSizeLabel.textContent = batch
+            ? "Source (" + stats.totalCount + " files)"
+            : (single ? "Source " + single.format.displayName : "Source");
+        els.sourceSizeValue.textContent = staged
+            ? formatBytes(hasCompleted && batch ? stats.completedSourceBytes : stats.totalSourceBytes)
+            : "—";
         els.sourceSizeValue.className = "jc-size-value" + (staged ? "" : " jc-meta-muted");
 
         els.outputSizeLabel.textContent = state.selectedTarget ? "Output " + state.selectedTarget.displayName : "Output";
         els.outputSizeLabel.className = "jc-size-label" + (hasCompleted && delta && delta.isReduction ? " jc-meta-emerald" : "");
 
         if (hasCompleted) {
-            els.outputSizeValue.textContent = formatBytes(state.lastResult.outputSizeBytes);
+            els.outputSizeValue.textContent = formatBytes(stats.completedOutputBytes);
             els.outputSizeValue.className = "jc-size-value" + (delta && delta.isReduction ? " jc-meta-emerald" : "");
         } else if (state.isConverting) {
             els.outputSizeValue.textContent = "…";
@@ -1125,21 +1639,23 @@
                 : delta.isIncrease
                     ? "var(--jc-amber)"
                     : "var(--jc-cobalt)";
-            var dur = formatDuration(state.lastResult.durationMs);
-            var resizedPrefix = (staged && state.lastResult.outputWidth && state.lastResult.outputHeight &&
-                (state.lastResult.outputWidth !== staged.width || state.lastResult.outputHeight !== staged.height))
-                ? formatDimensions(state.lastResult.outputWidth, state.lastResult.outputHeight) + " · "
+            var dur = formatDuration(stats.totalDurationMs);
+            var resizedPrefix = (single && single.outputWidth && single.outputHeight &&
+                (single.outputWidth !== single.width || single.outputHeight !== single.height))
+                ? formatDimensions(single.outputWidth, single.outputHeight) + " · "
                 : "";
             els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
             els.meterFill.style.width = "0%";
-            els.meterDetail.textContent = "Encoding output file locally…";
+            els.meterDetail.textContent = batch
+                ? "Converting " + state.convertingIndex + " of " + state.convertingTotal + " locally…"
+                : "Encoding output file locally…";
         } else if (staged) {
             els.meterFill.style.width = "0%";
             els.meterDetail.textContent = "Output size appears once conversion completes.";
         } else {
             els.meterFill.style.width = "0%";
-            els.meterDetail.textContent = "Original file is never modified or uploaded.";
+            els.meterDetail.textContent = "Original files are never modified or uploaded.";
         }
 
         // Status region
@@ -1169,9 +1685,13 @@
             convRow.className = "jc-status-card-cobalt-row";
             convRow.appendChild(createSvgIcon('<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>'));
             var convSpan = document.createElement("span");
-            convSpan.textContent = state.engineStatus === "loading"
-                ? "Preparing local engine…"
-                : "Converting " + staged.format.displayName + " to " + state.selectedTarget.displayName + "…";
+            if (state.engineStatus === "loading") {
+                convSpan.textContent = "Preparing local engine…";
+            } else if (batch) {
+                convSpan.textContent = "Converting " + state.convertingIndex + " of " + state.convertingTotal + "…";
+            } else {
+                convSpan.textContent = "Converting " + single.format.displayName + " to " + state.selectedTarget.displayName + "…";
+            }
             convRow.appendChild(convSpan);
             var bar = document.createElement("div");
             bar.className = "jc-progress-bar";
@@ -1187,14 +1707,16 @@
             var valSpan = document.createElement("span");
             valSpan.textContent = state.engineStatus === "loading"
                 ? "Preparing local engine…"
-                : "Verifying file signature…";
+                : (state.validatingTotal > 1
+                    ? "Verifying file " + state.validatingIndex + " of " + state.validatingTotal + "…"
+                    : "Verifying file signature…");
             valRow.appendChild(valSpan);
             var valBar = document.createElement("div");
             valBar.className = "jc-progress-bar";
             valCard.appendChild(valRow);
             valCard.appendChild(valBar);
             els.statusRegion.appendChild(valCard);
-        } else if (state.lastResult && state.lastResult.status === "cancelled") {
+        } else if (state.batchCompletedRun && !hasCompleted && stats.cancelledCount > 0) {
             var cancelCard = document.createElement("div");
             cancelCard.className = "jc-status-card jc-status-card-amber";
             cancelCard.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>'));
@@ -1207,7 +1729,21 @@
             doneCard.className = "jc-status-card jc-status-card-emerald";
             doneCard.appendChild(createSvgIcon('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'));
             var doneText = document.createElement("span");
-            doneText.textContent = "Ready to save · Converted locally in your browser";
+            if (batch) {
+                var summaryParts = [stats.completedCount + " of " + stats.totalCount + " converted locally"];
+                if (stats.skippedCount > 0) {
+                    summaryParts.push(stats.skippedCount + " skipped");
+                }
+                if (stats.cancelledCount > 0) {
+                    summaryParts.push(stats.cancelledCount + " cancelled");
+                }
+                if (stats.failedCount > 0) {
+                    summaryParts.push(stats.failedCount + " failed");
+                }
+                doneText.textContent = summaryParts.join(" · ");
+            } else {
+                doneText.textContent = "Ready to save · Converted locally in your browser";
+            }
             doneCard.appendChild(doneText);
             els.statusRegion.appendChild(doneCard);
         } else if (state.infoNotice) {
@@ -1219,7 +1755,7 @@
             infoCard.appendChild(infoText);
             els.statusRegion.appendChild(infoCard);
         } else if (staged && state.selectedTarget) {
-            var sameFmtNoOp = isSameFormatSelected() && !hasActiveTransform();
+            var sameFmtNoOp = Boolean(single && isSameFormatSingle() && !hasActiveTransformForItem(single, state.selectedTarget));
             var readyLine = document.createElement("div");
             readyLine.className = "jc-status-inline";
             readyLine.appendChild(createSvgIcon(
@@ -1229,12 +1765,14 @@
                 sameFmtNoOp ? "var(--jc-amber)" : "var(--jc-emerald)"
             ));
             var readySpan = document.createElement("span");
-            if (sameFmtNoOp) {
+            if (batch) {
+                readySpan.textContent = stats.totalCount + " images verified · Ready to convert to " + state.selectedTarget.displayName;
+            } else if (sameFmtNoOp) {
                 readySpan.textContent = "Adjust dimensions or enable metadata stripping to optimize " + state.selectedTarget.displayName + " in place.";
-            } else if (isSameFormatSelected()) {
-                readySpan.textContent = "Verified " + staged.format.displayName + " · Ready to optimize in place";
+            } else if (isSameFormatSingle()) {
+                readySpan.textContent = "Verified " + single.format.displayName + " · Ready to optimize in place";
             } else {
-                readySpan.textContent = "Verified " + staged.format.displayName + " · Ready to convert to " + state.selectedTarget.displayName;
+                readySpan.textContent = "Verified " + single.format.displayName + " · Ready to convert to " + state.selectedTarget.displayName;
             }
             readyLine.appendChild(readySpan);
             els.statusRegion.appendChild(readyLine);
@@ -1262,7 +1800,7 @@
             var strongFmt = document.createElement("strong");
             strongFmt.textContent = state.preferredTarget.displayName;
             prefSpan.appendChild(strongFmt);
-            prefSpan.appendChild(document.createTextNode(" pre-selected · Add a source image."));
+            prefSpan.appendChild(document.createTextNode(" pre-selected · Add one or more source images."));
             prefLine.appendChild(prefSpan);
             els.statusRegion.appendChild(prefLine);
         } else {
@@ -1270,36 +1808,52 @@
             idleLine.className = "jc-status-inline jc-status-inline-muted";
             idleLine.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'));
             var idleSpan = document.createElement("span");
-            idleSpan.textContent = "Awaiting an image file.";
+            idleSpan.textContent = "Awaiting one or more image files.";
             idleLine.appendChild(idleSpan);
             els.statusRegion.appendChild(idleLine);
         }
     }
 
-    function renderActions() {
+    function renderActions(stats) {
         var busy = isBusy();
-        var hasCompleted = Boolean(state.lastResult && state.lastResult.status === "completed");
+        var batch = isBatchMode();
+        var single = getSingleItem();
+        var hasCompleted = stats.completedCount > 0;
 
         els.cancelBtn.hidden = !busy;
         els.completedActions.hidden = busy || !hasCompleted;
         els.convertBtn.hidden = busy || hasCompleted;
 
         if (busy) {
-            els.cancelBtnLabel.textContent = state.isValidating ? "Cancel validation" : "Cancel conversion";
+            els.cancelBtnLabel.textContent = state.isValidating
+                ? "Cancel validation"
+                : (batch ? "Cancel all" : "Cancel conversion");
         } else if (hasCompleted) {
-            els.downloadLink.href = state.lastResult.outputUrl;
-            els.downloadLink.download = state.lastResult.outputFileName;
-            els.downloadLabel.textContent = "Download " + state.lastResult.outputFileName;
+            if (batch && state.batchZip && state.batchZip.url) {
+                els.downloadLink.href = state.batchZip.url;
+                els.downloadLink.download = state.batchZip.fileName;
+                els.downloadLabel.textContent = "Download all as ZIP (" + state.batchZip.count + ")";
+            } else {
+                var firstDone = state.queue.find(function (q) { return q.status === "completed" && q.outputUrl; });
+                if (firstDone) {
+                    els.downloadLink.href = firstDone.outputUrl;
+                    els.downloadLink.download = firstDone.outputFileName;
+                    els.downloadLabel.textContent = "Download " + firstDone.outputFileName;
+                }
+            }
+            els.convertAnotherBtn.textContent = batch ? "New batch" : "Convert another";
         } else {
             var canConvert = Boolean(
-                state.stagedFile &&
+                hasStagedFiles() &&
                 state.selectedTarget &&
                 !getResizeValidationError() &&
-                (!isSameFormatSelected() || hasActiveTransform())
+                (batch || !isSameFormatSingle() || hasActiveTransformForItem(single, state.selectedTarget))
             );
             els.convertBtn.disabled = !canConvert;
-            if (state.stagedFile && state.selectedTarget) {
-                els.convertBtnLabel.textContent = isSameFormatSelected()
+            if (batch && state.selectedTarget) {
+                els.convertBtnLabel.textContent = "Convert " + stats.totalCount + " images to " + state.selectedTarget.displayName;
+            } else if (single && state.selectedTarget) {
+                els.convertBtnLabel.textContent = isSameFormatSingle()
                     ? "Optimize " + state.selectedTarget.displayName
                     : "Convert to " + state.selectedTarget.displayName;
             } else {
@@ -1309,16 +1863,17 @@
     }
 
     function render() {
-        var delta = (state.stagedFile && state.lastResult && state.lastResult.status === "completed")
-            ? computeDelta(state.stagedFile.size, state.lastResult.outputSizeBytes)
+        var stats = getBatchStats();
+        var delta = stats.completedCount > 0
+            ? computeDelta(stats.completedSourceBytes, stats.completedOutputBytes)
             : null;
 
-        renderHeaderPills(delta);
-        renderDropWell();
+        renderHeaderPills(stats, delta);
+        renderDropWell(stats);
         renderFormatSelector();
         renderUtilities();
-        renderComparisonAndStatus(delta);
-        renderActions();
+        renderComparisonAndStatus(stats, delta);
+        renderActions(stats);
     }
 
     function initFromQuery() {
@@ -1348,7 +1903,7 @@
             state.dragDepth = 0;
             var files = event.target.files;
             if (files && files.length > 0) {
-                handleFileSelected(files[0]);
+                handleFilesSelected(files);
             }
         });
 
@@ -1358,50 +1913,51 @@
                 return;
             }
             state.dragDepth++;
-            renderDropWell();
+            renderDropWell(getBatchStats());
         });
 
         els.dropWell.addEventListener("dragover", function (event) {
             event.preventDefault();
             if (!isBusy() && state.dragDepth === 0) {
                 state.dragDepth = 1;
-                renderDropWell();
+                renderDropWell(getBatchStats());
             }
         });
 
         els.dropWell.addEventListener("dragleave", function (event) {
             event.preventDefault();
             state.dragDepth = Math.max(0, state.dragDepth - 1);
-            renderDropWell();
+            renderDropWell(getBatchStats());
         });
 
         els.dropWell.addEventListener("drop", function (event) {
             event.preventDefault();
             state.dragDepth = 0;
-            renderDropWell();
+            renderDropWell(getBatchStats());
             if (isBusy()) {
                 return;
             }
             var dt = event.dataTransfer;
             if (dt && dt.files && dt.files.length > 0) {
-                handleFileSelected(dt.files[0]);
+                handleFilesSelected(dt.files);
             }
         });
 
         els.clearBtn.addEventListener("click", handleClear);
         els.convertBtn.addEventListener("click", handleConvert);
-        els.cancelBtn.addEventListener("click", handleCancel);
+        els.cancelBtn.addEventListener("click", handleCancelAll);
         els.otherFormatBtn.addEventListener("click", handleConvertOtherFormat);
         els.convertAnotherBtn.addEventListener("click", handleClear);
 
         if (els.keepFormatBtn) {
             els.keepFormatBtn.addEventListener("click", function () {
-                if (isBusy() || !state.stagedFile) {
+                var single = getSingleItem();
+                if (isBusy() || !single) {
                     return;
                 }
                 state.utilities.keepSourceFormat = true;
                 syncTargetsForUtilities();
-                state.selectedTarget = state.stagedFile.format;
+                state.selectedTarget = single.format;
                 clearLastResultOnOptionChange();
                 render();
             });
@@ -1409,10 +1965,10 @@
 
         if (els.utilitiesResetBtn) {
             els.utilitiesResetBtn.addEventListener("click", function () {
-                if (isBusy() || !state.stagedFile) {
+                if (isBusy() || !hasStagedFiles()) {
                     return;
                 }
-                resetUtilitiesForStaged(state.stagedFile);
+                resetUtilitiesForCurrentQueue();
                 syncTargetsForUtilities();
                 clearLastResultOnOptionChange();
                 render();
@@ -1436,13 +1992,14 @@
 
         if (els.resizeToggle) {
             els.resizeToggle.addEventListener("change", function (event) {
-                if (isBusy() || !state.stagedFile) {
+                if (isBusy() || !hasStagedFiles()) {
                     return;
                 }
                 state.utilities.resizeEnabled = Boolean(event.target.checked);
-                if (state.utilities.resizeEnabled && (!state.utilities.resizeWidth || !state.utilities.resizeHeight)) {
-                    state.utilities.resizeWidth = String(state.stagedFile.width);
-                    state.utilities.resizeHeight = String(state.stagedFile.height);
+                var single = getSingleItem();
+                if (state.utilities.resizeEnabled && single && (!state.utilities.resizeWidth || !state.utilities.resizeHeight)) {
+                    state.utilities.resizeWidth = String(single.width);
+                    state.utilities.resizeHeight = String(single.height);
                 }
                 syncTargetsForUtilities();
                 clearLastResultOnOptionChange();
@@ -1452,14 +2009,15 @@
 
         if (els.resizeWidth) {
             els.resizeWidth.addEventListener("input", function (event) {
-                if (isBusy() || !state.stagedFile) {
+                if (isBusy() || !hasStagedFiles()) {
                     return;
                 }
                 state.utilities.resizeWidth = event.target.value;
-                if (state.utilities.lockAspectRatio && state.stagedFile.width > 0) {
+                var single = getSingleItem();
+                if (single && state.utilities.lockAspectRatio && single.width > 0) {
                     var parsedW = parsePositiveInt(state.utilities.resizeWidth);
                     if (parsedW) {
-                        var computedH = Math.max(1, Math.round((parsedW * state.stagedFile.height) / state.stagedFile.width));
+                        var computedH = Math.max(1, Math.round((parsedW * single.height) / single.width));
                         state.utilities.resizeHeight = String(computedH);
                         if (els.resizeHeight) {
                             els.resizeHeight.value = state.utilities.resizeHeight;
@@ -1473,14 +2031,15 @@
 
         if (els.resizeHeight) {
             els.resizeHeight.addEventListener("input", function (event) {
-                if (isBusy() || !state.stagedFile) {
+                if (isBusy() || !hasStagedFiles()) {
                     return;
                 }
                 state.utilities.resizeHeight = event.target.value;
-                if (state.utilities.lockAspectRatio && state.stagedFile.height > 0) {
+                var single = getSingleItem();
+                if (single && state.utilities.lockAspectRatio && single.height > 0) {
                     var parsedH = parsePositiveInt(state.utilities.resizeHeight);
                     if (parsedH) {
-                        var computedW = Math.max(1, Math.round((parsedH * state.stagedFile.width) / state.stagedFile.height));
+                        var computedW = Math.max(1, Math.round((parsedH * single.width) / single.height));
                         state.utilities.resizeWidth = String(computedW);
                         if (els.resizeWidth) {
                             els.resizeWidth.value = state.utilities.resizeWidth;
@@ -1494,14 +2053,15 @@
 
         if (els.resizeLockBtn) {
             els.resizeLockBtn.addEventListener("click", function () {
-                if (isBusy() || !state.stagedFile) {
+                var single = getSingleItem();
+                if (isBusy() || !single) {
                     return;
                 }
                 state.utilities.lockAspectRatio = !state.utilities.lockAspectRatio;
-                if (state.utilities.lockAspectRatio && state.stagedFile.width > 0) {
+                if (state.utilities.lockAspectRatio && single.width > 0) {
                     var parsedW = parsePositiveInt(state.utilities.resizeWidth);
                     if (parsedW) {
-                        var computedH = Math.max(1, Math.round((parsedW * state.stagedFile.height) / state.stagedFile.width));
+                        var computedH = Math.max(1, Math.round((parsedW * single.height) / single.width));
                         state.utilities.resizeHeight = String(computedH);
                         if (els.resizeHeight) {
                             els.resizeHeight.value = state.utilities.resizeHeight;
@@ -1515,7 +2075,7 @@
 
         if (els.stripMetadataToggle) {
             els.stripMetadataToggle.addEventListener("change", function (event) {
-                if (isBusy() || !state.stagedFile) {
+                if (isBusy() || !hasStagedFiles()) {
                     return;
                 }
                 state.utilities.stripMetadata = Boolean(event.target.checked);
@@ -1526,8 +2086,7 @@
         }
 
         window.addEventListener("pagehide", function () {
-            revokeStagedPreview();
-            revokeOutputUrl();
+            revokeAllQueueUrls();
         });
     }
 

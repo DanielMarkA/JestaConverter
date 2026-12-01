@@ -257,6 +257,40 @@ public class StaticWorkbenchTests
         Assert.Contains("options: options || null", engineJs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void StaticConverterBatchQueue_WiresMultiFileQueueAndZipBuilder()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string zipJsPath = Path.Combine(wwwroot, "js", "zip-builder.js");
+        string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
+
+        Assert.True(File.Exists(zipJsPath), $"Expected browser ZIP builder at {zipJsPath}");
+        string zipJs = File.ReadAllText(zipJsPath);
+        Assert.DoesNotContain("http://", zipJs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https://", zipJs, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("createZipBlob", zipJs, StringComparison.Ordinal);
+        Assert.Contains("0x04034b50", zipJs, StringComparison.Ordinal);
+        Assert.Contains("0x06054b50", zipJs, StringComparison.Ordinal);
+
+        // Multi-file input, batch queue stage, and ZIP script wired in static converter HTML
+        Assert.Contains("multiple", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-batch-stage\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-queue-list\"", html, StringComparison.Ordinal);
+        Assert.Contains("/js/zip-builder.js", html, StringComparison.Ordinal);
+
+        // Service Worker precaches ZIP builder for offline batch downloads
+        Assert.Contains("\"/js/zip-builder.js\"", swJs, StringComparison.Ordinal);
+
+        // Converter script supports sequential queue, per-item cancel, cancel-all, and ZIP creation
+        Assert.Contains("JestaZipBuilder.createZipBlob", converterJs, StringComparison.Ordinal);
+        Assert.Contains("handleCancelSingleItem", converterJs, StringComparison.Ordinal);
+        Assert.Contains("handleCancelAll", converterJs, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);
