@@ -4,6 +4,8 @@ const CACHE_NAME = `${CACHE_PREFIX}v10`;
 const PRECACHE_URLS = [
     "/converter",
     "/history",
+    "/formats",
+    "/settings",
     "/css/tokens.css",
     "/css/shell.css",
     "/css/editorial.css",
@@ -12,6 +14,10 @@ const PRECACHE_URLS = [
     "/converter/converter-engine.js",
     "/history/history.css",
     "/history/history.js",
+    "/formats/formats.css",
+    "/formats/formats.js",
+    "/settings/settings.css",
+    "/settings/settings.js",
     "/js/theme.js",
     "/js/capabilities.js",
     "/js/shell.js",
@@ -39,8 +45,13 @@ const PRECACHE_URLS = [
     "/favicon.png"
 ];
 
-const STATIC_ROUTE_SET = new Set(["/converter", "/converter/", "/history", "/history/"]);
-const STATIC_PREFIXES = ["/css/", "/converter/", "/history/", "/js/", "/fonts/"];
+const STATIC_ROUTE_SET = new Set([
+    "/converter", "/converter/",
+    "/history", "/history/",
+    "/formats", "/formats/",
+    "/settings", "/settings/"
+]);
+const STATIC_PREFIXES = ["/css/", "/converter/", "/history/", "/formats/", "/settings/", "/js/", "/fonts/"];
 
 function isCacheableStaticPath(pathname) {
     if (STATIC_ROUTE_SET.has(pathname) || pathname === "/favicon.png") {
@@ -62,11 +73,8 @@ function isImmutableAsset(pathname) {
 }
 
 function normalizeCachePath(pathname) {
-    if (pathname === "/converter/") {
-        return "/converter";
-    }
-    if (pathname === "/history/") {
-        return "/history";
+    if (pathname.length > 1 && pathname.endsWith("/")) {
+        return pathname.slice(0, -1);
     }
     return pathname;
 }

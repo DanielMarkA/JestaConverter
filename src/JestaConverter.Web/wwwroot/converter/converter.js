@@ -9,6 +9,26 @@
     var MAX_IMAGE_PIXELS = 100000000; // 100 MP
     var MAX_BATCH_FILES = 50;
     var DEFAULT_QUALITY = 85;
+    var WORKBENCH_DEFAULTS_KEY = "jc-workbench-defaults";
+
+    function readWorkbenchDefaults() {
+        try {
+            var raw = window.localStorage.getItem(WORKBENCH_DEFAULTS_KEY);
+            if (!raw) {
+                return { defaultQuality: DEFAULT_QUALITY, stripMetadata: false };
+            }
+            var parsed = JSON.parse(raw);
+            var q = parseInt(parsed.defaultQuality, 10);
+            return {
+                defaultQuality: isFinite(q) ? Math.min(100, Math.max(50, q)) : DEFAULT_QUALITY,
+                stripMetadata: Boolean(parsed.stripMetadata)
+            };
+        } catch (e) {
+            return { defaultQuality: DEFAULT_QUALITY, stripMetadata: false };
+        }
+    }
+
+    var INITIAL_DEFAULTS = readWorkbenchDefaults();
     var LOSSY_FORMAT_IDS = { jpeg: true, webp: true, avif: true };
 
     var IMAGE_FORMATS = [
@@ -166,12 +186,12 @@
         compatibleTargets: [],
         selectedTarget: null,
         utilities: {
-            quality: DEFAULT_QUALITY,
+            quality: INITIAL_DEFAULTS.defaultQuality,
             resizeEnabled: false,
             resizeWidth: "",
             resizeHeight: "",
             lockAspectRatio: true,
-            stripMetadata: false,
+            stripMetadata: INITIAL_DEFAULTS.stripMetadata,
             keepSourceFormat: false
         },
         spreadsheetOptions: {
@@ -709,12 +729,13 @@
 
     function resetUtilitiesForCurrentQueue() {
         var single = getSingleItem();
-        state.utilities.quality = DEFAULT_QUALITY;
+        var defaults = readWorkbenchDefaults();
+        state.utilities.quality = defaults.defaultQuality;
         state.utilities.resizeEnabled = false;
         state.utilities.resizeWidth = single && single.width ? String(single.width) : "";
         state.utilities.resizeHeight = single && single.height ? String(single.height) : "";
         state.utilities.lockAspectRatio = true;
-        state.utilities.stripMetadata = false;
+        state.utilities.stripMetadata = defaults.stripMetadata;
         state.utilities.keepSourceFormat = false;
         state.spreadsheetOptions.sheetName = single && single.activeSheet ? single.activeSheet : "";
         state.spreadsheetOptions.firstRowHeaders = true;

@@ -73,7 +73,7 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
-    public void MapStaticWorkbenchEndpoints_RegistersConverterAndHistoryRoutes()
+    public void MapStaticWorkbenchEndpoints_RegistersPublicStaticRoutesAndRedirects()
     {
         var app = WebApplication.CreateBuilder().Build();
         app.MapStaticWorkbenchEndpoints();
@@ -84,9 +84,13 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Equal(2, routePatterns.Count);
+        Assert.Equal(6, routePatterns.Count);
         Assert.Contains("/converter", routePatterns);
         Assert.Contains("/history", routePatterns);
+        Assert.Contains("/formats", routePatterns);
+        Assert.Contains("/settings", routePatterns);
+        Assert.Contains("/dashboard", routePatterns);
+        Assert.Contains("/tools", routePatterns);
     }
 
     [Fact]
