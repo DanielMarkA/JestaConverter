@@ -1365,7 +1365,11 @@
         if (isBusy() || !format) {
             return;
         }
-        state.selectedTarget = format;
+        if (hasStagedFiles()) {
+            state.selectedTarget = format;
+        } else {
+            state.preferredTarget = format;
+        }
         clearLastResultOnOptionChange();
         render();
     }
@@ -1942,27 +1946,31 @@
 
     function renderHeaderPills(stats, delta) {
         var cfg = getCategoryConfig();
-        els.headerPill.className = "jc-pill jc-mono";
-        if (isBatchMode() && state.selectedTarget) {
-            els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = stats.totalCount + " " + cfg.plural + " → " + state.selectedTarget.displayName;
-        } else if (getSingleItem() && state.selectedTarget) {
-            els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = getSingleItem().format.displayName + " → " + state.selectedTarget.displayName;
-        } else if (state.preferredTarget) {
-            els.headerPill.classList.add("jc-pill-cobalt");
-            els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add " + cfg.plural;
-        } else {
-            els.headerPill.classList.add("jc-pill-neutral");
-            els.headerPill.textContent = cfg.formats.length + " formats · Max " + (cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL);
+        if (els.headerPill) {
+            els.headerPill.className = "jc-pill jc-mono";
+            if (isBatchMode() && state.selectedTarget) {
+                els.headerPill.classList.add("jc-pill-cobalt");
+                els.headerPill.textContent = stats.totalCount + " " + cfg.plural + " → " + state.selectedTarget.displayName;
+            } else if (getSingleItem() && state.selectedTarget) {
+                els.headerPill.classList.add("jc-pill-cobalt");
+                els.headerPill.textContent = getSingleItem().format.displayName + " → " + state.selectedTarget.displayName;
+            } else if (state.preferredTarget) {
+                els.headerPill.classList.add("jc-pill-cobalt");
+                els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add " + cfg.plural;
+            } else {
+                els.headerPill.classList.add("jc-pill-neutral");
+                els.headerPill.textContent = cfg.formats.length + " formats · Max " + (cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL);
+            }
         }
 
-        if (stats.completedCount > 0 && delta) {
-            els.deltaPill.hidden = false;
-            els.deltaPill.className = "jc-pill jc-mono " + (delta.isReduction ? "jc-pill-emerald" : "jc-pill-neutral");
-            els.deltaPill.textContent = delta.badgeLabel;
-        } else {
-            els.deltaPill.hidden = true;
+        if (els.deltaPill) {
+            if (stats.completedCount > 0 && delta) {
+                els.deltaPill.hidden = false;
+                els.deltaPill.className = "jc-pill jc-mono " + (delta.isReduction ? "jc-pill-emerald" : "jc-pill-neutral");
+                els.deltaPill.textContent = delta.badgeLabel;
+            } else {
+                els.deltaPill.hidden = true;
+            }
         }
     }
 
@@ -2191,6 +2199,117 @@
         });
     }
 
+    function renderQueueTable() {
+        var tbody = document.getElementById("jc-queue-tbody");
+        if (!tbody) {
+            return;
+        }
+        tbody.innerHTML = "";
+        var busy = isBusy();
+
+        if (!state.queue || state.queue.length === 0) {
+            var emptyTr = document.createElement("tr");
+            emptyTr.className = "jc-queue-empty-row";
+            var emptyTd = document.createElement("td");
+            emptyTd.colSpan = 5;
+            emptyTd.textContent = "No files queued yet — drop files above to add straight to the queue.";
+            emptyTr.appendChild(emptyTd);
+            tbody.appendChild(emptyTr);
+            return;
+        }
+
+        state.queue.forEach(function (item) {
+            var tr = document.createElement("tr");
+
+            var nameTd = document.createElement("td");
+            nameTd.className = "jc-mono";
+            nameTd.textContent = item.name;
+            nameTd.title = item.name;
+            tr.appendChild(nameTd);
+
+            var fmtTd = document.createElement("td");
+            fmtTd.className = "jc-mono";
+            fmtTd.textContent = item.format ? item.format.displayName : "—";
+            tr.appendChild(fmtTd);
+
+            var sizeTd = document.createElement("td");
+            sizeTd.className = "jc-mono";
+            if (item.status === "completed" && item.outputSizeBytes != null) {
+                sizeTd.textContent = formatBytes(item.size) + " → " + formatBytes(item.outputSizeBytes);
+            } else {
+                sizeTd.textContent = formatBytes(item.size);
+            }
+            tr.appendChild(sizeTd);
+
+            var statusTd = document.createElement("td");
+            var pill = document.createElement("span");
+            pill.className = "jc-pill jc-mono";
+            if (item.status === "converting") {
+                pill.classList.add("jc-pill-cobalt");
+                pill.textContent = "Converting…";
+            } else if (item.status === "completed") {
+                pill.classList.add("jc-pill-emerald");
+                pill.textContent = "Done";
+            } else if (item.status === "failed") {
+                pill.classList.add("jc-pill-danger");
+                pill.textContent = "Failed";
+                if (item.errorMessage) {
+                    pill.title = item.errorMessage;
+                }
+            } else if (item.status === "skipped" || item.status === "cancelled") {
+                pill.classList.add("jc-pill-amber");
+                pill.textContent = item.status === "skipped" ? "Skipped" : "Cancelled";
+            } else {
+                pill.classList.add("jc-pill-emerald");
+                pill.textContent = "Ready";
+            }
+            statusTd.appendChild(pill);
+            tr.appendChild(statusTd);
+
+            var actTd = document.createElement("td");
+            actTd.className = "jc-queue-col-action";
+            var actWrap = document.createElement("div");
+            actWrap.className = "jc-queue-cell-actions";
+
+            if (item.status === "converting") {
+                var cancelBtn = document.createElement("button");
+                cancelBtn.type = "button";
+                cancelBtn.className = "jc-queue-action-btn jc-queue-action-danger";
+                cancelBtn.textContent = "Cancel";
+                cancelBtn.setAttribute("aria-label", "Cancel " + item.name);
+                cancelBtn.addEventListener("click", function () {
+                    handleCancelSingleItem(item.id);
+                });
+                actWrap.appendChild(cancelBtn);
+            } else if (item.status === "completed" && item.outputUrl) {
+                var saveLink = document.createElement("a");
+                saveLink.className = "jc-queue-action-btn jc-queue-action-download";
+                saveLink.href = item.outputUrl;
+                saveLink.download = item.outputFileName || item.name;
+                saveLink.textContent = "Save";
+                saveLink.setAttribute("aria-label", "Download " + (item.outputFileName || item.name));
+                actWrap.appendChild(saveLink);
+            }
+
+            if (!busy) {
+                var rmBtn = document.createElement("button");
+                rmBtn.type = "button";
+                rmBtn.className = "jc-queue-action-btn";
+                rmBtn.textContent = "×";
+                rmBtn.title = "Remove from queue";
+                rmBtn.setAttribute("aria-label", "Remove " + item.name);
+                rmBtn.addEventListener("click", function () {
+                    handleRemoveItem(item.id);
+                });
+                actWrap.appendChild(rmBtn);
+            }
+
+            actTd.appendChild(actWrap);
+            tr.appendChild(actTd);
+            tbody.appendChild(tr);
+        });
+    }
+
     function renderDropWell(stats) {
         var cfg = getCategoryConfig();
         var isSheet = isSpreadsheetCategory();
@@ -2226,10 +2345,9 @@
             els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.toggle("jc-checkerboard", Boolean(single && (!isSheet && !isAudio && !isVideo && (!isDoc || singleIsDocImage))));
-        els.dropWell.classList.toggle("jc-checkerboard-subtle", !staged);
+        els.dropWell.classList.add("jc-checkerboard-subtle");
+        els.dropWell.classList.remove("jc-checkerboard", "jc-well-batch");
         els.dropWell.classList.toggle("jc-well-idle", !staged);
-        els.dropWell.classList.toggle("jc-well-batch", batch || Boolean(single && (isSheet || isAudio || isVideo || (isDoc && !singleIsDocImage))));
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
         els.wellValidating.hidden = !state.isValidating;
@@ -2250,65 +2368,40 @@
             }
         }
 
-        var showImageProof = Boolean(single && (!isSheet && !isAudio && !isVideo && (!isDoc || singleIsDocImage)));
-        els.proofStage.hidden = state.isValidating || !showImageProof;
+        // Queue-first mode: keep compact drop well ready and route every staged file straight into the scrollable queue table
+        els.proofStage.hidden = true;
         if (els.tableStage) {
-            els.tableStage.hidden = state.isValidating || !single || !isSheet;
+            els.tableStage.hidden = true;
         }
         if (els.docStage) {
-            els.docStage.hidden = state.isValidating || !single || !isDoc || singleIsDocImage;
+            els.docStage.hidden = true;
         }
         if (els.audioStage) {
-            els.audioStage.hidden = state.isValidating || !single || !isAudio;
-            if ((!single || !isAudio) && els.audioPlayer && els.audioPlayer.src) {
-                els.audioPlayer.pause();
-                els.audioPlayer.removeAttribute("src");
-            }
+            els.audioStage.hidden = true;
         }
         if (els.videoStage) {
-            els.videoStage.hidden = state.isValidating || !single || !isVideo;
-            if (single && isVideo && !state.isValidating && els.videoPlayer) {
-                if (single.previewUrl && els.videoPlayer.src !== single.previewUrl) {
-                    els.videoPlayer.src = single.previewUrl;
-                }
-            } else if (els.videoPlayer && els.videoPlayer.src) {
-                els.videoPlayer.pause();
-                els.videoPlayer.removeAttribute("src");
-            }
+            els.videoStage.hidden = true;
         }
         if (els.batchStage) {
-            els.batchStage.hidden = state.isValidating || !batch;
+            els.batchStage.hidden = true;
         }
-        els.wellEmpty.hidden = state.isValidating || staged;
+        els.wellEmpty.hidden = state.isValidating;
         els.dropScrim.hidden = !(staged && state.dragDepth > 0 && !busy);
         if (els.dropScrimLabel) {
             els.dropScrimLabel.textContent = "Drop " + cfg.plural + " to add to queue";
         }
 
         els.dropHeading.textContent = state.dragDepth > 0
-            ? "Release to inspect " + cfg.plural
-            : (isDoc ? "Drop PDF, DOCX, Markdown, TXT, or images" : (isAudio ? "Drop audio files, or video to extract audio" : "Drop one or more " + cfg.plural + " to convert"));
+            ? "Release to add files to queue"
+            : "Drag & drop files";
 
         if (els.idleChip) {
             els.idleChip.textContent = isAudio ? "Choose audio or video" : ("Choose " + cfg.plural);
         }
 
-        if (showImageProof && !state.isValidating) {
-            if (els.proofImg.src !== single.previewUrl) {
-                els.proofImg.src = single.previewUrl;
-            }
-            els.proofImg.alt = "Preview of " + single.name;
-            if (single.width && single.height) {
-                els.proofImg.width = single.width;
-                els.proofImg.height = single.height;
-            } else {
-                els.proofImg.removeAttribute("width");
-                els.proofImg.removeAttribute("height");
-            }
-        } else {
-            els.proofImg.removeAttribute("src");
-            els.proofImg.alt = "";
-        }
+        els.proofImg.removeAttribute("src");
+        els.proofImg.alt = "";
+        renderQueueTable();
 
         if (single && isSheet && !state.isValidating) {
             renderTablePreview(single);
@@ -2404,50 +2497,20 @@
         var staged = hasStagedFiles();
         var single = getSingleItem();
 
+        var cfg = getCategoryConfig();
+
+        // Keep the same rich target cards whether or not files are staged. With an
+        // empty queue every category format is offered for pre-selection; once a file
+        // is staged the list narrows to formats compatible with that source.
+        var targets = staged ? state.compatibleTargets : cfg.formats;
+        var activeTarget = staged ? state.selectedTarget : state.preferredTarget;
+
+        els.formatIntro.hidden = staged;
         if (!staged) {
-            var cfg = getCategoryConfig();
-            els.formatCount.hidden = true;
-            if (els.keepFormatBtn) {
-                els.keepFormatBtn.hidden = true;
-            }
-            els.formatIntro.hidden = false;
-            els.formatIntro.textContent = "Add a " + cfg.singular + " to unlock targets. The source format is hidden automatically.";
-            els.formatList.removeAttribute("role");
-
-            cfg.formats.forEach(function (format) {
-                var isPreferred = state.preferredTarget && state.preferredTarget.id === format.id;
-                var row = document.createElement("div");
-                row.className = "jc-format-preview-row" + (isPreferred ? " jc-format-preferred" : "");
-
-                var left = document.createElement("span");
-                left.className = "jc-format-radio-left";
-
-                var name = document.createElement("span");
-                name.className = "jc-format-name";
-                name.textContent = format.displayName;
-                left.appendChild(name);
-
-                if (isPreferred) {
-                    var tag = document.createElement("span");
-                    tag.className = "jc-mono jc-format-preselected-tag";
-                    tag.textContent = "Pre-selected";
-                    left.appendChild(tag);
-                }
-
-                var detail = document.createElement("span");
-                detail.className = "jc-mono jc-format-detail";
-                detail.textContent = format.detail;
-
-                row.appendChild(left);
-                row.appendChild(detail);
-                els.formatList.appendChild(row);
-            });
-            return;
+            els.formatIntro.textContent = "Pick a target format, then add a source file.";
         }
-
-        els.formatIntro.hidden = true;
         els.formatCount.hidden = false;
-        els.formatCount.textContent = state.compatibleTargets.length + " available";
+        els.formatCount.textContent = targets.length + (staged ? " available" : " formats");
         if (els.keepFormatBtn) {
             var showKeepBtn = Boolean(!isSpreadsheetCategory() && single && isLossyFormat(single.format) && !shouldIncludeSourceFormat());
             els.keepFormatBtn.hidden = !showKeepBtn;
@@ -2458,10 +2521,9 @@
         }
         els.formatList.setAttribute("role", "radiogroup");
 
-        var targets = state.compatibleTargets;
         var selectedIndex = -1;
         for (var i = 0; i < targets.length; i++) {
-            if (state.selectedTarget && targets[i].id === state.selectedTarget.id) {
+            if (activeTarget && targets[i].id === activeTarget.id) {
                 selectedIndex = i;
                 break;
             }
@@ -3074,6 +3136,8 @@
                 els.convertBtnLabel.textContent = isSameFormatSingle()
                     ? "Optimize " + state.selectedTarget.displayName
                     : "Convert to " + state.selectedTarget.displayName;
+            } else if (state.preferredTarget) {
+                els.convertBtnLabel.textContent = "Convert to " + state.preferredTarget.displayName;
             } else {
                 els.convertBtnLabel.textContent = "Convert " + cfg.singular;
             }
@@ -3119,6 +3183,24 @@
     }
 
     function bindEvents() {
+        var inspTabFormat = document.getElementById("jc-insp-tab-format");
+        var inspTabOptions = document.getElementById("jc-insp-tab-options");
+        var inspPanelFormat = document.getElementById("jc-insp-panel-format");
+        var inspPanelOptions = document.getElementById("jc-insp-panel-options");
+        if (inspTabFormat && inspTabOptions && inspPanelFormat && inspPanelOptions) {
+            function setInspectorTab(tab) {
+                var isFormat = tab === "format";
+                inspTabFormat.classList.toggle("active", isFormat);
+                inspTabFormat.setAttribute("aria-selected", String(isFormat));
+                inspTabOptions.classList.toggle("active", !isFormat);
+                inspTabOptions.setAttribute("aria-selected", String(!isFormat));
+                inspPanelFormat.hidden = !isFormat;
+                inspPanelOptions.hidden = isFormat;
+            }
+            inspTabFormat.addEventListener("click", function () { setInspectorTab("format"); });
+            inspTabOptions.addEventListener("click", function () { setInspectorTab("options"); });
+        }
+
         els.fileInput.addEventListener("change", function (event) {
             state.dragDepth = 0;
             var files = event.target.files;

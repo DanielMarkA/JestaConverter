@@ -19,10 +19,25 @@
         '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />' +
         "</svg>";
 
+    var MENU_SVG =
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<line x1="3" y1="6" x2="21" y2="6" />' +
+        '<line x1="3" y1="12" x2="21" y2="12" />' +
+        '<line x1="3" y1="18" x2="21" y2="18" />' +
+        "</svg>";
+
     var SHIELD_SVG =
         '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />' +
         "</svg>";
+
+    var CATEGORIES = [
+        { id: "image", label: "Images", hint: "PNG · WebP" },
+        { id: "spreadsheet", label: "Spreadsheets", hint: "XLSX · CSV" },
+        { id: "document", label: "Documents", hint: "PDF · DOCX" },
+        { id: "audio", label: "Audio", hint: "MP3 · WAV" },
+        { id: "video", label: "Video", hint: "MP4 · GIF" }
+    ];
 
     function currentTheme() {
         if (window.jestaTheme && typeof window.jestaTheme.get === "function") {
@@ -47,17 +62,30 @@
         var activePage = document.body.getAttribute("data-editorial-page") || "";
 
         if (headerHost) {
+            var desktopLinks = CATEGORIES.map(function (cat) {
+                return '<a href="/converter?category=' + cat.id + '" class="jc-ed-cat-link">' + cat.label + "</a>";
+            }).join("");
+
+            var mobileLinks = CATEGORIES.map(function (cat) {
+                return '<a href="/converter?category=' + cat.id + '"><span>' + cat.label + '</span><small class="jc-mono">' + cat.hint + "</small></a>";
+            }).join("");
+
             headerHost.innerHTML =
                 '<div class="jc-ed-header-inner">' +
                     '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
-                    '<nav class="jc-ed-nav" aria-label="Primary">' +
-                        '<a href="/formats" class="jc-ed-nav-link">Formats</a>' +
+                    '<nav class="jc-ed-cat-links" aria-label="File categories">' + desktopLinks + "</nav>" +
+                    '<div class="jc-ed-controls">' +
                         '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
-                        '<a href="/converter" class="jc-btn-primary jc-ed-cta">Open Converter</a>' +
-                    "</nav>" +
+                        '<details class="jc-ed-burger" id="jc-ed-burger">' +
+                            '<summary aria-label="Open format menu">' + MENU_SVG + "</summary>" +
+                            '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
+                        "</details>" +
+                    "</div>" +
                 "</div>";
 
             var themeBtn = document.getElementById("jc-ed-theme-toggle");
+            var burger = document.getElementById("jc-ed-burger");
+
             updateThemeButton(themeBtn);
             if (themeBtn) {
                 themeBtn.addEventListener("click", function () {
@@ -67,13 +95,37 @@
                     }
                     updateThemeButton(themeBtn);
                 });
+
+                var mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+                if (mq && typeof mq.addEventListener === "function") {
+                    mq.addEventListener("change", function () {
+                        setTimeout(function () { updateThemeButton(themeBtn); }, 0);
+                    });
+                }
+                window.addEventListener("storage", function (event) {
+                    if (!event || event.key === "jc-theme" || event.key === null) {
+                        updateThemeButton(themeBtn);
+                    }
+                });
+            }
+
+            if (burger) {
+                document.addEventListener("keydown", function (event) {
+                    if (burger.open && event.key === "Escape") {
+                        burger.open = false;
+                    }
+                });
+                document.addEventListener("click", function (event) {
+                    if (burger.open && !burger.contains(event.target)) {
+                        burger.open = false;
+                    }
+                });
             }
         }
 
         if (footerHost) {
             var footerLinks = [
                 { id: "converter", href: "/converter", label: "Converter" },
-                { id: "formats", href: "/formats", label: "Formats" },
                 { id: "about", href: "/about", label: "About" },
                 { id: "privacy", href: "/privacy", label: "Privacy Policy" },
                 { id: "terms", href: "/terms", label: "Terms of Service" }

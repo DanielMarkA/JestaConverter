@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Converter — JestaConverter</title>
+    <title>Converter ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â JestaConverter</title>
     <meta name="description" content="Convert images, spreadsheets, documents, audio, and video (MP4, WebM, MKV, MOV, GIF) locally in your browser with zero uploads." />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
     <link rel="stylesheet" href="/css/tokens.css" />
@@ -17,212 +17,166 @@
         <!-- Main workbench content -->
         <main class="jc-main" id="main-content">
             <section class="jc-page">
-                <header class="jc-page-header">
-                    <div class="jc-header-left jc-min-w-0">
-                        <h1 class="jc-page-title" id="jc-page-title">Image Converter</h1>
-                        <div class="jc-category-tabs" id="jc-category-tabs" role="tablist" aria-label="Converter category">
-                            <button type="button"
-                                    class="jc-category-tab jc-category-tab-active"
-                                    id="jc-tab-image"
-                                    role="tab"
-                                    aria-selected="true"
-                                    data-category="image">
-                                Images
-                            </button>
-                            <button type="button"
-                                    class="jc-category-tab"
-                                    id="jc-tab-spreadsheet"
-                                    role="tab"
-                                    aria-selected="false"
-                                    data-category="spreadsheet">
-                                Spreadsheets
-                            </button>
-                            <button type="button"
-                                    class="jc-category-tab"
-                                    id="jc-tab-document"
-                                    role="tab"
-                                    aria-selected="false"
-                                    data-category="document">
-                                Documents
-                            </button>
-                            <button type="button"
-                                    class="jc-category-tab"
-                                    id="jc-tab-audio"
-                                    role="tab"
-                                    aria-selected="false"
-                                    data-category="audio">
-                                Audio
-                            </button>
-                            <button type="button"
-                                    class="jc-category-tab"
-                                    id="jc-tab-video"
-                                    role="tab"
-                                    aria-selected="false"
-                                    data-category="video">
-                                Video
-                            </button>
-                        </div>
+                <header class="jc-page-header jc-converter-header">
+                    <h1 class="jc-sr-only" id="jc-page-title">Image Converter</h1>
+                    <div class="jc-category-tabs" id="jc-category-tabs" role="tablist" aria-label="Converter category">
+                        <button type="button"
+                                class="jc-category-tab jc-category-tab-active"
+                                id="jc-tab-image"
+                                role="tab"
+                                aria-selected="true"
+                                data-category="image">
+                            Images
+                        </button>
+                        <button type="button"
+                                class="jc-category-tab"
+                                id="jc-tab-spreadsheet"
+                                role="tab"
+                                aria-selected="false"
+                                data-category="spreadsheet">
+                            Spreadsheets
+                        </button>
+                        <button type="button"
+                                class="jc-category-tab"
+                                id="jc-tab-document"
+                                role="tab"
+                                aria-selected="false"
+                                data-category="document">
+                            Documents
+                        </button>
+                        <button type="button"
+                                class="jc-category-tab"
+                                id="jc-tab-audio"
+                                role="tab"
+                                aria-selected="false"
+                                data-category="audio">
+                            Audio
+                        </button>
+                        <button type="button"
+                                class="jc-category-tab"
+                                id="jc-tab-video"
+                                role="tab"
+                                aria-selected="false"
+                                data-category="video">
+                            Video
+                        </button>
                     </div>
 
                     <div class="jc-header-pills">
-                        <span class="jc-pill jc-pill-neutral jc-mono" id="jc-header-pill">
-                            7 formats · Max 50 MB
-                        </span>
                         <span class="jc-pill jc-pill-neutral jc-mono" id="jc-delta-pill" hidden></span>
                     </div>
                 </header>
 
                 <div class="jc-workbench">
                     <!-- Left: Light-Table Drop Well & Proofing Surface -->
-                    <div class="jc-light-table">
+                    <!-- Left: Compact Drop Well + Scrollable Tabular Queue -->
+                    <div class="jc-light-table jc-light-table-queue">
                         <div class="jc-well-header">
                             <div class="jc-well-title-wrap">
                                 <span id="jc-source-label" class="jc-well-title">Source image</span>
                                 <span id="jc-source-filename-wrap" class="jc-source-filename" hidden>
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                        <circle cx="8.5" cy="8.5" r="1.5" />
-                                        <polyline points="21 15 16 10 5 21" />
-                                    </svg>
                                     <span id="jc-source-filename" class="jc-truncate"></span>
                                 </span>
                             </div>
 
                             <div class="jc-well-actions">
                                 <span id="jc-byte-verified-note" class="jc-well-hint">Byte-verified locally</span>
-                                <label for="jc-file-input" id="jc-replace-btn" class="jc-link-action" hidden>Add files</label>
+                                <label for="jc-file-input" id="jc-replace-btn" class="jc-link-action" aria-disabled="false" hidden>Add files</label>
                                 <button type="button" id="jc-clear-btn" class="jc-clear-action" hidden>Clear</button>
                             </div>
                         </div>
 
-                        <div class="jc-well jc-drop-surface jc-checkerboard-subtle jc-well-idle" id="jc-drop-well">
+                        <div class="jc-well jc-well-compact jc-drop-surface jc-checkerboard-subtle jc-well-idle" id="jc-drop-well">
                             <input type="file"
                                    id="jc-file-input"
                                    class="jc-file-overlay"
                                    multiple
                                    accept=".png,.jpg,.jpeg,.webp,.bmp,.avif,.gif,.tif,.tiff,image/png,image/jpeg,image/webp,image/bmp,image/avif,image/gif,image/tiff"
-                                   aria-label="Choose or drop one or more image files to convert" />
+                                   aria-label="Choose or drop one or more files to convert" />
 
-                            <!-- Idle empty state -->
-                            <div class="jc-well-empty" id="jc-well-empty">
-                                <div class="jc-drop-icon-box" aria-hidden="true">
-                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                        <circle cx="8.5" cy="8.5" r="1.5" />
-                                        <polyline points="21 15 16 10 5 21" />
-                                    </svg>
-                                </div>
-                                <p class="jc-drop-heading" id="jc-drop-heading">Drop one or more images to convert</p>
+                            <div class="jc-well-empty jc-well-empty-compact" id="jc-well-empty">
+                                <p class="jc-drop-heading" id="jc-drop-heading">Drop one or more images to queue</p>
                                 <p class="jc-drop-sub" id="jc-drop-sub">
-                                    Click anywhere in this area to choose one or multiple files. Formats are verified from file bytes locally in your browser.
+                                    Click anywhere here to browse
                                 </p>
                                 <div class="jc-drop-cta-wrap">
                                     <span class="jc-idle-chip" id="jc-idle-chip">Choose images</span>
                                 </div>
                             </div>
 
-                            <!-- Validating state -->
-                            <div class="jc-well-empty" id="jc-well-validating" role="status" aria-live="polite" hidden>
+                            <div class="jc-well-empty jc-well-empty-compact" id="jc-well-validating" role="status" aria-live="polite" hidden>
                                 <div class="jc-spinner" aria-hidden="true"></div>
-                                <p class="jc-drop-heading" id="jc-validating-heading">Inspecting file bytes…</p>
-                                <p class="jc-drop-sub" id="jc-validating-sub">Checking file size and verifying image signature locally.</p>
+                                <p class="jc-drop-heading" id="jc-validating-heading">Inspecting file bytesÃ¢â‚¬Â¦</p>
+                                <p class="jc-drop-sub" id="jc-validating-sub">Checking file size and verifying format locally.</p>
                             </div>
 
-                            <!-- Staged single-file proof preview -->
-                            <div class="jc-proof-stage" id="jc-proof-stage" hidden>
-                                <img id="jc-proof-img" class="jc-proof-img" alt="" decoding="async" />
-                            </div>
-
-                            <!-- Staged single-spreadsheet table preview -->
-                            <div class="jc-table-stage" id="jc-table-stage" hidden>
-                                <div class="jc-table-bar">
-                                    <span class="jc-mono jc-table-caption" id="jc-table-caption"></span>
-                                </div>
-                                <div class="jc-table-scroll">
-                                    <table class="jc-preview-table" id="jc-preview-table"></table>
-                                </div>
-                            </div>
-
-                            <!-- Staged single-document text/info preview -->
-                            <div class="jc-doc-stage" id="jc-doc-stage" hidden>
-                                <div class="jc-table-bar">
-                                    <span class="jc-mono jc-table-caption" id="jc-doc-caption"></span>
-                                </div>
-                                <pre class="jc-doc-preview" id="jc-doc-preview"></pre>
-                            </div>
-
-                            <!-- Staged single-audio player preview -->
-                            <div class="jc-media-stage" id="jc-audio-stage" hidden>
-                                <div class="jc-media-card">
-                                    <div class="jc-media-badge jc-mono" id="jc-audio-badge">AUDIO</div>
-                                    <div class="jc-media-title jc-truncate" id="jc-audio-title"></div>
-                                    <div class="jc-media-sub jc-mono" id="jc-audio-sub"></div>
-                                    <audio id="jc-audio-player" class="jc-audio-player" controls preload="metadata"></audio>
-                                </div>
-                            </div>
-
-                            <!-- Staged single-video player preview -->
-                            <div class="jc-media-stage jc-video-stage" id="jc-video-stage" hidden>
-                                <video id="jc-video-player" class="jc-video-player" controls preload="metadata" playsinline></video>
-                            </div>
-
-                            <!-- Staged batch queue list -->
-                            <div class="jc-batch-stage" id="jc-batch-stage" hidden>
-                                <div class="jc-queue-list" id="jc-queue-list" role="list" aria-label="Batch conversion queue"></div>
-                            </div>
-
-                            <!-- Drag-over scrim -->
                             <div class="jc-drop-scrim" id="jc-drop-scrim" hidden aria-hidden="true">
-                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                    <polyline points="17 8 12 3 7 8" />
-                                    <line x1="12" y1="3" x2="12" y2="15" />
-                                </svg>
-                                <span id="jc-drop-scrim-label">Drop images to add to queue</span>
+                                <span id="jc-drop-scrim-label">Drop files to add to queue</span>
                             </div>
                         </div>
 
-                        <dl class="jc-meta-strip">
-                            <div class="jc-min-w-0">
-                                <dt class="jc-meta-k" id="jc-meta-k-file">File</dt>
-                                <dd class="jc-meta-v jc-truncate jc-meta-muted" id="jc-meta-file">No file staged</dd>
-                            </div>
-                            <div class="jc-min-w-0">
-                                <dt class="jc-meta-k" id="jc-meta-k-signature">Byte signature</dt>
-                                <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-signature">—</dd>
-                            </div>
-                            <div class="jc-min-w-0">
-                                <dt class="jc-meta-k" id="jc-meta-k-size">Original size</dt>
-                                <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-size">—</dd>
-                            </div>
-                            <div class="jc-min-w-0">
-                                <dt class="jc-meta-k" id="jc-meta-k-dimensions">Dimensions</dt>
-                                <dd class="jc-meta-v jc-mono jc-meta-muted" id="jc-meta-dimensions">—</dd>
-                            </div>
-                        </dl>
+                        <div class="jc-queue-table-wrap" id="jc-queue-table-wrap">
+                            <table class="jc-queue-table" aria-label="Queued files">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">File</th>
+                                        <th scope="col">Format</th>
+                                        <th scope="col">Size</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" class="jc-queue-col-action"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="jc-queue-tbody">
+                                    <tr class="jc-queue-empty-row">
+                                        <td colspan="5">No files queued yet Ã¢â‚¬â€ drop files above to add straight to the queue.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Hidden compatibility slots retained for engine/DOM bindings -->
+                        <div hidden aria-hidden="true">
+                            <div id="jc-proof-stage"><img id="jc-proof-img" alt="" /></div>
+                            <div id="jc-table-stage"><div id="jc-table-caption"></div><table id="jc-preview-table"></table></div>
+                            <div id="jc-doc-stage"><div id="jc-doc-caption"></div><pre id="jc-doc-preview"></pre></div>
+                            <div id="jc-audio-stage"><span id="jc-audio-badge"></span><span id="jc-audio-title"></span><span id="jc-audio-sub"></span><audio id="jc-audio-player"></audio></div>
+                            <div id="jc-video-stage"><video id="jc-video-player"></video></div>
+                            <div id="jc-batch-stage"><div id="jc-queue-summary"></div><div id="jc-queue-list"></div></div>
+                            <dl class="jc-meta-strip">
+                                <dt id="jc-meta-k-file"></dt><dd id="jc-meta-file"></dd>
+                                <dt id="jc-meta-k-signature"></dt><dd id="jc-meta-signature"></dd>
+                                <dt id="jc-meta-k-size"></dt><dd id="jc-meta-size"></dd>
+                                <dt id="jc-meta-k-dimensions"></dt><dd id="jc-meta-dimensions"></dd>
+                            </dl>
+                        </div>
                     </div>
 
                     <!-- Right: Inspector (Target Format + Before/After + Status + Actions) -->
-                    <aside class="jc-inspector" aria-label="Conversion controls and result">
+                    <!-- Right: Tabbed Compact Inspector (Variant 3 baked: density 1.4, pill-style subtle) -->
+                    <aside class="jc-inspector jc-inspector-tabbed" aria-label="Conversion controls and result">
                         <div class="jc-inspector-top">
-                            <!-- Target format selector -->
-                            <div>
+                            <div class="jc-insp-seg" role="tablist" aria-label="Inspector section">
+                                <button type="button" class="jc-insp-seg-btn active" id="jc-insp-tab-format" role="tab" aria-selected="true" aria-controls="jc-insp-panel-format">Target format</button>
+                                <button type="button" class="jc-insp-seg-btn" id="jc-insp-tab-options" role="tab" aria-selected="false" aria-controls="jc-insp-panel-options">Options</button>
+                            </div>
+
+                            <!-- Tab 1: Target format -->
+                            <div id="jc-insp-panel-format" class="jc-insp-panel">
                                 <div class="jc-format-header">
-                                    <h2 id="jc-target-format-heading" class="jc-section-label">Compatible target format</h2>
+                                    <h2 id="jc-target-format-heading" class="jc-section-label">Target format</h2>
                                     <div class="jc-format-header-right">
                                         <button type="button" id="jc-keep-format-btn" class="jc-link-action jc-mono" hidden></button>
                                         <span class="jc-mono jc-format-count" id="jc-format-count" hidden></span>
                                     </div>
                                 </div>
 
-                                <p class="jc-format-intro" id="jc-format-intro">
-                                    Add an image to unlock targets. The source format is hidden automatically.
-                                </p>
+                                <p class="jc-format-intro" id="jc-format-intro">Add an image to choose a target format.</p>
 
                                 <div class="jc-format-list" id="jc-format-list" aria-labelledby="jc-target-format-heading"></div>
                             </div>
 
-                            <!-- Image utilities (Quality, Resize, Strip EXIF) -->
+                            <!-- Tab 2: Category options -->
+                            <div id="jc-insp-panel-options" class="jc-insp-panel" hidden>
                             <div class="jc-utilities-section" id="jc-utilities-section" hidden>
                                 <div class="jc-utilities-header">
                                     <h2 class="jc-section-label">Output options</h2>
@@ -479,7 +433,7 @@
                                     </div>
                                 </div>
                             </div>
-
+                            </div>
                             <!-- Before / After size comparison + status region -->
                             <div class="jc-status-section">
                                 <div>

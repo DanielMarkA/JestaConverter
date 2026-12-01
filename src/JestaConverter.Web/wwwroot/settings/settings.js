@@ -223,7 +223,7 @@
             if (navigator.storage && typeof navigator.storage.estimate === "function") {
                 return navigator.storage.estimate().then(function (est) {
                     if (est && typeof est.usage === "number" && typeof est.quota === "number" && est.quota > 0) {
-                        els.statQuota.textContent = formatBytes(est.usage) + " of " + formatBytes(est.quota) + " origin quota";
+                        els.statQuota.textContent = formatBytes(est.usage) + " cached app & engines (of " + formatBytes(est.quota) + " browser quota)";
                     }
                 }).catch(function () {});
             }
@@ -301,7 +301,9 @@
 
         window.caches.keys().then(function (keys) {
             var jcKeys = keys.filter(function (k) { return k.indexOf("jestaconverter-") === 0; });
-            els.cacheNames.textContent = jcKeys.length > 0 ? jcKeys.join(", ") : "None cached yet";
+            els.cacheNames.textContent = jcKeys.length > 0
+                ? jcKeys.length + (jcKeys.length === 1 ? " offline cache active" : " offline caches active")
+                : "None cached yet";
             return window.caches.match("/js/wasm/ffmpeg-core.wasm");
         }).then(function (match) {
             els.ffmpegStatus.textContent = match

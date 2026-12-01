@@ -1,301 +1,143 @@
-/* Compact Light-Table Landing Page */
-.jc-land-hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);
-    gap: 32px;
+/* Minimal Single-Viewport Utility Sheet Landing Page */
+.jc-land-main {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 64px 24px 72px;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    padding: 8px 0 12px;
+    text-align: center;
+    gap: 32px;
+}
+
+.jc-land-sheet {
+    width: 100%;
+    background-color: var(--jc-surface);
+    border: 1px solid var(--jc-border);
+    border-radius: var(--jc-radius-lg);
+    box-shadow: var(--jc-shadow-panel);
+    padding: 44px 36px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
 }
 
 .jc-land-title {
-    margin: 14px 0 0;
-    font-size: clamp(28px, 4vw, 40px);
+    margin: 0;
+    font-size: clamp(30px, 4.5vw, 44px);
     font-weight: 700;
     letter-spacing: -0.03em;
-    line-height: 1.12;
+    line-height: 1.1;
     color: var(--jc-ink);
-    max-width: 18ch;
+    max-width: 16ch;
+    text-wrap: balance;
 }
 
 .jc-land-lead {
-    margin: 14px 0 0;
+    margin: -12px 0 0;
     font-size: 15.5px;
-    line-height: 1.6;
+    line-height: 1.55;
     color: var(--jc-ink-secondary);
-    max-width: 52ch;
+    max-width: 48ch;
+    text-wrap: pretty;
 }
 
-.jc-land-actions {
-    margin-top: 22px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+.jc-land-cta {
+    padding: 13px 26px;
+    font-size: 15px;
+}
+
+.jc-land-tiles {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
+    padding-top: 24px;
+    border-top: 1px solid var(--jc-border-subtle);
+    text-align: left;
 }
 
-.jc-land-cta-lg {
-    padding: 11px 18px;
-    font-size: 14px;
-}
-
-.jc-land-metrics {
-    margin: 24px 0 0;
-    padding-top: 18px;
-    border-top: 1px solid var(--jc-border);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px 32px;
-}
-
-.jc-land-metrics dt {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--jc-ink-muted);
-}
-
-.jc-land-metrics dd {
-    margin: 4px 0 0;
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--jc-ink);
-}
-
-/* Right-hand launcher card */
-.jc-land-launcher {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.jc-land-launcher-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.jc-land-launcher-sub {
-    font-size: 11.5px;
-    color: var(--jc-ink-muted);
-}
-
-.jc-land-drop {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 32px 20px;
+.jc-land-tile {
+    padding: 14px;
     border-radius: var(--jc-radius-md);
-    border: 1.5px dashed var(--jc-well-border);
+    border: 1px solid var(--jc-border);
+    background-color: var(--jc-surface-muted);
     text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
     transition: border-color 140ms var(--jc-ease), background-color 140ms var(--jc-ease);
 }
 
-.jc-land-drop:hover {
+.jc-land-tile:hover {
     border-color: var(--jc-cobalt);
-}
-
-.jc-land-drop-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--jc-radius-md);
     background-color: var(--jc-cobalt-tint);
-    border: 1px solid var(--jc-cobalt-border);
-    color: var(--jc-cobalt);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
 }
 
-.jc-land-drop-title {
-    margin: 14px 0 4px;
-    font-size: 15px;
+.jc-land-tile-title {
+    font-size: 14px;
     font-weight: 700;
     color: var(--jc-ink);
 }
 
-.jc-land-drop-sub {
-    margin: 0;
-    font-size: 13px;
+.jc-land-tile:hover .jc-land-tile-title {
+    color: var(--jc-cobalt);
+}
+
+.jc-land-tile-meta {
+    font-size: 11px;
     line-height: 1.45;
     color: var(--jc-ink-secondary);
-    max-width: 34ch;
 }
 
-.jc-land-quick-cats {
+.jc-land-trust {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
-    gap: 8px;
-    padding-top: 4px;
-}
-
-.jc-land-quick-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--jc-ink-muted);
-}
-
-.jc-land-quick-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
-.jc-land-quick-pill {
-    padding: 5px 10px;
-    border-radius: var(--jc-radius-sm);
-    border: 1px solid var(--jc-border);
-    background-color: var(--jc-surface-muted);
-    color: var(--jc-ink);
-    font-size: 12px;
-    font-weight: 600;
-    text-decoration: none;
-    transition: border-color 140ms var(--jc-ease), background-color 140ms var(--jc-ease), color 140ms var(--jc-ease);
-}
-
-.jc-land-quick-pill:hover {
-    border-color: var(--jc-cobalt);
-    background-color: var(--jc-cobalt-tint);
-    color: var(--jc-cobalt);
-}
-
-/* Sections */
-.jc-land-section {
-    margin-top: 40px;
-}
-
-.jc-land-section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 10px 16px;
-    margin-bottom: 14px;
-}
-
-.jc-land-section-sub {
-    margin: 4px 0 0;
-    font-size: 13.5px;
+    gap: 8px 18px;
+    font-size: 13px;
     color: var(--jc-ink-secondary);
 }
 
-.jc-land-matrix-link {
-    font-size: 13px;
-    font-weight: 600;
+.jc-land-trust-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: var(--jc-emerald);
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.jc-land-trust a {
     color: var(--jc-cobalt);
+    font-weight: 600;
     text-decoration: none;
 }
 
-.jc-land-matrix-link:hover {
+.jc-land-trust a:hover {
     text-decoration: underline;
 }
 
-/* 4-card trust strip */
-.jc-land-trust-grid {
-    margin-top: 12px;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-}
-
-.jc-land-trust-card {
-    padding: 18px;
-}
-
-.jc-land-trust-card h3 {
-    margin: 0 0 6px;
-    font-size: 14.5px;
-    font-weight: 700;
-    color: var(--jc-ink);
-}
-
-.jc-land-trust-card p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--jc-ink-secondary);
-}
-
-/* 5-category grid */
-.jc-land-cat-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
-}
-
-.jc-land-cat-card {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 18px;
-    text-decoration: none;
-    transition: border-color 140ms var(--jc-ease);
-}
-
-.jc-land-cat-card:hover {
-    border-color: var(--jc-cobalt);
-}
-
-.jc-land-cat-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.jc-land-cat-name {
-    margin: 0;
-    font-size: 15.5px;
-    font-weight: 700;
-    color: var(--jc-ink);
-}
-
-.jc-land-cat-desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--jc-ink-secondary);
-}
-
-.jc-land-cat-formats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-}
-
-.jc-land-fmt-chip {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 7px;
-    border-radius: var(--jc-radius-sm);
-    background-color: var(--jc-surface-subtle);
-    border: 1px solid var(--jc-border-subtle);
-    color: var(--jc-ink-secondary);
-}
-
-.jc-land-cat-link {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--jc-cobalt);
-}
-
-@media (max-width: 960px) {
-    .jc-land-hero {
-        grid-template-columns: minmax(0, 1fr);
+@media (max-width: 780px) {
+    .jc-land-main {
+        padding: 36px 16px 48px;
     }
 
-    .jc-land-trust-grid {
+    .jc-land-sheet {
+        padding: 28px 20px;
+    }
+
+    .jc-land-tiles {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 560px) {
-    .jc-land-trust-grid {
+@media (max-width: 460px) {
+    .jc-land-tiles {
         grid-template-columns: minmax(0, 1fr);
     }
 }

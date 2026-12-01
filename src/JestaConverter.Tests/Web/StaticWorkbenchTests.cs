@@ -30,7 +30,6 @@ public class StaticWorkbenchTests
             "index.html",
             Path.Combine("converter", "index.html"),
             Path.Combine("history", "index.html"),
-            Path.Combine("formats", "index.html"),
             Path.Combine("settings", "index.html"),
             Path.Combine("about", "index.html"),
             Path.Combine("privacy", "index.html"),
@@ -53,7 +52,7 @@ public class StaticWorkbenchTests
             Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
         }
 
-        string[] precachedRoutes = ["\"/\"", "\"/converter\"", "\"/history\"", "\"/formats\"", "\"/settings\"", "\"/about\"", "\"/privacy\"", "\"/terms\""];
+        string[] precachedRoutes = ["\"/\"", "\"/converter\"", "\"/history\"", "\"/settings\"", "\"/about\"", "\"/privacy\"", "\"/terms\""];
         foreach (string route in precachedRoutes)
         {
             Assert.Contains(route, swJs, StringComparison.Ordinal);
@@ -62,7 +61,7 @@ public class StaticWorkbenchTests
         string shellJs = File.ReadAllText(Path.Combine(webRoot, "js", "shell.js"));
         Assert.Contains("href: \"/converter\"", shellJs, StringComparison.Ordinal);
         Assert.Contains("href: \"/history\"", shellJs, StringComparison.Ordinal);
-        Assert.Contains("href: \"/formats\"", shellJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("/formats", shellJs, StringComparison.Ordinal);
         Assert.Contains("href: \"/settings\"", shellJs, StringComparison.Ordinal);
         Assert.DoesNotContain("/dashboard", shellJs, StringComparison.Ordinal);
         Assert.DoesNotContain("/tools", shellJs, StringComparison.Ordinal);
@@ -118,11 +117,10 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Equal(11, routePatterns.Count);
+        Assert.Equal(10, routePatterns.Count);
         Assert.Contains("/", routePatterns);
         Assert.Contains("/converter", routePatterns);
         Assert.Contains("/history", routePatterns);
-        Assert.Contains("/formats", routePatterns);
         Assert.Contains("/settings", routePatterns);
         Assert.Contains("/about", routePatterns);
         Assert.Contains("/privacy", routePatterns);
@@ -332,6 +330,24 @@ public class StaticWorkbenchTests
         Assert.Contains("JestaZipBuilder.createZipBlob", converterJs, StringComparison.Ordinal);
         Assert.Contains("handleCancelSingleItem", converterJs, StringComparison.Ordinal);
         Assert.Contains("handleCancelAll", converterJs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StaticConverterEmptyState_UsesRichTargetCardsAndPreSelection()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string converterCss = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.css"));
+
+        // The empty queue renders the same 2-column target cards as a staged queue,
+        // and clicking one pre-selects the target for the next added file.
+        Assert.Contains("var targets = staged ? state.compatibleTargets : cfg.formats;", converterJs, StringComparison.Ordinal);
+        Assert.Contains("els.formatList.setAttribute(\"role\", \"radiogroup\");", converterJs, StringComparison.Ordinal);
+        Assert.Contains("state.preferredTarget = format;", converterJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("jc-format-idle-chip", converterJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("jc-format-idle-chip", converterCss, StringComparison.Ordinal);
     }
 
     [Fact]

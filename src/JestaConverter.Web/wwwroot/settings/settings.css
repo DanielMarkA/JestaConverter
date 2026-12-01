@@ -244,18 +244,26 @@
     color: var(--jc-emerald);
 }
 
-/* Telemetry grid */
+/* Telemetry strip (flat dividers inside panel, avoiding nested cards) */
 .jc-telemetry-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    border-top: 1px solid var(--jc-border-subtle);
+    border-bottom: 1px solid var(--jc-border-subtle);
 }
 
 .jc-telemetry-cell {
-    padding: 14px;
-    border-radius: var(--jc-radius-md);
-    border: 1px solid var(--jc-border-subtle);
-    background-color: var(--jc-surface-muted);
+    padding: 14px 16px;
+    border-right: 1px solid var(--jc-border-subtle);
+}
+
+.jc-telemetry-cell:first-child {
+    padding-left: 0;
+}
+
+.jc-telemetry-cell:last-child {
+    border-right: none;
+    padding-right: 0;
 }
 
 .jc-telemetry-k {
@@ -398,6 +406,16 @@
     .jc-theme-grid,
     .jc-telemetry-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .jc-telemetry-cell {
+        padding: 12px 0;
+        border-right: none;
+        border-bottom: 1px solid var(--jc-border-subtle);
+    }
+
+    .jc-telemetry-cell:last-child {
+        border-bottom: none;
     }
 
     .jc-spec-row {
