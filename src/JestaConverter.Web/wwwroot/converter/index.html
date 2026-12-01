@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Converter ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â JestaConverter</title>
+    <title>Converter — JestaConverter</title>
     <meta name="description" content="Convert images, spreadsheets, documents, audio, and video (MP4, WebM, MKV, MOV, GIF) locally in your browser with zero uploads." />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
     <link rel="stylesheet" href="/css/tokens.css" />
@@ -25,6 +25,8 @@
                                 id="jc-tab-image"
                                 role="tab"
                                 aria-selected="true"
+                                aria-controls="jc-workspace-panel"
+                                tabindex="0"
                                 data-category="image">
                             Images
                         </button>
@@ -33,6 +35,8 @@
                                 id="jc-tab-spreadsheet"
                                 role="tab"
                                 aria-selected="false"
+                                aria-controls="jc-workspace-panel"
+                                tabindex="-1"
                                 data-category="spreadsheet">
                             Spreadsheets
                         </button>
@@ -41,6 +45,8 @@
                                 id="jc-tab-document"
                                 role="tab"
                                 aria-selected="false"
+                                aria-controls="jc-workspace-panel"
+                                tabindex="-1"
                                 data-category="document">
                             Documents
                         </button>
@@ -49,6 +55,8 @@
                                 id="jc-tab-audio"
                                 role="tab"
                                 aria-selected="false"
+                                aria-controls="jc-workspace-panel"
+                                tabindex="-1"
                                 data-category="audio">
                             Audio
                         </button>
@@ -57,6 +65,8 @@
                                 id="jc-tab-video"
                                 role="tab"
                                 aria-selected="false"
+                                aria-controls="jc-workspace-panel"
+                                tabindex="-1"
                                 data-category="video">
                             Video
                         </button>
@@ -67,7 +77,7 @@
                     </div>
                 </header>
 
-                <div class="jc-workbench">
+                <div class="jc-workbench" id="jc-workspace-panel" role="tabpanel" aria-labelledby="jc-tab-image">
                     <!-- Left: Light-Table Drop Well & Proofing Surface -->
                     <!-- Left: Compact Drop Well + Scrollable Tabular Queue -->
                     <div class="jc-light-table jc-light-table-queue">
@@ -106,7 +116,7 @@
 
                             <div class="jc-well-empty jc-well-empty-compact" id="jc-well-validating" role="status" aria-live="polite" hidden>
                                 <div class="jc-spinner" aria-hidden="true"></div>
-                                <p class="jc-drop-heading" id="jc-validating-heading">Inspecting file bytesÃ¢â‚¬Â¦</p>
+                                <p class="jc-drop-heading" id="jc-validating-heading">Inspecting file bytes…</p>
                                 <p class="jc-drop-sub" id="jc-validating-sub">Checking file size and verifying format locally.</p>
                             </div>
 
@@ -128,7 +138,7 @@
                                 </thead>
                                 <tbody id="jc-queue-tbody">
                                     <tr class="jc-queue-empty-row">
-                                        <td colspan="5">No files queued yet Ã¢â‚¬â€ drop files above to add straight to the queue.</td>
+                                        <td colspan="5">No files queued yet — drop files above to add straight to the queue.</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -156,12 +166,12 @@
                     <aside class="jc-inspector jc-inspector-tabbed" aria-label="Conversion controls and result">
                         <div class="jc-inspector-top">
                             <div class="jc-insp-seg" role="tablist" aria-label="Inspector section">
-                                <button type="button" class="jc-insp-seg-btn active" id="jc-insp-tab-format" role="tab" aria-selected="true" aria-controls="jc-insp-panel-format">Target format</button>
-                                <button type="button" class="jc-insp-seg-btn" id="jc-insp-tab-options" role="tab" aria-selected="false" aria-controls="jc-insp-panel-options">Options</button>
+                                <button type="button" class="jc-insp-seg-btn active" id="jc-insp-tab-format" role="tab" aria-selected="true" aria-controls="jc-insp-panel-format" tabindex="0">Target format</button>
+                                <button type="button" class="jc-insp-seg-btn" id="jc-insp-tab-options" role="tab" aria-selected="false" aria-controls="jc-insp-panel-options" tabindex="-1">Options</button>
                             </div>
 
                             <!-- Tab 1: Target format -->
-                            <div id="jc-insp-panel-format" class="jc-insp-panel">
+                            <div id="jc-insp-panel-format" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-format">
                                 <div class="jc-format-header">
                                     <h2 id="jc-target-format-heading" class="jc-section-label">Target format</h2>
                                     <div class="jc-format-header-right">
@@ -176,7 +186,7 @@
                             </div>
 
                             <!-- Tab 2: Category options -->
-                            <div id="jc-insp-panel-options" class="jc-insp-panel" hidden>
+                            <div id="jc-insp-panel-options" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-options" hidden>
                             <div class="jc-utilities-section" id="jc-utilities-section" hidden>
                                 <div class="jc-utilities-header">
                                     <h2 class="jc-section-label">Output options</h2>

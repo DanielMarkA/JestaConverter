@@ -97,6 +97,8 @@
     --jc-format-hover-border: #9fb3d4;
     --jc-format-hover-bg: #f4f7fc;
     --jc-scrim-bg: rgba(238, 243, 251, 0.9);
+    --jc-media-stage-bg: #15191d;
+    --jc-media-player-bg: #0b0d0f;
 
     --jc-radius-sm: 4px;
     --jc-radius-md: 6px;
@@ -166,6 +168,8 @@
     --jc-format-hover-border: var(--jc-cobalt-border);
     --jc-format-hover-bg: var(--jc-cobalt-tint);
     --jc-scrim-bg: rgba(24, 27, 30, 0.9);
+    --jc-media-stage-bg: #111416;
+    --jc-media-player-bg: #08090b;
 
     --jc-shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.25);
     --jc-shadow-proof: 0 10px 26px rgba(0, 0, 0, 0.38);

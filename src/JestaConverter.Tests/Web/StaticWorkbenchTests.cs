@@ -1,3 +1,4 @@
+using System.Text;
 using JestaConverter.Core.Models;
 using JestaConverter.Infrastructure.DependencyInjection;
 using JestaConverter.Web.Endpoints;
@@ -249,7 +250,6 @@ public class StaticWorkbenchTests
             "\"/css/tokens.css\"",
             "\"/js/converter.worker.js\"",
             "\"/js/wasm/magick-wasm.js\"",
-            "\"/js/wasm/magick.wasm\"",
             "\"/js/local-history-store.js\"",
             "\"/fonts/work-sans-latin.woff2\"",
             "\"/fonts/jetbrains-mono-latin.woff2\""
@@ -259,6 +259,10 @@ public class StaticWorkbenchTests
         {
             Assert.Contains(asset, swJs, StringComparison.Ordinal);
         }
+
+        // Heavy 14.77 MB magick.wasm is deferred from eager precache to lazy cache-first runtime caching on first use
+        Assert.DoesNotContain("\"/js/wasm/magick.wasm\"", swJs, StringComparison.Ordinal);
+        Assert.Contains("\"/js/wasm/\"", swJs, StringComparison.Ordinal);
 
         Assert.Contains("\"/_blazor\"", swJs, StringComparison.Ordinal);
         Assert.Contains("\"/api/\"", swJs, StringComparison.Ordinal);
@@ -296,6 +300,57 @@ public class StaticWorkbenchTests
 
         // Engine forwards options to worker
         Assert.Contains("options: options || null", engineJs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConverterTabLists_FollowWaiAriaTabsPattern()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+
+        // Both tablists expose five category tabs plus two inspector tabs.
+        Assert.Equal(7, CountOccurrences(html, "role=\"tab\""));
+
+        // Category tablist: every tab points at the shared workspace panel.
+        Assert.Equal(5, CountOccurrences(html, "aria-controls=\"jc-workspace-panel\""));
+        Assert.Contains("id=\"jc-workspace-panel\"", html, StringComparison.Ordinal);
+        Assert.Contains("role=\"tabpanel\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-labelledby=\"jc-tab-image\"", html, StringComparison.Ordinal);
+
+        // Inspector tablist: each tab controls its own panel and each panel is labelled by its tab.
+        Assert.Contains("aria-controls=\"jc-insp-panel-format\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-controls=\"jc-insp-panel-options\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-labelledby=\"jc-insp-tab-format\"", html, StringComparison.Ordinal);
+        Assert.Contains("aria-labelledby=\"jc-insp-tab-options\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-insp-panel-format\"", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"jc-insp-panel-options\"", html, StringComparison.Ordinal);
+
+        // Roving tabindex: one selected tab per tablist is tabbable, all others are skipped.
+        Assert.Equal(2, CountOccurrences(html, "tabindex=\"0\""));
+        Assert.Equal(5, CountOccurrences(html, "tabindex=\"-1\""));
+
+        // Keyboard activation: Arrow keys wrap, Home/End jump, and selection follows focus.
+        Assert.Contains("event.key === \"ArrowRight\"", converterJs, StringComparison.Ordinal);
+        Assert.Contains("event.key === \"ArrowLeft\"", converterJs, StringComparison.Ordinal);
+        Assert.Contains("event.key === \"Home\"", converterJs, StringComparison.Ordinal);
+        Assert.Contains("event.key === \"End\"", converterJs, StringComparison.Ordinal);
+        Assert.Contains("tabIndex = isActive ? 0 : -1", converterJs, StringComparison.Ordinal);
+    }
+
+    private static int CountOccurrences(string content, string value)
+    {
+        int count = 0;
+        int index = 0;
+        while ((index = content.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     [Fact]
@@ -343,7 +398,7 @@ public class StaticWorkbenchTests
 
         // The empty queue renders the same 2-column target cards as a staged queue,
         // and clicking one pre-selects the target for the next added file.
-        Assert.Contains("var targets = staged ? state.compatibleTargets : cfg.formats;", converterJs, StringComparison.Ordinal);
+        Assert.Contains("var targets = staged ? state.compatibleTargets : cfg.targetFormats;", converterJs, StringComparison.Ordinal);
         Assert.Contains("els.formatList.setAttribute(\"role\", \"radiogroup\");", converterJs, StringComparison.Ordinal);
         Assert.Contains("state.preferredTarget = format;", converterJs, StringComparison.Ordinal);
         Assert.DoesNotContain("jc-format-idle-chip", converterJs, StringComparison.Ordinal);
@@ -357,13 +412,13 @@ public class StaticWorkbenchTests
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string capabilitiesJs = File.ReadAllText(Path.Combine(wwwroot, "js", "capabilities.js"));
         string workerJs = File.ReadAllText(Path.Combine(wwwroot, "js", "converter.worker.js"));
 
         foreach (string ext in new[] { ".avif", ".gif", ".tiff" })
         {
             Assert.Contains(ext, html, StringComparison.Ordinal);
-            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+            Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
             Assert.Contains(ext, workerJs, StringComparison.Ordinal);
         }
 
@@ -379,7 +434,7 @@ public class StaticWorkbenchTests
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string capabilitiesJs = File.ReadAllText(Path.Combine(wwwroot, "js", "capabilities.js"));
         string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
         string workerPath = Path.Combine(wwwroot, "js", "spreadsheet.worker.js");
         string corePath = Path.Combine(wwwroot, "js", "spreadsheet-core.mjs");
@@ -406,10 +461,10 @@ public class StaticWorkbenchTests
         // Engine routes spreadsheet category to dedicated worker
         Assert.Contains("/js/spreadsheet.worker.js", engineJs, StringComparison.Ordinal);
 
-        // All 4 spreadsheet formats wired in converter.js
+        // All 4 spreadsheet formats wired in shared capabilities catalog
         foreach (string ext in new[] { ".xlsx", ".csv", ".tsv", ".json" })
         {
-            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+            Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
         }
 
         // Service Worker precaches spreadsheet worker, core, and vendor fflate for offline use
@@ -470,7 +525,7 @@ public class StaticWorkbenchTests
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string capabilitiesJs = File.ReadAllText(Path.Combine(wwwroot, "js", "capabilities.js"));
         string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
         string workerPath = Path.Combine(wwwroot, "js", "media.worker.js");
         string corePath = Path.Combine(wwwroot, "js", "media-core.mjs");
@@ -496,7 +551,7 @@ public class StaticWorkbenchTests
         Assert.Contains("/js/media.worker.js", engineJs, StringComparison.Ordinal);
         foreach (string ext in new[] { ".mp3", ".wav", ".ogg", ".flac", ".m4a" })
         {
-            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+            Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
         }
 
         // Lightweight media worker scripts are precached, while heavy 32 MB ffmpeg-core.wasm is lazy-loaded and cached on first use
@@ -512,7 +567,7 @@ public class StaticWorkbenchTests
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string capabilitiesJs = File.ReadAllText(Path.Combine(wwwroot, "js", "capabilities.js"));
         string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
         string workerJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media.worker.js"));
         string coreJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media-core.mjs"));
@@ -528,8 +583,131 @@ public class StaticWorkbenchTests
 
         foreach (string ext in new[] { ".mp4", ".webm", ".mkv", ".mov", ".gif" })
         {
-            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+            Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void StaticConverter_UsesSharedCapabilitiesCatalogWithoutDuplication()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+
+        int capsScriptIndex = html.IndexOf("/js/capabilities.js", StringComparison.Ordinal);
+        int converterScriptIndex = html.IndexOf("/converter/converter.js", StringComparison.Ordinal);
+        Assert.True(capsScriptIndex >= 0, "Expected /js/capabilities.js script tag in converter/index.html");
+        Assert.True(converterScriptIndex > capsScriptIndex, "Expected /js/capabilities.js to load before /converter/converter.js");
+
+        Assert.Contains("window.jestaCapabilities", converterJs, StringComparison.Ordinal);
+        Assert.Contains("caps.LIMITS", converterJs, StringComparison.Ordinal);
+
+        string[] removedCatalogSymbols =
+        [
+            "var IMAGE_FORMATS =",
+            "var SPREADSHEET_FORMATS =",
+            "var DOCUMENT_FORMATS =",
+            "var DOCUMENT_SOURCE_FORMATS =",
+            "var DOCUMENT_COMPATIBLE_TARGETS =",
+            "var AUDIO_FORMATS =",
+            "var AUDIO_SOURCE_FORMATS =",
+            "var VIDEO_FORMATS =",
+            "var VIDEO_SOURCE_FORMATS =",
+            "var CATEGORY_CONFIG ="
+        ];
+        foreach (string symbol in removedCatalogSymbols)
+        {
+            Assert.DoesNotContain(symbol, converterJs, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AuthoredStaticAssets_ContainNoUtf8MojibakeOrReplacementCharacters()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        Assert.True(Directory.Exists(wwwroot), $"Expected static web root at {wwwroot}");
+
+        string[] authoredExtensions = [".html", ".js", ".css"];
+
+        // Vendored third-party bundles are not authored here and legitimately contain arbitrary byte sequences.
+        string[] vendoredPrefixes = ["js/wasm/", "js/vendor/", "lib/"];
+
+        // Each marker is what a correctly encoded UTF-8 glyph turns into after being decoded as
+        // Windows-1252 / Latin-1 one or more times (e.g. "·" -> "Â·", "—" -> "â€”").
+        (string Marker, string Description)[] mojibakeMarkers =
+        [
+            ("\u00e2\u20ac", "â€ (UTF-8 punctuation decoded as Windows-1252)"),
+            ("\u00c3\u00a2", "Ã¢ (double-encoded UTF-8 punctuation)"),
+            ("\u00c2\u00b7", "Â· (middle dot)"),
+            ("\u00c2\u00d7", "Â× (multiplication sign)"),
+            ("\u00ef\u00bb\u00bf", "ï»¿ (UTF-8 BOM decoded as Latin-1)"),
+            ("\ufffd", "U+FFFD replacement character")
+        ];
+
+        // Strict decoder: throws instead of silently substituting U+FFFD for invalid bytes.
+        var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+        var scanned = new List<string>();
+        var offenders = new List<string>();
+
+        foreach (string file in Directory.EnumerateFiles(wwwroot, "*", SearchOption.AllDirectories))
+        {
+            if (!authoredExtensions.Contains(Path.GetExtension(file), StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            string relative = Path.GetRelativePath(wwwroot, file).Replace('\\', '/');
+
+            if (vendoredPrefixes.Any(prefix => relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            scanned.Add(relative);
+
+            byte[] bytes = File.ReadAllBytes(file);
+
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                offenders.Add($"{relative}: starts with a UTF-8 BOM (must be BOM-less UTF-8)");
+                continue;
+            }
+
+            string content;
+            try
+            {
+                content = strictUtf8.GetString(bytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                offenders.Add($"{relative}: not valid UTF-8");
+                continue;
+            }
+
+            foreach ((string marker, string description) in mojibakeMarkers)
+            {
+                int index = content.IndexOf(marker, StringComparison.Ordinal);
+                if (index >= 0)
+                {
+                    offenders.Add($"{relative}: mojibake marker '{description}' at offset {index}");
+                }
+            }
+        }
+
+        // Guard against the sweep silently matching nothing.
+        Assert.Contains("converter/index.html", scanned);
+        Assert.Contains("converter/converter.js", scanned);
+        Assert.Contains("css/tokens.css", scanned);
+
+        Assert.True(
+            offenders.Count == 0,
+            "Authored static assets must be clean, BOM-less UTF-8 with no mojibake:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, offenders));
     }
 
     private static string FindRepoRoot()

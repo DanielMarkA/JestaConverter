@@ -87,9 +87,17 @@
 }
 
 .jc-link-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 8px;
+    border-radius: var(--jc-radius-sm);
     font-size: 13px;
     font-weight: 600;
     color: var(--jc-cobalt);
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -103,13 +111,20 @@
 }
 
 .jc-clear-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
     font-family: var(--jc-font-sans);
     font-size: 13px;
     font-weight: 500;
     color: var(--jc-ink-secondary);
     background: transparent;
     border: 0;
-    padding: 0;
+    border-radius: var(--jc-radius-sm);
+    padding: 0 8px;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -120,6 +135,14 @@
 .jc-clear-action:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+
+/* Keep the [hidden] attribute authoritative now that these controls are
+   inline-flex (author display rules otherwise override the UA [hidden] rule). */
+.jc-link-action[hidden],
+.jc-clear-action[hidden],
+.jc-queue-action-btn[hidden] {
+    display: none;
 }
 
 .jc-well {
@@ -356,6 +379,7 @@
 .jc-queue-right {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     flex-shrink: 0;
 }
@@ -401,7 +425,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 5px 9px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px 12px;
     border-radius: var(--jc-radius-sm);
     border: 1px solid var(--jc-border);
     background-color: var(--jc-surface);
@@ -409,7 +435,10 @@
     font-size: 12px;
     font-weight: 600;
     font-family: var(--jc-font-sans);
+    line-height: 1.15;
     text-decoration: none;
+    white-space: nowrap;
+    flex: 0 0 auto;
     cursor: pointer;
 }
 
@@ -1192,6 +1221,36 @@
         min-height: 44px;
     }
 
+    /* Queue actions grow to 44px and drop below the row label on narrow screens
+       so the action cluster never forces horizontal overflow. */
+    .jc-queue-action-btn,
+    .jc-link-action,
+    .jc-clear-action {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .jc-queue-item {
+        grid-template-columns: 44px minmax(0, 1fr);
+        row-gap: 10px;
+    }
+
+    .jc-queue-right {
+        grid-column: 1 / -1;
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+
+    .jc-queue-cell-actions {
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+
+    .jc-queue-table td,
+    .jc-queue-table thead th {
+        padding-inline: 12px;
+    }
+
     .jc-action-footer {
         position: sticky;
         bottom: 0;
@@ -1386,14 +1445,14 @@
 
 .jc-video-stage {
     padding: 12px;
-    background-color: #0b0e14;
+    background-color: var(--jc-media-stage-bg);
 }
 
 .jc-video-player {
     max-width: 100%;
     max-height: 440px;
     border-radius: var(--jc-radius-sm);
-    background-color: #000000;
+    background-color: var(--jc-media-player-bg);
 }
 
 /* Queue-first compact drop well + scrollable tabular queue (Variant 2 baked: density 1.4, queue-height 360px) */
@@ -1435,7 +1494,6 @@
 
 .jc-queue-table-wrap {
     border-top: 1px solid var(--jc-border);
-    border-bottom: 1px solid var(--jc-border);
     max-height: 360px;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1453,7 +1511,7 @@
     top: 0;
     background-color: var(--jc-surface-subtle);
     text-align: left;
-    padding: 10px;
+    padding: 10px 14px;
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
@@ -1464,7 +1522,7 @@
 }
 
 .jc-queue-table td {
-    padding: 12px 10px;
+    padding: 8px 14px;
     border-bottom: 1px solid var(--jc-border-subtle);
     color: var(--jc-ink-secondary);
     vertical-align: middle;
@@ -1492,6 +1550,7 @@
 }
 
 .jc-queue-col-action {
+    width: 1%;
     text-align: right !important;
     white-space: nowrap;
 }
@@ -1500,7 +1559,18 @@
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+/* Touch-friendly hit areas for queue/list action controls (WCAG 2.5.8 target size) */
+@media (pointer: coarse) {
+    .jc-queue-action-btn,
+    .jc-link-action,
+    .jc-clear-action {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 
 /* Tabbed compact right inspector (Variant 3 baked: density 1.4, pill-style subtle) */

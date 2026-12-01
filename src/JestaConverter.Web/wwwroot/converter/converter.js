@@ -1,14 +1,18 @@
 (function () {
     "use strict";
 
-    var MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
-    var MAX_FILE_SIZE_LABEL = "50 MB";
-    var MAX_MEDIA_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
-    var MAX_MEDIA_FILE_SIZE_LABEL = "100 MB";
-    var MAX_IMAGE_DIMENSION = 16384;
-    var MAX_IMAGE_PIXELS = 100000000; // 100 MP
-    var MAX_BATCH_FILES = 50;
-    var DEFAULT_QUALITY = 85;
+    var caps = window.jestaCapabilities;
+    if (!caps || !caps.LIMITS || typeof caps.getCategory !== "function" || typeof caps.getCategories !== "function") {
+        throw new Error("JestaConverter: window.jestaCapabilities must be loaded before converter.js.");
+    }
+
+    var LIMITS = caps.LIMITS;
+    var MAX_FILE_SIZE_BYTES = LIMITS.maxFileSizeBytes;
+    var MAX_FILE_SIZE_LABEL = LIMITS.maxFileSizeLabel;
+    var MAX_IMAGE_DIMENSION = LIMITS.maxImageDimension;
+    var MAX_IMAGE_PIXELS = LIMITS.maxImagePixels;
+    var MAX_BATCH_FILES = LIMITS.maxBatchFiles;
+    var DEFAULT_QUALITY = LIMITS.defaultQuality;
     var WORKBENCH_DEFAULTS_KEY = "jc-workbench-defaults";
 
     function readWorkbenchDefaults() {
@@ -29,151 +33,30 @@
     }
 
     var INITIAL_DEFAULTS = readWorkbenchDefaults();
-    var LOSSY_FORMAT_IDS = { jpeg: true, webp: true, avif: true };
 
-    var IMAGE_FORMATS = [
-        { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · Lossless" },
-        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · Lossy" },
-        { id: "webp", displayName: "WebP", extension: ".webp", mimeType: "image/webp", detail: ".webp · Modern" },
-        { id: "bmp", displayName: "BMP", extension: ".bmp", mimeType: "image/bmp", detail: ".bmp · Uncompressed" },
-        { id: "avif", displayName: "AVIF", extension: ".avif", mimeType: "image/avif", detail: ".avif · High-efficiency" },
-        { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Indexed" },
-        { id: "tiff", displayName: "TIFF", extension: ".tiff", mimeType: "image/tiff", detail: ".tiff · Archival" }
-    ];
-
-    var SPREADSHEET_FORMATS = [
-        { id: "xlsx", displayName: "XLSX", extension: ".xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", detail: ".xlsx · Excel workbook" },
-        { id: "csv", displayName: "CSV", extension: ".csv", mimeType: "text/csv;charset=utf-8", detail: ".csv · Comma-separated" },
-        { id: "tsv", displayName: "TSV", extension: ".tsv", mimeType: "text/tab-separated-values;charset=utf-8", detail: ".tsv · Tab-separated" },
-        { id: "json", displayName: "JSON", extension: ".json", mimeType: "application/json;charset=utf-8", detail: ".json · Structured records" }
-    ];
-
-    var DOCUMENT_FORMATS = [
-        { id: "pdf", displayName: "PDF", extension: ".pdf", mimeType: "application/pdf", detail: ".pdf · Portable document" },
-        { id: "html", displayName: "HTML", extension: ".html", mimeType: "text/html;charset=utf-8", detail: ".html · Standalone web page" },
-        { id: "txt", displayName: "TXT", extension: ".txt", mimeType: "text/plain;charset=utf-8", detail: ".txt · Plain text" },
-        { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · PDF pages as images" },
-        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · PDF pages as images" }
-    ];
-
-    var DOCUMENT_SOURCE_FORMATS = {
-        pdf: { id: "pdf", displayName: "PDF", extension: ".pdf", mimeType: "application/pdf" },
-        docx: { id: "docx", displayName: "DOCX", extension: ".docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-        md: { id: "md", displayName: "Markdown", extension: ".md", mimeType: "text/markdown;charset=utf-8" },
-        txt: { id: "txt", displayName: "TXT", extension: ".txt", mimeType: "text/plain;charset=utf-8" },
-        png: { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png" },
-        jpeg: { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg" }
-    };
-
-    var DOCUMENT_COMPATIBLE_TARGETS = {
-        pdf: ["png", "jpeg"],
-        docx: ["pdf", "html", "txt"],
-        md: ["pdf", "html", "txt"],
-        txt: ["pdf", "html"],
-        png: ["pdf"],
-        jpeg: ["pdf"]
-    };
-
-    var AUDIO_FORMATS = [
-        { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", detail: ".mp3 · Universal lossy" },
-        { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", detail: ".wav · Uncompressed PCM" },
-        { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", detail: ".ogg · Vorbis audio" },
-        { id: "flac", displayName: "FLAC", extension: ".flac", mimeType: "audio/flac", detail: ".flac · Lossless" },
-        { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", detail: ".m4a · AAC audio" }
-    ];
-
-    var AUDIO_SOURCE_FORMATS = {
-        mp3: { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", kind: "audio" },
-        wav: { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", kind: "audio" },
-        ogg: { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", kind: "audio" },
-        flac: { id: "flac", displayName: "FLAC", extension: ".flac", mimeType: "audio/flac", kind: "audio" },
-        m4a: { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", kind: "audio" },
-        mp4: { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", kind: "video" },
-        webm: { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", kind: "video" },
-        mkv: { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", kind: "video" },
-        mov: { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", kind: "video" }
-    };
-
-    var AUDIO_LOSSY_IDS = { mp3: true, ogg: true, m4a: true };
-
-    var VIDEO_FORMATS = [
-        { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", detail: ".mp4 · H.264 universal" },
-        { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", detail: ".webm · VP8 web video" },
-        { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", detail: ".mkv · Matroska container" },
-        { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", detail: ".mov · QuickTime H.264" },
-        { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Animated clip" }
-    ];
-
-    var VIDEO_SOURCE_FORMATS = {
-        mp4: { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", kind: "video" },
-        webm: { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", kind: "video" },
-        mkv: { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", kind: "video" },
-        mov: { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", kind: "video" }
-    };
-
-    var CATEGORY_CONFIG = {
-        image: {
-            id: "image",
-            title: "Image Converter",
-            sourceLabel: "Source image",
-            singular: "image",
-            plural: "images",
-            maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
-            maxFileSizeLabel: MAX_FILE_SIZE_LABEL,
-            accept: ".png,.jpg,.jpeg,.webp,.bmp,.avif,.gif,.tif,.tiff,image/png,image/jpeg,image/webp,image/bmp,image/avif,image/gif,image/tiff",
-            formats: IMAGE_FORMATS
-        },
-        spreadsheet: {
-            id: "spreadsheet",
-            title: "Spreadsheet Converter",
-            sourceLabel: "Source spreadsheet",
-            singular: "spreadsheet",
-            plural: "spreadsheets",
-            maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
-            maxFileSizeLabel: MAX_FILE_SIZE_LABEL,
-            accept: ".xlsx,.csv,.tsv,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,application/json",
-            formats: SPREADSHEET_FORMATS
-        },
-        document: {
-            id: "document",
-            title: "Document Converter",
-            sourceLabel: "Source document",
-            singular: "document",
-            plural: "documents",
-            maxFileSizeBytes: MAX_FILE_SIZE_BYTES,
-            maxFileSizeLabel: MAX_FILE_SIZE_LABEL,
-            accept: ".pdf,.docx,.md,.markdown,.txt,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,image/png,image/jpeg",
-            formats: DOCUMENT_FORMATS
-        },
-        audio: {
-            id: "audio",
-            title: "Audio Converter",
-            sourceLabel: "Source audio or video",
-            singular: "audio file",
-            plural: "audio files",
-            maxFileSizeBytes: MAX_MEDIA_FILE_SIZE_BYTES,
-            maxFileSizeLabel: MAX_MEDIA_FILE_SIZE_LABEL,
-            accept: ".mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mkv,.mov,audio/*,video/mp4,video/webm,video/quicktime",
-            formats: AUDIO_FORMATS
-        },
-        video: {
-            id: "video",
-            title: "Video Converter",
-            sourceLabel: "Source video",
-            singular: "video",
-            plural: "videos",
-            maxFileSizeBytes: MAX_MEDIA_FILE_SIZE_BYTES,
-            maxFileSizeLabel: MAX_MEDIA_FILE_SIZE_LABEL,
-            accept: ".mp4,.webm,.mkv,.mov,video/mp4,video/webm,video/quicktime,video/x-matroska",
-            formats: VIDEO_FORMATS
+    function buildExtensionSet(accept) {
+        var set = {};
+        if (!accept || typeof accept !== "string") {
+            return set;
         }
-    };
+        var parts = accept.split(",");
+        for (var i = 0; i < parts.length; i++) {
+            var token = parts[i].trim().toLowerCase();
+            if (token.charAt(0) === ".") {
+                set[token] = true;
+            }
+        }
+        return set;
+    }
 
-    var SPREADSHEET_EXT_SET = { ".xlsx": true, ".csv": true, ".tsv": true, ".json": true };
-    var DOCUMENT_EXT_SET = { ".pdf": true, ".docx": true, ".md": true, ".markdown": true, ".txt": true };
-    var AUDIO_EXT_SET = { ".mp3": true, ".wav": true, ".ogg": true, ".flac": true, ".m4a": true };
-    var VIDEO_EXT_SET = { ".mp4": true, ".webm": true, ".mkv": true, ".mov": true };
-    var IMAGE_EXT_SET = { ".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".bmp": true, ".avif": true, ".gif": true, ".tif": true, ".tiff": true };
+    var EXT_SETS_BY_CATEGORY = (function () {
+        var map = {};
+        var categories = caps.getCategories();
+        for (var i = 0; i < categories.length; i++) {
+            map[categories[i].id] = buildExtensionSet(categories[i].accept);
+        }
+        return map;
+    })();
 
     var nextQueueId = 1;
 
@@ -245,6 +128,7 @@
         historyCount: document.getElementById("jc-history-count"),
         pageTitle: document.getElementById("jc-page-title"),
         categoryTabs: document.getElementById("jc-category-tabs"),
+        workspacePanel: document.getElementById("jc-workspace-panel"),
         tabImage: document.getElementById("jc-tab-image"),
         tabSpreadsheet: document.getElementById("jc-tab-spreadsheet"),
         tabDocument: document.getElementById("jc-tab-document"),
@@ -358,11 +242,11 @@
     };
 
     function getCategoryConfig() {
-        return CATEGORY_CONFIG[state.category] || CATEGORY_CONFIG.image;
+        return caps.getCategory(state.category) || caps.getCategory("image");
     }
 
     function getActiveFormats() {
-        return getCategoryConfig().formats;
+        return getCategoryConfig().targetFormats;
     }
 
     function isSpreadsheetCategory() {
@@ -418,9 +302,8 @@
         } else if (lower === "tif") {
             lower = "tiff";
         }
-        var list = categoryOverride
-            ? (CATEGORY_CONFIG[categoryOverride] ? CATEGORY_CONFIG[categoryOverride].formats : IMAGE_FORMATS)
-            : getActiveFormats();
+        var category = categoryOverride ? caps.getCategory(categoryOverride) : getCategoryConfig();
+        var list = category && category.targetFormats ? category.targetFormats : getActiveFormats();
         for (var i = 0; i < list.length; i++) {
             if (list[i].id === lower) {
                 return list[i];
@@ -430,25 +313,26 @@
     }
 
     function findFormatAcrossAllCategories(id) {
-        var imgFmt = findFormatById(id, "image");
-        if (imgFmt) {
-            return { category: "image", format: imgFmt };
+        var categories = caps.getCategories();
+        for (var i = 0; i < categories.length; i++) {
+            var fmt = findFormatById(id, categories[i].id);
+            if (fmt) {
+                return { category: categories[i].id, format: fmt };
+            }
         }
-        var sheetFmt = findFormatById(id, "spreadsheet");
-        if (sheetFmt) {
-            return { category: "spreadsheet", format: sheetFmt };
+        return null;
+    }
+
+    function findSourceFormatById(categoryId, formatId) {
+        if (!formatId) {
+            return null;
         }
-        var docFmt = findFormatById(id, "document");
-        if (docFmt) {
-            return { category: "document", format: docFmt };
-        }
-        var audioFmt = findFormatById(id, "audio");
-        if (audioFmt) {
-            return { category: "audio", format: audioFmt };
-        }
-        var videoFmt = findFormatById(id, "video");
-        if (videoFmt) {
-            return { category: "video", format: videoFmt };
+        var category = caps.getCategory(categoryId);
+        var list = category && category.sourceFormats ? category.sourceFormats : [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === formatId) {
+                return list[i];
+            }
         }
         return null;
     }
@@ -462,21 +346,21 @@
             return null;
         }
         var ext = fileName.slice(dot).toLowerCase();
-        if (VIDEO_EXT_SET[ext]) {
+        if (EXT_SETS_BY_CATEGORY.video && EXT_SETS_BY_CATEGORY.video[ext]) {
             // If user is already on Audio tab, keep them on Audio so they can extract audio from the video!
             return state.category === "audio" ? "audio" : "video";
         }
-        if (AUDIO_EXT_SET[ext]) {
+        if (EXT_SETS_BY_CATEGORY.audio && EXT_SETS_BY_CATEGORY.audio[ext]) {
             return "audio";
         }
-        if (DOCUMENT_EXT_SET[ext]) {
-            return "document";
-        }
-        if (SPREADSHEET_EXT_SET[ext]) {
+        if (EXT_SETS_BY_CATEGORY.spreadsheet && EXT_SETS_BY_CATEGORY.spreadsheet[ext]) {
             return "spreadsheet";
         }
-        if (IMAGE_EXT_SET[ext]) {
+        if (EXT_SETS_BY_CATEGORY.image && EXT_SETS_BY_CATEGORY.image[ext]) {
             return "image";
+        }
+        if (EXT_SETS_BY_CATEGORY.document && EXT_SETS_BY_CATEGORY.document[ext]) {
+            return "document";
         }
         return null;
     }
@@ -724,7 +608,7 @@
     }
 
     function isLossyFormat(format) {
-        return Boolean(format && LOSSY_FORMAT_IDS[format.id]);
+        return Boolean(format && format.lossy);
     }
 
     function resetUtilitiesForCurrentQueue() {
@@ -771,22 +655,23 @@
         }
         if (isDocumentCategory()) {
             // Compute intersection of allowed targets across staged documents, or union if mixed
+            var docCompat = (getCategoryConfig() && getCategoryConfig().compatibleTargets) || {};
             var allowedSet = {};
             if (isBatchMode()) {
                 for (var q = 0; q < state.queue.length; q++) {
-                    var qTargets = DOCUMENT_COMPATIBLE_TARGETS[state.queue[q].format.id] || [];
+                    var qTargets = docCompat[state.queue[q].format.id] || [];
                     for (var t = 0; t < qTargets.length; t++) {
                         allowedSet[qTargets[t]] = true;
                     }
                 }
             } else {
                 var singleDoc = getSingleItem();
-                var singleTargets = DOCUMENT_COMPATIBLE_TARGETS[singleDoc.format.id] || [];
+                var singleTargets = docCompat[singleDoc.format.id] || [];
                 for (var s = 0; s < singleTargets.length; s++) {
                     allowedSet[singleTargets[s]] = true;
                 }
             }
-            return DOCUMENT_FORMATS.filter(function (f) {
+            return getActiveFormats().filter(function (f) {
                 return Boolean(allowedSet[f.id]);
             });
         }
@@ -1011,7 +896,7 @@
                 });
             }
             return engine.inspect(file, signal, "video").then(function (info) {
-                var detected = info && info.formatId ? VIDEO_SOURCE_FORMATS[info.formatId] : null;
+                var detected = info && info.formatId ? findSourceFormatById("video", info.formatId) : null;
                 if (!detected) {
                     throw {
                         userMessage: "Unsupported or unrecognized video format.",
@@ -1050,7 +935,7 @@
                 });
             }
             return engine.inspect(file, signal, "audio").then(function (info) {
-                var detected = info && info.formatId ? AUDIO_SOURCE_FORMATS[info.formatId] : null;
+                var detected = info && info.formatId ? findSourceFormatById("audio", info.formatId) : null;
                 if (!detected) {
                     throw {
                         userMessage: "Unsupported or unrecognized audio/video format.",
@@ -1089,7 +974,7 @@
                 });
             }
             return engine.inspect(file, signal, "document").then(function (info) {
-                var detected = info && info.formatId ? DOCUMENT_SOURCE_FORMATS[info.formatId] : null;
+                var detected = info && info.formatId ? findSourceFormatById("document", info.formatId) : null;
                 if (!detected) {
                     throw {
                         userMessage: "Unsupported or unrecognized document format.",
@@ -1518,7 +1403,8 @@
 
             // In batch mode, skip items that are already in the target format (or unsupported pair in Documents) when no transform is requested.
             if (isDocumentCategory()) {
-                var allowedForItem = DOCUMENT_COMPATIBLE_TARGETS[item.format.id] || [];
+                var docCompat = (getCategoryConfig() && getCategoryConfig().compatibleTargets) || {};
+                var allowedForItem = docCompat[item.format.id] || [];
                 if (allowedForItem.indexOf(currentTarget.id) < 0) {
                     item.status = "skipped";
                     item.errorMessage = item.format.displayName + " → " + currentTarget.displayName + " unsupported";
@@ -1778,7 +1664,7 @@
     }
 
     function switchCategory(nextCategory) {
-        if (isBusy() || !CATEGORY_CONFIG[nextCategory] || state.category === nextCategory) {
+        if (isBusy() || !caps.getCategory(nextCategory) || state.category === nextCategory) {
             return;
         }
         revokeAllQueueUrls();
@@ -1909,35 +1795,30 @@
             els.pageTitle.textContent = cfg.title;
         }
         var busy = isBusy();
-        if (els.tabImage) {
-            var isImg = state.category === "image";
-            els.tabImage.classList.toggle("jc-category-tab-active", isImg);
-            els.tabImage.setAttribute("aria-selected", String(isImg));
-            els.tabImage.disabled = busy;
-        }
-        if (els.tabSpreadsheet) {
-            var isSheet = state.category === "spreadsheet";
-            els.tabSpreadsheet.classList.toggle("jc-category-tab-active", isSheet);
-            els.tabSpreadsheet.setAttribute("aria-selected", String(isSheet));
-            els.tabSpreadsheet.disabled = busy;
-        }
-        if (els.tabDocument) {
-            var isDoc = state.category === "document";
-            els.tabDocument.classList.toggle("jc-category-tab-active", isDoc);
-            els.tabDocument.setAttribute("aria-selected", String(isDoc));
-            els.tabDocument.disabled = busy;
-        }
-        if (els.tabAudio) {
-            var isAud = state.category === "audio";
-            els.tabAudio.classList.toggle("jc-category-tab-active", isAud);
-            els.tabAudio.setAttribute("aria-selected", String(isAud));
-            els.tabAudio.disabled = busy;
-        }
-        if (els.tabVideo) {
-            var isVid = state.category === "video";
-            els.tabVideo.classList.toggle("jc-category-tab-active", isVid);
-            els.tabVideo.setAttribute("aria-selected", String(isVid));
-            els.tabVideo.disabled = busy;
+        var categoryTabs = [
+            { el: els.tabImage, category: "image" },
+            { el: els.tabSpreadsheet, category: "spreadsheet" },
+            { el: els.tabDocument, category: "document" },
+            { el: els.tabAudio, category: "audio" },
+            { el: els.tabVideo, category: "video" }
+        ];
+        var activeTab = null;
+        categoryTabs.forEach(function (entry) {
+            if (!entry.el) {
+                return;
+            }
+            var isActive = state.category === entry.category;
+            entry.el.classList.toggle("jc-category-tab-active", isActive);
+            entry.el.setAttribute("aria-selected", String(isActive));
+            entry.el.setAttribute("aria-controls", "jc-workspace-panel");
+            entry.el.tabIndex = isActive ? 0 : -1;
+            entry.el.disabled = busy;
+            if (isActive) {
+                activeTab = entry.el;
+            }
+        });
+        if (els.workspacePanel && activeTab && activeTab.id) {
+            els.workspacePanel.setAttribute("aria-labelledby", activeTab.id);
         }
         if (els.fileInput && els.fileInput.accept !== cfg.accept) {
             els.fileInput.accept = cfg.accept;
@@ -1959,7 +1840,7 @@
                 els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add " + cfg.plural;
             } else {
                 els.headerPill.classList.add("jc-pill-neutral");
-                els.headerPill.textContent = cfg.formats.length + " formats · Max " + (cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL);
+                els.headerPill.textContent = cfg.targetFormats.length + " formats · Max " + (cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL);
             }
         }
 
@@ -2502,7 +2383,7 @@
         // Keep the same rich target cards whether or not files are staged. With an
         // empty queue every category format is offered for pre-selection; once a file
         // is staged the list narrows to formats compatible with that source.
-        var targets = staged ? state.compatibleTargets : cfg.formats;
+        var targets = staged ? state.compatibleTargets : cfg.targetFormats;
         var activeTarget = staged ? state.selectedTarget : state.preferredTarget;
 
         els.formatIntro.hidden = staged;
@@ -2810,7 +2691,7 @@
         }
 
         els.audioOptions.hidden = false;
-        var isLossyAudio = Boolean(AUDIO_LOSSY_IDS[state.selectedTarget.id]);
+        var isLossyAudio = Boolean(state.selectedTarget && state.selectedTarget.lossy);
         if (els.audioBitrateGroup && els.audioBitrate) {
             els.audioBitrateGroup.hidden = !isLossyAudio;
             if (isLossyAudio) {
@@ -3169,7 +3050,7 @@
         var targetParam = params.get("target") || params.get("to");
         var retryParam = params.get("retry");
 
-        if (categoryParam && CATEGORY_CONFIG[categoryParam]) {
+        if (categoryParam && caps.getCategory(categoryParam)) {
             state.category = categoryParam;
         }
         var matchedTarget = findFormatAcrossAllCategories(targetParam);
@@ -3188,15 +3069,55 @@
         var inspPanelFormat = document.getElementById("jc-insp-panel-format");
         var inspPanelOptions = document.getElementById("jc-insp-panel-options");
         if (inspTabFormat && inspTabOptions && inspPanelFormat && inspPanelOptions) {
-            function setInspectorTab(tab) {
+            var inspectorTabs = [inspTabFormat, inspTabOptions];
+            var inspectorOrder = ["format", "options"];
+            var inspectorPanelIds = {
+                format: "jc-insp-panel-format",
+                options: "jc-insp-panel-options"
+            };
+            function setInspectorTab(tab, focusTab) {
                 var isFormat = tab === "format";
                 inspTabFormat.classList.toggle("active", isFormat);
                 inspTabFormat.setAttribute("aria-selected", String(isFormat));
+                inspTabFormat.setAttribute("aria-controls", inspectorPanelIds.format);
+                inspTabFormat.tabIndex = isFormat ? 0 : -1;
                 inspTabOptions.classList.toggle("active", !isFormat);
                 inspTabOptions.setAttribute("aria-selected", String(!isFormat));
+                inspTabOptions.setAttribute("aria-controls", inspectorPanelIds.options);
+                inspTabOptions.tabIndex = isFormat ? -1 : 0;
                 inspPanelFormat.hidden = !isFormat;
+                inspPanelFormat.setAttribute("role", "tabpanel");
+                inspPanelFormat.setAttribute("aria-labelledby", "jc-insp-tab-format");
                 inspPanelOptions.hidden = isFormat;
+                inspPanelOptions.setAttribute("role", "tabpanel");
+                inspPanelOptions.setAttribute("aria-labelledby", "jc-insp-tab-options");
+                if (focusTab) {
+                    (isFormat ? inspTabFormat : inspTabOptions).focus();
+                }
             }
+            function onInspectorKeydown(event) {
+                var current = event.currentTarget === inspTabOptions ? "options" : "format";
+                var idx = inspectorOrder.indexOf(current);
+                var nextIdx = -1;
+                if (event.key === "ArrowRight") {
+                    nextIdx = (idx + 1) % inspectorOrder.length;
+                } else if (event.key === "ArrowLeft") {
+                    nextIdx = (idx - 1 + inspectorOrder.length) % inspectorOrder.length;
+                } else if (event.key === "Home") {
+                    nextIdx = 0;
+                } else if (event.key === "End") {
+                    nextIdx = inspectorOrder.length - 1;
+                }
+                if (nextIdx < 0) {
+                    return;
+                }
+                event.preventDefault();
+                setInspectorTab(inspectorOrder[nextIdx], true);
+            }
+            setInspectorTab("format");
+            inspectorTabs.forEach(function (tabEl) {
+                tabEl.addEventListener("keydown", onInspectorKeydown);
+            });
             inspTabFormat.addEventListener("click", function () { setInspectorTab("format"); });
             inspTabOptions.addEventListener("click", function () { setInspectorTab("options"); });
         }
@@ -3384,6 +3305,38 @@
                 syncTargetsForUtilities();
                 clearLastResultOnOptionChange();
                 render();
+            });
+        }
+
+        if (els.categoryTabs) {
+            var categoryOrder = ["image", "spreadsheet", "document", "audio", "video"];
+            var categoryTabEls = [els.tabImage, els.tabSpreadsheet, els.tabDocument, els.tabAudio, els.tabVideo];
+            els.categoryTabs.addEventListener("keydown", function (event) {
+                var currentEl = event.target && event.target.getAttribute ? event.target : null;
+                var currentCategory = currentEl ? currentEl.getAttribute("data-category") : null;
+                var idx = categoryOrder.indexOf(currentCategory);
+                if (idx < 0) {
+                    return;
+                }
+                var nextIdx = -1;
+                if (event.key === "ArrowRight") {
+                    nextIdx = (idx + 1) % categoryOrder.length;
+                } else if (event.key === "ArrowLeft") {
+                    nextIdx = (idx - 1 + categoryOrder.length) % categoryOrder.length;
+                } else if (event.key === "Home") {
+                    nextIdx = 0;
+                } else if (event.key === "End") {
+                    nextIdx = categoryOrder.length - 1;
+                }
+                if (nextIdx < 0) {
+                    return;
+                }
+                event.preventDefault();
+                var nextTab = categoryTabEls[nextIdx];
+                if (nextTab) {
+                    nextTab.focus();
+                }
+                switchCategory(categoryOrder[nextIdx]);
             });
         }
 

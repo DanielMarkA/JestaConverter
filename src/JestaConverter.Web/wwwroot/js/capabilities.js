@@ -30,10 +30,10 @@
 
     var IMAGE_FORMATS = [
         { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · Lossless" },
-        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · Lossy" },
-        { id: "webp", displayName: "WebP", extension: ".webp", mimeType: "image/webp", detail: ".webp · Modern" },
+        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · Lossy", lossy: true },
+        { id: "webp", displayName: "WebP", extension: ".webp", mimeType: "image/webp", detail: ".webp · Modern", lossy: true },
         { id: "bmp", displayName: "BMP", extension: ".bmp", mimeType: "image/bmp", detail: ".bmp · Uncompressed" },
-        { id: "avif", displayName: "AVIF", extension: ".avif", mimeType: "image/avif", detail: ".avif · High-efficiency" },
+        { id: "avif", displayName: "AVIF", extension: ".avif", mimeType: "image/avif", detail: ".avif · High-efficiency", lossy: true },
         { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Indexed" },
         { id: "tiff", displayName: "TIFF", extension: ".tiff", mimeType: "image/tiff", detail: ".tiff · Archival" }
     ];
@@ -59,15 +59,15 @@
         { id: "html", displayName: "HTML", extension: ".html", mimeType: "text/html;charset=utf-8", detail: ".html · Standalone web page" },
         { id: "txt", displayName: "TXT", extension: ".txt", mimeType: "text/plain;charset=utf-8", detail: ".txt · Plain text" },
         { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · PDF pages as images" },
-        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · PDF pages as images" }
+        { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · PDF pages as images", lossy: true }
     ];
 
     var AUDIO_TARGET_FORMATS = [
-        { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", detail: ".mp3 · Universal lossy" },
+        { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", detail: ".mp3 · Universal lossy", lossy: true },
         { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", detail: ".wav · Uncompressed PCM" },
-        { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", detail: ".ogg · Vorbis audio" },
+        { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", detail: ".ogg · Vorbis audio", lossy: true },
         { id: "flac", displayName: "FLAC", extension: ".flac", mimeType: "audio/flac", detail: ".flac · Lossless" },
-        { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", detail: ".m4a · AAC audio" }
+        { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", detail: ".m4a · AAC audio", lossy: true }
     ];
 
     var AUDIO_SOURCE_FORMATS = AUDIO_TARGET_FORMATS.map(function (f) {
