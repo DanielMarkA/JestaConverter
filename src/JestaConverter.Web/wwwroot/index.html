@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JestaConverter — File conversion, kept close to home.</title>
+    <meta name="description" content="Convert images, spreadsheets, documents, audio, and video locally in your browser. Zero uploads, no accounts, works offline." />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/editorial.css" />
+    <link rel="stylesheet" href="/landing/landing.css" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <script src="/js/theme.js"></script>
+</head>
+<body class="jc-ed-shell" data-editorial-page="home">
+    <a href="#main-content" class="jc-skip-link">Skip to main content</a>
+    <header class="jc-ed-header" data-editorial-header></header>
+
+    <main class="jc-ed-main" id="main-content">
+        <!-- Hero -->
+        <section class="jc-land-hero" aria-labelledby="jc-land-title">
+            <div class="jc-land-intro">
+                <span class="jc-pill jc-pill-emerald jc-mono">100% IN-BROWSER · ZERO UPLOADS</span>
+                <h1 id="jc-land-title" class="jc-land-title">File conversion, kept close to home.</h1>
+                <p class="jc-land-lead">
+                    Convert images, spreadsheets, documents, audio, and video directly on your device using WebAssembly. No accounts, no tracking, and works offline.
+                </p>
+
+                <div class="jc-land-actions">
+                    <a href="/converter" class="jc-btn-primary jc-land-cta-lg">Open Converter</a>
+                    <a href="/formats" class="jc-btn-secondary jc-land-cta-lg">Browse Formats</a>
+                </div>
+
+                <dl class="jc-land-metrics" aria-label="Supported capabilities">
+                    <div>
+                        <dt>Categories</dt>
+                        <dd class="jc-mono" id="jc-land-stat-cats">5</dd>
+                    </div>
+                    <div>
+                        <dt>Formats</dt>
+                        <dd class="jc-mono" id="jc-land-stat-formats">21</dd>
+                    </div>
+                    <div>
+                        <dt>Verified pairs</dt>
+                        <dd class="jc-mono" id="jc-land-stat-pairs">125</dd>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="jc-panel jc-land-launcher">
+                <div class="jc-land-launcher-head">
+                    <span class="jc-section-label jc-mono">LOCAL WORKBENCH</span>
+                    <span class="jc-land-launcher-sub jc-mono">Runs on device</span>
+                </div>
+
+                <a href="/converter" class="jc-land-drop jc-checkerboard-subtle" aria-label="Open the browser-local Converter workbench">
+                    <div class="jc-land-drop-icon" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                            <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                        </svg>
+                    </div>
+                    <p class="jc-land-drop-title">Drop files in the Converter</p>
+                    <p class="jc-land-drop-sub">
+                        Single files or batch ZIP. Byte-verified locally with before/after size comparison.
+                    </p>
+                </a>
+
+                <div class="jc-land-quick-cats">
+                    <span class="jc-land-quick-label">Jump straight to:</span>
+                    <div class="jc-land-quick-pills" id="jc-land-quick-pills"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Trust & Privacy Proof Strip -->
+        <section class="jc-land-section" aria-labelledby="jc-land-trust-title">
+            <h2 id="jc-land-trust-title" class="jc-section-label">Why local-first</h2>
+            <div class="jc-land-trust-grid">
+                <article class="jc-panel jc-land-trust-card">
+                    <h3>Zero Uploads</h3>
+                    <p>Files and filenames never leave your browser tab. Conversions run inside isolated Web Workers — verifiable in DevTools.</p>
+                </article>
+                <article class="jc-panel jc-land-trust-card">
+                    <h3>Works Offline</h3>
+                    <p>Once loaded, the workbench and local engines are cached by a Service Worker so you can convert files without internet access.</p>
+                </article>
+                <article class="jc-panel jc-land-trust-card">
+                    <h3>Session-Only History</h3>
+                    <p>Recent outputs stay in local IndexedDB only for your current browser session and clear automatically when the browser closes.</p>
+                </article>
+                <article class="jc-panel jc-land-trust-card">
+                    <h3>Byte-Verified &amp; Bounded</h3>
+                    <p>File signatures are inspected by bytes rather than extensions, with safe dimension limits and instant worker cancellation.</p>
+                </article>
+            </div>
+        </section>
+
+        <!-- Compact 5-Category Capability Grid -->
+        <section class="jc-land-section" aria-labelledby="jc-land-caps-title">
+            <div class="jc-land-section-head">
+                <div>
+                    <h2 id="jc-land-caps-title" class="jc-section-label">What you can convert</h2>
+                    <p class="jc-land-section-sub">Only formats backed by verified, tested browser engines are listed.</p>
+                </div>
+                <a href="/formats" class="jc-land-matrix-link">View full format matrix →</a>
+            </div>
+
+            <div class="jc-land-cat-grid" id="jc-land-cat-grid"></div>
+        </section>
+    </main>
+
+    <footer class="jc-ed-footer" data-editorial-footer></footer>
+
+    <script src="/js/sw-register.js" defer></script>
+    <script src="/js/capabilities.js" defer></script>
+    <script src="/js/editorial-shell.js" defer></script>
+    <script src="/landing/landing.js" defer></script>
+</body>
+</html>

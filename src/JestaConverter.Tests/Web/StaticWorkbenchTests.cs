@@ -84,11 +84,15 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Equal(6, routePatterns.Count);
+        Assert.Equal(10, routePatterns.Count);
+        Assert.Contains("/", routePatterns);
         Assert.Contains("/converter", routePatterns);
         Assert.Contains("/history", routePatterns);
         Assert.Contains("/formats", routePatterns);
         Assert.Contains("/settings", routePatterns);
+        Assert.Contains("/about", routePatterns);
+        Assert.Contains("/privacy", routePatterns);
+        Assert.Contains("/terms", routePatterns);
         Assert.Contains("/dashboard", routePatterns);
         Assert.Contains("/tools", routePatterns);
     }

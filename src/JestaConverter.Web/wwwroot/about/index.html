@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>About — JestaConverter</title>
+    <meta name="description" content="Learn how JestaConverter processes images, spreadsheets, documents, audio, and video locally in your browser." />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/work-sans-latin.woff2" crossorigin />
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/editorial.css" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <script src="/js/theme.js"></script>
+</head>
+<body class="jc-ed-shell" data-editorial-page="about">
+    <a href="#main-content" class="jc-skip-link">Skip to main content</a>
+    <header class="jc-ed-header" data-editorial-header></header>
+
+    <main class="jc-ed-main" id="main-content">
+        <article class="jc-prose-wrap">
+            <header class="jc-prose-header">
+                <p class="jc-prose-eyebrow jc-mono">About</p>
+                <h1 class="jc-prose-title">File conversion, kept close to home.</h1>
+                <p class="jc-prose-meta">Built for calm, verifiable, local-first utility work.</p>
+            </header>
+
+            <div class="jc-prose-card">
+                <h2>Why JestaConverter exists</h2>
+                <p>
+                    Everyday file conversion shouldn't require uploading sensitive documents, personal photos, or internal spreadsheets to a third-party cloud server. JestaConverter runs the entire conversion pipeline directly inside your browser so your files never leave your machine.
+                </p>
+
+                <h2>How it works under the hood</h2>
+                <p>
+                    Instead of sending files to a remote backend, JestaConverter bundles verified, self-hosted engines that run inside isolated browser Web Workers:
+                </p>
+                <ul>
+                    <li><strong>Images:</strong> <code>ImageMagick WASM</code> handles lossless and lossy conversion across PNG, JPEG, WebP, BMP, AVIF, GIF, and TIFF, along with resizing, quality tuning, EXIF stripping, and batch ZIP export.</li>
+                    <li><strong>Spreadsheets:</strong> A pure-JavaScript spreadsheet engine converts between XLSX, CSV, TSV, and JSON with sheet selection and header controls.</li>
+                    <li><strong>Documents:</strong> <code>PDF.js</code> and <code>pdf-lib</code> handle DOCX, Markdown, TXT, and image-to-PDF generation as well as PDF page rendering to PNG or JPEG.</li>
+                    <li><strong>Audio &amp; Video:</strong> Lazy-loaded <code>FFmpeg WASM</code> powers local audio transcoding, audio extraction from video, and video container/GIF conversion without bloating initial page load.</li>
+                </ul>
+
+                <h2>Honest capability boundaries</h2>
+                <p>
+                    JestaConverter only lists formats backed by tested engines, verifies input files by byte signature rather than trusting file extensions, and enforces bounded size and dimension guardrails so a single file cannot freeze your browser.
+                </p>
+                <p>
+                    Ready to try it? <a href="/converter">Open the Converter</a> or inspect the <a href="/formats">full format matrix</a>.
+                </p>
+            </div>
+        </article>
+    </main>
+
+    <footer class="jc-ed-footer" data-editorial-footer></footer>
+
+    <script src="/js/sw-register.js" defer></script>
+    <script src="/js/editorial-shell.js" defer></script>
+</body>
+</html>

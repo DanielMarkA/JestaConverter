@@ -2,13 +2,19 @@ const CACHE_PREFIX = "jestaconverter-static-";
 const CACHE_NAME = `${CACHE_PREFIX}v10`;
 
 const PRECACHE_URLS = [
+    "/",
     "/converter",
     "/history",
     "/formats",
     "/settings",
+    "/about",
+    "/privacy",
+    "/terms",
     "/css/tokens.css",
     "/css/shell.css",
     "/css/editorial.css",
+    "/landing/landing.css",
+    "/landing/landing.js",
     "/converter/converter.css",
     "/converter/converter.js",
     "/converter/converter-engine.js",
@@ -46,12 +52,16 @@ const PRECACHE_URLS = [
 ];
 
 const STATIC_ROUTE_SET = new Set([
+    "/",
     "/converter", "/converter/",
     "/history", "/history/",
     "/formats", "/formats/",
-    "/settings", "/settings/"
+    "/settings", "/settings/",
+    "/about", "/about/",
+    "/privacy", "/privacy/",
+    "/terms", "/terms/"
 ]);
-const STATIC_PREFIXES = ["/css/", "/converter/", "/history/", "/formats/", "/settings/", "/js/", "/fonts/"];
+const STATIC_PREFIXES = ["/css/", "/landing/", "/converter/", "/history/", "/formats/", "/settings/", "/js/", "/fonts/"];
 
 function isCacheableStaticPath(pathname) {
     if (STATIC_ROUTE_SET.has(pathname) || pathname === "/favicon.png") {

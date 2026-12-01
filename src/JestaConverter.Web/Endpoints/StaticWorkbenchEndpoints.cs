@@ -4,14 +4,21 @@ namespace JestaConverter.Web.Endpoints;
 
 public static class StaticWorkbenchEndpoints
 {
+    public const string LandingIndexRelativePath = "index.html";
     public const string ConverterIndexRelativePath = "converter/index.html";
     public const string HistoryIndexRelativePath = "history/index.html";
     public const string FormatsIndexRelativePath = "formats/index.html";
     public const string SettingsIndexRelativePath = "settings/index.html";
+    public const string AboutIndexRelativePath = "about/index.html";
+    public const string PrivacyIndexRelativePath = "privacy/index.html";
+    public const string TermsIndexRelativePath = "terms/index.html";
 
     public static IEndpointRouteBuilder MapStaticWorkbenchEndpoints(this IEndpointRouteBuilder endpoints)
     {
         // Endpoint routing matches both /route and /route/ with a single route template.
+        endpoints.MapGet("/", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, LandingIndexRelativePath));
+
         endpoints.MapGet("/converter", (HttpContext httpContext, IWebHostEnvironment environment) =>
             ServeStaticHtml(httpContext, environment, ConverterIndexRelativePath));
 
@@ -23,6 +30,15 @@ public static class StaticWorkbenchEndpoints
 
         endpoints.MapGet("/settings", (HttpContext httpContext, IWebHostEnvironment environment) =>
             ServeStaticHtml(httpContext, environment, SettingsIndexRelativePath));
+
+        endpoints.MapGet("/about", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, AboutIndexRelativePath));
+
+        endpoints.MapGet("/privacy", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, PrivacyIndexRelativePath));
+
+        endpoints.MapGet("/terms", (HttpContext httpContext, IWebHostEnvironment environment) =>
+            ServeStaticHtml(httpContext, environment, TermsIndexRelativePath));
 
         endpoints.MapGet("/dashboard", () => Results.Redirect("/converter", permanent: true));
         endpoints.MapGet("/tools", () => Results.Redirect("/formats", permanent: true));
