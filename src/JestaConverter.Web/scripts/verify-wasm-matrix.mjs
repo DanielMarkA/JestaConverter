@@ -46,7 +46,8 @@ async function main() {
         ImageMagick,
         MagickImageInfo,
         MagickFormat,
-        MagickColors
+        MagickColors,
+        MagickGeometry
     } = await loadBundledMagickWasm();
 
     const wasmBytes = fs.readFileSync(new URL("../wwwroot/js/wasm/magick.wasm", import.meta.url));
@@ -146,6 +147,99 @@ async function main() {
         output: corruptDetail
     });
 
+    // Utility check 1: Quality compression (JPEG 95 vs JPEG 20)
+    try {
+        // Generate a textured PNG so JPEG compression quality produces a clear size delta
+        const texturedPng = ImageMagick.read(MagickColors.CornflowerBlue, 128, 128, (img) => {
+            img.addNoise(1);
+            return img.write(MagickFormat.Png, (d) => new Uint8Array(d));
+        });
+        const highQ = ImageMagick.read(texturedPng, (img) => {
+            img.quality = 95;
+            return img.write(MagickFormat.Jpeg, (d) => new Uint8Array(d));
+        });
+        const lowQ = ImageMagick.read(texturedPng, (img) => {
+            img.quality = 20;
+            return img.write(MagickFormat.Jpeg, (d) => new Uint8Array(d));
+        });
+        if (lowQ.byteLength >= highQ.byteLength) {
+            throw new Error(`Expected quality 20 (${lowQ.byteLength} B) < quality 95 (${highQ.byteLength} B)`);
+        }
+        results.push({
+            check: "utility: quality (jpeg)",
+            status: "PASS",
+            source: `128x128 noisy PNG (${texturedPng.byteLength} B)`,
+            output: `q95=${highQ.byteLength} B -> q20=${lowQ.byteLength} B`
+        });
+    } catch (err) {
+        hasFailure = true;
+        results.push({
+            check: "utility: quality (jpeg)",
+            status: "FAIL",
+            source: "128x128 noisy PNG",
+            output: err instanceof Error ? err.message : String(err)
+        });
+    }
+
+    // Utility check 2: Resize with MagickGeometry
+    try {
+        const pngSrc = sourceBuffers.get("png");
+        const resized = ImageMagick.read(pngSrc, (img) => {
+            const geom = new MagickGeometry(16, 10);
+            geom.ignoreAspectRatio = true;
+            img.resize(geom);
+            return img.write(MagickFormat.Png, (d) => new Uint8Array(d));
+        });
+        const resizedInfo = MagickImageInfo.create(resized);
+        if (resizedInfo.width !== 16 || resizedInfo.height !== 10) {
+            throw new Error(`Expected 16x10, got ${resizedInfo.width}x${resizedInfo.height}`);
+        }
+        results.push({
+            check: "utility: resize (16x10)",
+            status: "PASS",
+            source: `PNG ${WIDTH}x${HEIGHT}`,
+            output: `PNG ${resizedInfo.width}x${resizedInfo.height} (${resized.byteLength} B)`
+        });
+    } catch (err) {
+        hasFailure = true;
+        results.push({
+            check: "utility: resize (16x10)",
+            status: "FAIL",
+            source: `PNG ${WIDTH}x${HEIGHT}`,
+            output: err instanceof Error ? err.message : String(err)
+        });
+    }
+
+    // Utility check 3: Strip metadata (EXIF / comment)
+    try {
+        const withMeta = ImageMagick.read(sourceBuffers.get("jpeg"), (img) => {
+            img.setAttribute("comment", "jestaconverter-metadata-marker");
+            return img.write(MagickFormat.Jpeg, (d) => new Uint8Array(d));
+        });
+        const stripped = ImageMagick.read(withMeta, (img) => {
+            img.strip();
+            return img.write(MagickFormat.Jpeg, (d) => new Uint8Array(d));
+        });
+        const strippedComment = ImageMagick.read(stripped, (img) => img.getAttribute("comment"));
+        if (strippedComment) {
+            throw new Error(`Expected metadata comment to be stripped, found: ${strippedComment}`);
+        }
+        results.push({
+            check: "utility: strip metadata",
+            status: "PASS",
+            source: `JPEG with comment (${withMeta.byteLength} B)`,
+            output: `Stripped JPEG (${stripped.byteLength} B, comment=null)`
+        });
+    } catch (err) {
+        hasFailure = true;
+        results.push({
+            check: "utility: strip metadata",
+            status: "FAIL",
+            source: "JPEG with comment",
+            output: err instanceof Error ? err.message : String(err)
+        });
+    }
+
     const headers = ["Check", "Status", "Input", "Output / Detail"];
     const rows = results.map((r) => [r.check, r.status, r.source, r.output]);
     const widths = headers.map((h, i) =>
@@ -160,7 +254,7 @@ async function main() {
     }
 
     const passedCount = results.filter((r) => r.status === "PASS").length;
-    console.log(`\nSummary: ${passedCount}/${results.length} checks passed (12 cross-format pairs + 1 guardrail).`);
+    console.log(`\nSummary: ${passedCount}/${results.length} checks passed (12 cross-format pairs + 1 guardrail + 3 image utilities).`);
 
     process.exit(hasFailure ? 1 : 0);
 }

@@ -198,7 +198,7 @@
         });
     }
 
-    function convert(stagedFile, targetFormat, signal) {
+    function convert(stagedFile, targetFormat, signal, options) {
         if (signal && signal.aborted) {
             return Promise.reject(createAbortError());
         }
@@ -208,7 +208,12 @@
                 throw createAbortError();
             }
             return sendToWorker(
-                { type: "convert", bytes: buffer, targetFormatId: targetFormat.id },
+                {
+                    type: "convert",
+                    bytes: buffer,
+                    targetFormatId: targetFormat.id,
+                    options: options || null
+                },
                 [buffer],
                 signal,
                 DEFAULT_TIMEOUT_MS
@@ -218,7 +223,10 @@
             return {
                 blob: blob,
                 fileName: buildOutputFileName(stagedFile.name, targetFormat),
-                durationMs: result.durationMs
+                durationMs: result.durationMs,
+                width: result.width,
+                height: result.height,
+                appliedOptions: result.appliedOptions || null
             };
         });
     }

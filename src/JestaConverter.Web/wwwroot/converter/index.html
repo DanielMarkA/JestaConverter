@@ -255,7 +255,10 @@
                             <div>
                                 <div class="jc-format-header">
                                     <h2 id="jc-target-format-heading" class="jc-section-label">Compatible target format</h2>
-                                    <span class="jc-mono jc-format-count" id="jc-format-count" hidden></span>
+                                    <div class="jc-format-header-right">
+                                        <button type="button" id="jc-keep-format-btn" class="jc-link-action jc-mono" hidden></button>
+                                        <span class="jc-mono jc-format-count" id="jc-format-count" hidden></span>
+                                    </div>
                                 </div>
 
                                 <p class="jc-format-intro" id="jc-format-intro">
@@ -263,6 +266,95 @@
                                 </p>
 
                                 <div class="jc-format-list" id="jc-format-list" aria-labelledby="jc-target-format-heading"></div>
+                            </div>
+
+                            <!-- Image utilities (Quality, Resize, Strip EXIF) -->
+                            <div class="jc-utilities-section" id="jc-utilities-section" hidden>
+                                <div class="jc-utilities-header">
+                                    <h2 class="jc-section-label">Output options</h2>
+                                    <button type="button" id="jc-utilities-reset-btn" class="jc-link-action" hidden>Reset</button>
+                                </div>
+
+                                <div class="jc-utility-block" id="jc-quality-group" hidden>
+                                    <div class="jc-utility-row">
+                                        <label for="jc-quality-slider" class="jc-utility-label">Quality</label>
+                                        <span class="jc-mono jc-utility-value" id="jc-quality-value">85%</span>
+                                    </div>
+                                    <input type="range"
+                                           id="jc-quality-slider"
+                                           class="jc-range-slider"
+                                           min="10"
+                                           max="100"
+                                           step="1"
+                                           value="85"
+                                           aria-label="Output image quality percentage" />
+                                    <div class="jc-utility-hint" id="jc-quality-hint">
+                                        Applies to JPEG and WebP. Lower values reduce file size.
+                                    </div>
+                                </div>
+
+                                <div class="jc-utility-block">
+                                    <label class="jc-checkbox-row" for="jc-resize-toggle">
+                                        <input type="checkbox" id="jc-resize-toggle" class="jc-checkbox" />
+                                        <span class="jc-checkbox-text">
+                                            <span class="jc-utility-label">Resize dimensions</span>
+                                            <span class="jc-utility-hint" id="jc-resize-hint">Keep original pixel dimensions</span>
+                                        </span>
+                                    </label>
+
+                                    <div class="jc-resize-controls" id="jc-resize-controls" hidden>
+                                        <div class="jc-resize-grid">
+                                            <div class="jc-dim-field">
+                                                <label for="jc-resize-width" class="jc-dim-label">Width (px)</label>
+                                                <input type="number"
+                                                       id="jc-resize-width"
+                                                       class="jc-num-input jc-mono"
+                                                       min="1"
+                                                       max="16384"
+                                                       step="1"
+                                                       inputmode="numeric" />
+                                            </div>
+
+                                            <button type="button"
+                                                    id="jc-resize-lock-btn"
+                                                    class="jc-lock-btn jc-lock-active"
+                                                    aria-pressed="true"
+                                                    aria-label="Lock aspect ratio"
+                                                    title="Aspect ratio locked">
+                                                <svg id="jc-lock-icon-locked" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                                </svg>
+                                                <svg id="jc-lock-icon-unlocked" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                                    <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                                                </svg>
+                                            </button>
+
+                                            <div class="jc-dim-field">
+                                                <label for="jc-resize-height" class="jc-dim-label">Height (px)</label>
+                                                <input type="number"
+                                                       id="jc-resize-height"
+                                                       class="jc-num-input jc-mono"
+                                                       min="1"
+                                                       max="16384"
+                                                       step="1"
+                                                       inputmode="numeric" />
+                                            </div>
+                                        </div>
+                                        <div class="jc-utility-error" id="jc-resize-error" hidden></div>
+                                    </div>
+                                </div>
+
+                                <div class="jc-utility-block">
+                                    <label class="jc-checkbox-row" for="jc-strip-metadata-toggle">
+                                        <input type="checkbox" id="jc-strip-metadata-toggle" class="jc-checkbox" />
+                                        <span class="jc-checkbox-text">
+                                            <span class="jc-utility-label">Strip EXIF &amp; metadata</span>
+                                            <span class="jc-utility-hint">Removes camera, GPS, and embedded profile data</span>
+                                        </span>
+                                    </label>
+                                </div>
                             </div>
 
                             <!-- Before / After size comparison + status region -->
