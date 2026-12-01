@@ -33,8 +33,12 @@
         ffmpegStatus: document.getElementById("jc-ffmpeg-status"),
         cacheNames: document.getElementById("jc-cache-names"),
         cacheResetBtn: document.getElementById("jc-cache-reset-btn"),
+        cacheConfirm: document.getElementById("jc-cache-confirm"),
+        cacheCancelBtn: document.getElementById("jc-cache-cancel-btn"),
+        cacheConfirmBtn: document.getElementById("jc-cache-confirm-btn"),
         cacheNotice: document.getElementById("jc-cache-notice"),
-        cacheNoticeText: document.getElementById("jc-cache-notice-text")
+        cacheNoticeText: document.getElementById("jc-cache-notice-text"),
+        cacheNoticeDismiss: document.getElementById("jc-cache-notice-dismiss")
     };
 
     var saveNoticeTimer = null;
@@ -136,7 +140,7 @@
             var parsed = JSON.parse(raw);
             var q = parseInt(parsed.defaultQuality, 10);
             return {
-                defaultQuality: isFinite(q) ? Math.min(100, Math.max(50, q)) : DEFAULT_SETTINGS.defaultQuality,
+                defaultQuality: isFinite(q) ? Math.min(100, Math.max(10, q)) : DEFAULT_SETTINGS.defaultQuality,
                 stripMetadata: Boolean(parsed.stripMetadata)
             };
         } catch (e) {
@@ -163,7 +167,7 @@
         els.stripMetaInput.checked = current.stripMetadata;
 
         els.qualityInput.addEventListener("input", function () {
-            var val = Math.min(100, Math.max(50, parseInt(els.qualityInput.value, 10) || 85));
+            var val = Math.min(100, Math.max(10, parseInt(els.qualityInput.value, 10) || 85));
             els.qualityVal.textContent = val + "%";
             current.defaultQuality = val;
             saveDefaults(current);
@@ -202,7 +206,7 @@
             var downloadable = 0;
             var totalBytes = 0;
             for (var i = 0; i < list.length; i++) {
-                if (list[i].hasOutput) {
+                if (list[i].status === "completed" && list[i].hasOutputBlob) {
                     downloadable++;
                     if (typeof list[i].outputSizeBytes === "number") {
                         totalBytes += list[i].outputSizeBytes;
@@ -319,19 +323,42 @@
             if (!("caches" in window)) {
                 return;
             }
+            els.cacheNotice.hidden = true;
+            els.cacheConfirm.hidden = false;
+            els.cacheCancelBtn.focus();
+        });
+
+        els.cacheCancelBtn.addEventListener("click", function () {
+            els.cacheConfirm.hidden = true;
+            els.cacheResetBtn.focus();
+        });
+
+        els.cacheConfirmBtn.addEventListener("click", function () {
+            if (!("caches" in window)) {
+                return;
+            }
             els.cacheResetBtn.disabled = true;
-            els.cacheResetBtn.textContent = "Resetting…";
+            els.cacheCancelBtn.disabled = true;
+            els.cacheConfirmBtn.disabled = true;
+            els.cacheConfirmBtn.textContent = "Resetting…";
             window.caches.keys().then(function (keys) {
                 var jcKeys = keys.filter(function (k) { return k.indexOf("jestaconverter-") === 0; });
                 return Promise.all(jcKeys.map(function (k) { return window.caches.delete(k); }));
             }).then(function () {
+                els.cacheConfirm.hidden = true;
                 els.cacheNoticeText.textContent = "Offline caches cleared. Reload to fetch fresh assets.";
                 els.cacheNotice.hidden = false;
                 refreshOfflineStatus();
             }).finally(function () {
                 els.cacheResetBtn.disabled = false;
-                els.cacheResetBtn.textContent = "Reset offline cache";
+                els.cacheCancelBtn.disabled = false;
+                els.cacheConfirmBtn.disabled = false;
+                els.cacheConfirmBtn.textContent = "Confirm reset";
             });
+        });
+
+        els.cacheNoticeDismiss.addEventListener("click", function () {
+            els.cacheNotice.hidden = true;
         });
 
         refreshOfflineStatus();

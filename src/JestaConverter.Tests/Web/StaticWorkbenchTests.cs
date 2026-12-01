@@ -174,7 +174,7 @@ public class StaticWorkbenchTests
         Assert.DoesNotContain("https://", html, StringComparison.OrdinalIgnoreCase);
 
         Assert.Contains("/css/tokens.css", html, StringComparison.Ordinal);
-        Assert.Contains("/converter/converter.css", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("/converter/converter.css", html, StringComparison.Ordinal);
         Assert.Contains("/history/history.css", html, StringComparison.Ordinal);
         Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
         Assert.Contains("/js/local-history-store.js", html, StringComparison.Ordinal);

@@ -2,7 +2,6 @@
     "use strict";
 
     var state = {
-        mobileDrawerOpen: false,
         entries: [],
         filter: "all",
         search: "",
@@ -12,12 +11,6 @@
     };
 
     var els = {
-        mobileMenuBtn: document.getElementById("jc-mobile-menu-btn"),
-        menuIcon: document.getElementById("jc-menu-icon"),
-        closeIcon: document.getElementById("jc-close-icon"),
-        drawerBackdrop: document.getElementById("jc-drawer-backdrop"),
-        sidebar: document.getElementById("jc-sidebar"),
-        main: document.getElementById("main-content"),
         navCount: document.getElementById("jc-history-count"),
         totalPill: document.getElementById("jc-total-pill"),
         downloadablePill: document.getElementById("jc-downloadable-pill"),
@@ -88,22 +81,6 @@
             return { label: "+" + pct + "% larger", cls: "jc-size-delta-up" };
         }
         return { label: "Same size", cls: "jc-size-delta-same" };
-    }
-
-    function setMobileDrawerOpen(open) {
-        state.mobileDrawerOpen = Boolean(open);
-        els.sidebar.classList.toggle("jc-sidebar-open", state.mobileDrawerOpen);
-        els.drawerBackdrop.hidden = !state.mobileDrawerOpen;
-        els.menuIcon.hidden = state.mobileDrawerOpen;
-        els.closeIcon.hidden = !state.mobileDrawerOpen;
-        els.mobileMenuBtn.setAttribute("aria-expanded", String(state.mobileDrawerOpen));
-        els.mobileMenuBtn.setAttribute(
-            "aria-label",
-            state.mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
-        );
-        if ("inert" in els.main) {
-            els.main.inert = state.mobileDrawerOpen;
-        }
     }
 
     function getFilteredEntries() {
@@ -323,7 +300,7 @@
             if (entry.status === "completed" && entry.hasOutputBlob) {
                 var dlBtn = document.createElement("button");
                 dlBtn.type = "button";
-                dlBtn.className = "jc-btn-primary jc-btn-sm";
+                dlBtn.className = "jc-btn-secondary jc-btn-sm";
                 dlBtn.textContent = "Download";
                 dlBtn.addEventListener("click", function () {
                     if (window.JestaLocalHistory) {

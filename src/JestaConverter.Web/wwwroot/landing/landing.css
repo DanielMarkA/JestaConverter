@@ -2,12 +2,12 @@
 .jc-land-main {
     max-width: 920px;
     margin: 0 auto;
-    padding: 64px 24px 72px;
+    padding: 64px var(--jc-space-6) 72px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 32px;
+    gap: var(--jc-space-8);
 }
 
 .jc-land-sheet {
@@ -35,7 +35,7 @@
 }
 
 .jc-land-lead {
-    margin: -12px 0 0;
+    margin: calc(var(--jc-space-3) * -1) 0 0;
     font-size: 15.5px;
     line-height: 1.55;
     color: var(--jc-ink-secondary);
@@ -44,7 +44,7 @@
 }
 
 .jc-land-cta {
-    padding: 13px 26px;
+    padding: var(--jc-space-3) var(--jc-space-6);
     font-size: 15px;
 }
 
@@ -52,14 +52,14 @@
     width: 100%;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 10px;
-    padding-top: 24px;
+    gap: var(--jc-space-3);
+    padding-top: var(--jc-space-6);
     border-top: 1px solid var(--jc-border-subtle);
     text-align: left;
 }
 
 .jc-land-tile {
-    padding: 14px;
+    padding: var(--jc-space-4);
     border-radius: var(--jc-radius-md);
     border: 1px solid var(--jc-border);
     background-color: var(--jc-surface-muted);
@@ -67,7 +67,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--jc-space-2);
     transition: border-color 140ms var(--jc-ease), background-color 140ms var(--jc-ease);
 }
 
@@ -97,7 +97,7 @@
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 8px 18px;
+    gap: var(--jc-space-2) var(--jc-space-5);
     font-size: 13px;
     color: var(--jc-ink-secondary);
 }
@@ -108,7 +108,7 @@
     border-radius: 999px;
     background-color: var(--jc-emerald);
     display: inline-block;
-    margin-right: 6px;
+    margin-right: var(--jc-space-2);
     vertical-align: middle;
 }
 
@@ -124,11 +124,11 @@
 
 @media (max-width: 780px) {
     .jc-land-main {
-        padding: 36px 16px 48px;
+        padding: 36px var(--jc-space-4) 48px;
     }
 
     .jc-land-sheet {
-        padding: 28px 20px;
+        padding: 28px var(--jc-space-5);
     }
 
     .jc-land-tiles {

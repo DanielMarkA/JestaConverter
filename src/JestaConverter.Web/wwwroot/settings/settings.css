@@ -1,8 +1,4 @@
 /* Settings page — Light-Table Workbench */
-.jc-min-w-0 {
-    min-width: 0;
-}
-
 .jc-settings-stack {
     display: flex;
     flex-direction: column;
@@ -189,54 +185,6 @@
     color: var(--jc-ink);
 }
 
-.jc-switch {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    cursor: pointer;
-}
-
-.jc-switch input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-}
-
-.jc-switch-track {
-    width: 40px;
-    height: 22px;
-    border-radius: 999px;
-    background-color: var(--jc-border-strong);
-    position: relative;
-    transition: background-color 140ms var(--jc-ease);
-}
-
-.jc-switch-track::after {
-    content: "";
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 16px;
-    height: 16px;
-    border-radius: 999px;
-    background-color: #ffffff;
-    transition: transform 140ms var(--jc-ease);
-}
-
-.jc-switch input:checked + .jc-switch-track {
-    background-color: var(--jc-cobalt);
-}
-
-.jc-switch input:checked + .jc-switch-track::after {
-    transform: translateX(18px);
-}
-
-.jc-switch input:focus-visible + .jc-switch-track {
-    outline: 2px solid var(--jc-cobalt);
-    outline-offset: 2px;
-}
-
 .jc-settings-footnote {
     margin: 0;
     font-size: 12px;
@@ -294,62 +242,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-}
-
-.jc-confirm-inline {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px;
-    border-radius: var(--jc-radius-md);
-    border: 1px solid var(--jc-danger-border);
-    background-color: var(--jc-danger-tint);
-}
-
-.jc-confirm-title {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--jc-danger-ink);
-}
-
-.jc-confirm-sub {
-    margin: 3px 0 0;
-    font-size: 12px;
-    color: var(--jc-danger-ink);
-    opacity: 0.9;
-}
-
-.jc-confirm-btns {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.jc-notice-emerald {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
-    border-radius: var(--jc-radius-md);
-    border: 1px solid var(--jc-emerald-border);
-    background-color: var(--jc-emerald-tint);
-    color: var(--jc-emerald-ink);
-    font-size: 12.5px;
-    font-weight: 600;
-}
-
-.jc-notice-dismiss {
-    background: transparent;
-    border: none;
-    color: var(--jc-emerald-ink);
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: underline;
-    cursor: pointer;
 }
 
 /* Spec list */

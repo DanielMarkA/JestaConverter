@@ -110,7 +110,7 @@
                                         <p class="jc-default-sub">Applied to JPEG, WebP, and AVIF conversions in the workbench.</p>
                                     </div>
                                     <div class="jc-quality-control">
-                                        <input type="range" id="jc-default-quality" min="50" max="100" step="1" value="85" />
+                                        <input type="range" id="jc-default-quality" min="10" max="100" step="1" value="85" />
                                         <span class="jc-mono jc-quality-val" id="jc-default-quality-val">85%</span>
                                     </div>
                                 </div>
@@ -120,10 +120,7 @@
                                         <label for="jc-default-strip-meta" class="jc-default-title">Strip image metadata (EXIF / GPS) by default</label>
                                         <p class="jc-default-sub">Automatically enable metadata removal when opening the Image Converter.</p>
                                     </div>
-                                    <label class="jc-switch">
-                                        <input type="checkbox" id="jc-default-strip-meta" />
-                                        <span class="jc-switch-track" aria-hidden="true"></span>
-                                    </label>
+                                    <input type="checkbox" id="jc-default-strip-meta" class="jc-switch" />
                                 </div>
                             </div>
 
@@ -166,20 +163,33 @@
                                     </button>
                                 </div>
 
-                                <div class="jc-confirm-inline" id="jc-clear-confirm" hidden role="region" aria-label="Confirm clearing session history">
-                                    <div class="jc-min-w-0" role="alert">
-                                        <div class="jc-confirm-title" id="jc-clear-confirm-title">Clear all session entries?</div>
-                                        <p class="jc-confirm-sub">Removes your local session history list and retained output blobs from IndexedDB.</p>
+                                <div id="jc-clear-confirm" class="jc-confirm-banner" role="alertdialog" aria-labelledby="jc-clear-confirm-title" hidden>
+                                    <div class="jc-confirm-text">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                            <line x1="12" y1="9" x2="12" y2="13" />
+                                            <line x1="12" y1="17" x2="12.01" y2="17" />
+                                        </svg>
+                                        <div>
+                                            <div id="jc-clear-confirm-title" class="jc-confirm-title">Clear all session entries?</div>
+                                            <p class="jc-confirm-sub">Removes your local session history list and retained output blobs from IndexedDB.</p>
+                                        </div>
                                     </div>
-                                    <div class="jc-confirm-btns">
+                                    <div class="jc-confirm-actions">
                                         <button type="button" class="jc-btn-secondary" id="jc-clear-cancel-btn">Cancel</button>
                                         <button type="button" class="jc-btn-danger-solid" id="jc-clear-confirm-btn">Confirm clear</button>
                                     </div>
                                 </div>
 
-                                <div class="jc-notice-emerald" id="jc-storage-notice" hidden role="status" aria-live="polite">
-                                    <span id="jc-storage-notice-text"></span>
-                                    <button type="button" class="jc-notice-dismiss" id="jc-storage-notice-dismiss">Dismiss</button>
+                                <div id="jc-storage-notice" class="jc-notice-banner" role="status" aria-live="polite" hidden>
+                                    <div class="jc-notice-left">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                                            <polyline points="22 4 12 14.01 9 11.01" />
+                                        </svg>
+                                        <span id="jc-storage-notice-text"></span>
+                                    </div>
+                                    <button type="button" class="jc-btn-ghost jc-btn-sm" id="jc-storage-notice-dismiss">Dismiss</button>
                                 </div>
                             </div>
                         </section>
@@ -188,7 +198,25 @@
                         <section class="jc-panel jc-settings-section" aria-labelledby="jc-offline-heading">
                             <div class="jc-settings-row-head">
                                 <h2 id="jc-offline-heading" class="jc-section-label">Offline &amp; engine cache</h2>
-                                <button type="button" class="jc-btn-secondary" id="jc-cache-reset-btn">Reset offline cache</button>
+                                <button type="button" class="jc-btn-danger-outline" id="jc-cache-reset-btn">Reset offline cache</button>
+                            </div>
+
+                            <div id="jc-cache-confirm" class="jc-confirm-banner" role="alertdialog" aria-labelledby="jc-cache-confirm-title" hidden>
+                                <div class="jc-confirm-text">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                        <line x1="12" y1="9" x2="12" y2="13" />
+                                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                                    </svg>
+                                    <div>
+                                        <div id="jc-cache-confirm-title" class="jc-confirm-title">Reset offline &amp; engine cache?</div>
+                                        <p class="jc-confirm-sub">Removes cached app assets and WASM engines from this browser. They will be downloaded again on next use.</p>
+                                    </div>
+                                </div>
+                                <div class="jc-confirm-actions">
+                                    <button type="button" class="jc-btn-secondary" id="jc-cache-cancel-btn">Cancel</button>
+                                    <button type="button" class="jc-btn-danger-solid" id="jc-cache-confirm-btn">Confirm reset</button>
+                                </div>
                             </div>
 
                             <dl class="jc-spec-list">
@@ -206,8 +234,15 @@
                                 </div>
                             </dl>
 
-                            <div class="jc-notice-emerald" id="jc-cache-notice" hidden role="status" aria-live="polite">
-                                <span id="jc-cache-notice-text"></span>
+                            <div id="jc-cache-notice" class="jc-notice-banner" role="status" aria-live="polite" hidden>
+                                <div class="jc-notice-left">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                                        <polyline points="22 4 12 14.01 9 11.01" />
+                                    </svg>
+                                    <span id="jc-cache-notice-text"></span>
+                                </div>
+                                <button type="button" class="jc-btn-ghost jc-btn-sm" id="jc-cache-notice-dismiss">Dismiss</button>
                             </div>
                         </section>
 

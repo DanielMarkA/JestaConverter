@@ -62,8 +62,36 @@
         '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />' +
         "</svg>";
 
+    var SUN_SVG =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="4" />' +
+        '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />' +
+        "</svg>";
+
+    var MOON_SVG =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />' +
+        "</svg>";
+
     var drawerOpen = false;
     var initialized = false;
+
+    function currentTheme() {
+        if (window.jestaTheme && typeof window.jestaTheme.get === "function") {
+            return window.jestaTheme.get();
+        }
+        return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    }
+
+    function updateRailThemeButton(btn) {
+        if (!btn) {
+            return;
+        }
+        var isDark = currentTheme() === "dark";
+        btn.innerHTML = (isDark ? SUN_SVG : MOON_SVG) + "<span>" + (isDark ? "Daylight Workbench" : "Darkroom Slate") + "</span>";
+        btn.setAttribute("aria-label", isDark ? "Switch to Daylight Workbench (light theme)" : "Switch to Darkroom Slate (dark theme)");
+        btn.setAttribute("title", isDark ? "Switch to light theme" : "Switch to dark theme");
+    }
 
     function buildShellMarkup(activeId) {
         var linksHtml = NAV_ITEMS.map(function (item) {
@@ -108,6 +136,7 @@
                         '<nav class="jc-nav" aria-label="Workspace sections">' + linksHtml + "</nav>" +
                     "</div>" +
                     '<div class="jc-rail-footer">' +
+                        '<button type="button" class="jc-rail-theme-btn" id="jc-rail-theme-toggle"></button>' +
                         '<div class="jc-session-status">' +
                             '<div class="jc-session-title">' + SHIELD_SVG + "<span>Private session</span></div>" +
                             '<p class="jc-session-detail">No uploads · Runs locally</p>' +
@@ -196,6 +225,7 @@
 
         var menuBtn = document.getElementById("jc-mobile-menu-btn");
         var backdrop = document.getElementById("jc-drawer-backdrop");
+        var themeBtn = document.getElementById("jc-rail-theme-toggle");
 
         if (menuBtn) {
             menuBtn.addEventListener("click", function () {
@@ -205,6 +235,28 @@
         if (backdrop) {
             backdrop.addEventListener("click", function () {
                 setMobileDrawerOpen(false);
+            });
+        }
+        if (themeBtn) {
+            updateRailThemeButton(themeBtn);
+            themeBtn.addEventListener("click", function () {
+                var next = currentTheme() === "dark" ? "light" : "dark";
+                if (window.jestaTheme && typeof window.jestaTheme.set === "function") {
+                    window.jestaTheme.set(next);
+                }
+                updateRailThemeButton(themeBtn);
+            });
+
+            var mq = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+            if (mq && typeof mq.addEventListener === "function") {
+                mq.addEventListener("change", function () {
+                    setTimeout(function () { updateRailThemeButton(themeBtn); }, 0);
+                });
+            }
+            window.addEventListener("storage", function (event) {
+                if (!event || event.key === "jc-theme" || event.key === null) {
+                    updateRailThemeButton(themeBtn);
+                }
             });
         }
         document.addEventListener("keydown", function (event) {

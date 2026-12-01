@@ -100,7 +100,7 @@
                                 </p>
                                 <div class="jc-drop-cta-wrap">
                                     <span class="jc-info-pill" id="jc-idle-type-pill">Image</span>
-                                    <span class="jc-info-pill jc-info-pill-size" id="jc-idle-limit-pill">50MB</span>
+                                    <span class="jc-info-pill jc-info-pill-size" id="jc-idle-limit-pill">50 MB</span>
                                 </div>
                             </div>
 
@@ -136,7 +136,7 @@
 
                         <!-- Hidden compatibility slots retained for engine/DOM bindings -->
                         <div hidden aria-hidden="true">
-                            <div id="jc-proof-stage"><img id="jc-proof-img" alt="" /></div>
+                            <div id="jc-proof-stage"><div id="jc-proof-img"></div></div>
                             <div id="jc-table-stage"><div id="jc-table-caption"></div><table id="jc-preview-table"></table></div>
                             <div id="jc-doc-stage"><div id="jc-doc-caption"></div><pre id="jc-doc-preview"></pre></div>
                             <div id="jc-audio-stage"><span id="jc-audio-badge"></span><span id="jc-audio-title"></span><span id="jc-audio-sub"></span><audio id="jc-audio-player"></audio></div>
@@ -163,7 +163,7 @@
                             <!-- Tab 1: Target format -->
                             <div id="jc-insp-panel-format" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-format">
                                 <div class="jc-format-header">
-                                    <h2 id="jc-target-format-heading" class="jc-section-label">Target format</h2>
+                                    <h2 id="jc-target-format-heading" class="jc-section-label jc-sr-only">Target format</h2>
                                     <div class="jc-format-header-right">
                                         <button type="button" id="jc-keep-format-btn" class="jc-keep-format-btn" hidden></button>
                                         <span class="jc-mono jc-format-count" id="jc-format-count" hidden></span>
@@ -177,6 +177,10 @@
 
                             <!-- Tab 2: Category options -->
                             <div id="jc-insp-panel-options" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-options" hidden>
+                                <div class="jc-options-empty" id="jc-options-empty">
+                                    <p>Add a file to configure output options for this category.</p>
+                                </div>
+
                             <div class="jc-utilities-section" id="jc-utilities-section" hidden>
                                 <div class="jc-utilities-header">
                                     <h2 class="jc-section-label">Output options</h2>
@@ -264,7 +268,6 @@
                                     </label>
                                 </div>
                             </div>
-                            </div>
 
                             <!-- Spreadsheet options (Sheet selector, JSON formatting, XLSX sheet name) -->
                             <div class="jc-utilities-section" id="jc-spreadsheet-options" hidden>
@@ -280,20 +283,20 @@
                                 </div>
 
                                 <div class="jc-utility-block" id="jc-json-options-group" hidden>
-                                    <label class="jc-checkbox-row" for="jc-json-headers-toggle">
-                                        <input type="checkbox" id="jc-json-headers-toggle" class="jc-checkbox" checked />
+                                    <label class="jc-checkbox-row jc-switch-row" for="jc-json-headers-toggle">
                                         <span class="jc-checkbox-text">
                                             <span class="jc-utility-label">Use first row as headers</span>
                                             <span class="jc-utility-hint">Outputs array of objects instead of a 2D array</span>
                                         </span>
+                                        <input type="checkbox" id="jc-json-headers-toggle" class="jc-checkbox jc-switch" checked />
                                     </label>
 
-                                    <label class="jc-checkbox-row" for="jc-json-pretty-toggle" style="margin-top: 10px;">
-                                        <input type="checkbox" id="jc-json-pretty-toggle" class="jc-checkbox" checked />
+                                    <label class="jc-checkbox-row jc-switch-row" for="jc-json-pretty-toggle">
                                         <span class="jc-checkbox-text">
                                             <span class="jc-utility-label">Pretty-print JSON</span>
                                             <span class="jc-utility-hint">Indents output with 2 spaces for readability</span>
                                         </span>
+                                        <input type="checkbox" id="jc-json-pretty-toggle" class="jc-checkbox jc-switch" checked />
                                     </label>
                                 </div>
 
@@ -399,12 +402,12 @@
                                     </div>
 
                                     <div class="jc-utility-block">
-                                        <label class="jc-checkbox-row" for="jc-video-mute">
-                                            <input type="checkbox" id="jc-video-mute" class="jc-checkbox" />
+                                        <label class="jc-checkbox-row jc-switch-row" for="jc-video-mute">
                                             <span class="jc-checkbox-text">
                                                 <span class="jc-utility-label">Remove audio track</span>
                                                 <span class="jc-utility-hint">Outputs a silent video file</span>
                                             </span>
+                                            <input type="checkbox" id="jc-video-mute" class="jc-checkbox jc-switch" />
                                         </label>
                                     </div>
                                 </div>
@@ -435,6 +438,8 @@
                                 </div>
                             </div>
                             </div>
+                        </div>
+
                             <!-- Before / After size comparison + status region -->
                             <div class="jc-status-section">
                                 <div>
@@ -489,7 +494,7 @@
                                     </button>
 
                                     <div id="jc-completed-actions" class="jc-completed-actions" hidden>
-                                        <a id="jc-download-link" class="jc-download-cta" href="#" download>
+                                        <a id="jc-download-link" class="jc-btn-primary jc-btn-lg jc-w-full" href="#" download>
                                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                                                 <polyline points="7 10 12 15 17 10" />
@@ -498,13 +503,12 @@
                                             <span id="jc-download-label" class="jc-truncate">Download</span>
                                         </a>
                                         <div class="jc-secondary-grid">
-                                            <button type="button" id="jc-other-format-btn" class="jc-secondary-btn">Other format</button>
-                                            <button type="button" id="jc-convert-another-btn" class="jc-secondary-btn">Convert another</button>
+                                            <button type="button" id="jc-other-format-btn" class="jc-btn-secondary">Other format</button>
+                                            <button type="button" id="jc-convert-another-btn" class="jc-btn-secondary">Convert another</button>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
                     </aside>
                 </div>
             </section>

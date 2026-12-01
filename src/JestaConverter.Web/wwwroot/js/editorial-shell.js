@@ -62,26 +62,37 @@
         var activePage = document.body.getAttribute("data-editorial-page") || "";
 
         if (headerHost) {
-            var desktopLinks = CATEGORIES.map(function (cat) {
-                return '<a href="/converter?category=' + cat.id + '" class="jc-ed-cat-link">' + cat.label + "</a>";
-            }).join("");
+            if (activePage === "home") {
+                headerHost.innerHTML =
+                    '<div class="jc-ed-header-inner jc-ed-header-inner--home">' +
+                        '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
+                        '<div class="jc-ed-controls">' +
+                            '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
+                            '<a href="/converter" class="jc-ed-cat-link">Open Converter</a>' +
+                        "</div>" +
+                    "</div>";
+            } else {
+                var desktopLinks = CATEGORIES.map(function (cat) {
+                    return '<a href="/converter?category=' + cat.id + '" class="jc-ed-cat-link">' + cat.label + "</a>";
+                }).join("");
 
-            var mobileLinks = CATEGORIES.map(function (cat) {
-                return '<a href="/converter?category=' + cat.id + '"><span>' + cat.label + '</span><small class="jc-mono">' + cat.hint + "</small></a>";
-            }).join("");
+                var mobileLinks = CATEGORIES.map(function (cat) {
+                    return '<a href="/converter?category=' + cat.id + '"><span>' + cat.label + '</span><small class="jc-mono">' + cat.hint + "</small></a>";
+                }).join("");
 
-            headerHost.innerHTML =
-                '<div class="jc-ed-header-inner">' +
-                    '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
-                    '<nav class="jc-ed-cat-links" aria-label="File categories">' + desktopLinks + "</nav>" +
-                    '<div class="jc-ed-controls">' +
-                        '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
-                        '<details class="jc-ed-burger" id="jc-ed-burger">' +
-                            '<summary aria-label="Open format menu">' + MENU_SVG + "</summary>" +
-                            '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
-                        "</details>" +
-                    "</div>" +
-                "</div>";
+                headerHost.innerHTML =
+                    '<div class="jc-ed-header-inner">' +
+                        '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
+                        '<nav class="jc-ed-cat-links" aria-label="File categories">' + desktopLinks + "</nav>" +
+                        '<div class="jc-ed-controls">' +
+                            '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
+                            '<details class="jc-ed-burger" id="jc-ed-burger">' +
+                                '<summary aria-label="Open format menu">' + MENU_SVG + "</summary>" +
+                                '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
+                            "</details>" +
+                        "</div>" +
+                    "</div>";
+            }
 
             var themeBtn = document.getElementById("jc-ed-theme-toggle");
             var burger = document.getElementById("jc-ed-burger");
