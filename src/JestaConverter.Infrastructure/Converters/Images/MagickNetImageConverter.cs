@@ -54,6 +54,30 @@ public sealed class MagickNetImageConverter : IFileConverter
                 Extension = ".bmp",
                 MimeType = "image/bmp",
                 Category = ConversionCategory.Image
+            },
+            new SupportedFormat
+            {
+                Id = "avif",
+                DisplayName = "AVIF",
+                Extension = ".avif",
+                MimeType = "image/avif",
+                Category = ConversionCategory.Image
+            },
+            new SupportedFormat
+            {
+                Id = "gif",
+                DisplayName = "GIF",
+                Extension = ".gif",
+                MimeType = "image/gif",
+                Category = ConversionCategory.Image
+            },
+            new SupportedFormat
+            {
+                Id = "tiff",
+                DisplayName = "TIFF",
+                Extension = ".tiff",
+                MimeType = "image/tiff",
+                Category = ConversionCategory.Image
             }
         });
 
@@ -393,6 +417,12 @@ public sealed class MagickNetImageConverter : IFileConverter
 
             "bmp" => MagickFormat.Bmp,
 
+            "avif" => ConfigureQuality(image, 75, MagickFormat.Avif),
+
+            "gif" => MagickFormat.Gif,
+
+            "tiff" => MagickFormat.Tiff,
+
             _ => throw new NotSupportedException(
                 $"The image format '{formatId}' is not supported.")
         };
@@ -412,6 +442,9 @@ public sealed class MagickNetImageConverter : IFileConverter
             MagickFormat.Png or MagickFormat.Png00 or MagickFormat.Png8 or MagickFormat.Png24 or MagickFormat.Png32 or MagickFormat.Png48 or MagickFormat.Png64 => "png",
             MagickFormat.WebP => "webp",
             MagickFormat.Bmp or MagickFormat.Bmp2 or MagickFormat.Bmp3 => "bmp",
+            MagickFormat.Avif => "avif",
+            MagickFormat.Gif or MagickFormat.Gif87 => "gif",
+            MagickFormat.Tiff or MagickFormat.Tiff64 => "tiff",
             _ => null
         };
     }

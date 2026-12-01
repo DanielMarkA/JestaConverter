@@ -291,6 +291,28 @@ public class StaticWorkbenchTests
         Assert.Contains("handleCancelAll", converterJs, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ExtraImageFormats_AreWiredAcrossStaticUiAndWasmWorker()
+    {
+        string repoRoot = FindRepoRoot();
+        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
+
+        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
+        string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
+        string workerJs = File.ReadAllText(Path.Combine(wwwroot, "js", "converter.worker.js"));
+
+        foreach (string ext in new[] { ".avif", ".gif", ".tiff" })
+        {
+            Assert.Contains(ext, html, StringComparison.Ordinal);
+            Assert.Contains(ext, converterJs, StringComparison.Ordinal);
+            Assert.Contains(ext, workerJs, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("MagickFormat.Avif", workerJs, StringComparison.Ordinal);
+        Assert.Contains("MagickFormat.Gif", workerJs, StringComparison.Ordinal);
+        Assert.Contains("MagickFormat.Tiff", workerJs, StringComparison.Ordinal);
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? current = new DirectoryInfo(AppContext.BaseDirectory);

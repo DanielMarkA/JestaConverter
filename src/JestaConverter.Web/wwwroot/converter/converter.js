@@ -7,13 +7,16 @@
     var MAX_IMAGE_PIXELS = 100000000; // 100 MP
     var MAX_BATCH_FILES = 50;
     var DEFAULT_QUALITY = 85;
-    var LOSSY_FORMAT_IDS = { jpeg: true, webp: true };
+    var LOSSY_FORMAT_IDS = { jpeg: true, webp: true, avif: true };
 
     var FORMATS = [
         { id: "png", displayName: "PNG", extension: ".png", mimeType: "image/png", detail: ".png · Lossless" },
         { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · Lossy" },
         { id: "webp", displayName: "WebP", extension: ".webp", mimeType: "image/webp", detail: ".webp · Modern" },
-        { id: "bmp", displayName: "BMP", extension: ".bmp", mimeType: "image/bmp", detail: ".bmp · Uncompressed" }
+        { id: "bmp", displayName: "BMP", extension: ".bmp", mimeType: "image/bmp", detail: ".bmp · Uncompressed" },
+        { id: "avif", displayName: "AVIF", extension: ".avif", mimeType: "image/avif", detail: ".avif · High-efficiency" },
+        { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Indexed" },
+        { id: "tiff", displayName: "TIFF", extension: ".tiff", mimeType: "image/tiff", detail: ".tiff · Archival" }
     ];
 
     var nextQueueId = 1;
@@ -134,6 +137,8 @@
         var lower = String(id).trim().toLowerCase();
         if (lower === "jpg") {
             lower = "jpeg";
+        } else if (lower === "tif") {
+            lower = "tiff";
         }
         for (var i = 0; i < FORMATS.length; i++) {
             if (FORMATS[i].id === lower) {
@@ -237,6 +242,23 @@
         }
         if (bytes[0] === 0x42 && bytes[1] === 0x4D) {
             return findFormatById("bmp");
+        }
+        // GIF: GIF87a or GIF89a
+        if (bytes.length >= 6 &&
+            bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+            return findFormatById("gif");
+        }
+        // TIFF: II*\0 or MM\0*
+        if (bytes.length >= 4 &&
+            ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2A && bytes[3] === 0x00) ||
+             (bytes[0] === 0x4D && bytes[1] === 0x4D && bytes[2] === 0x00 && bytes[3] === 0x2A))) {
+            return findFormatById("tiff");
+        }
+        // AVIF: ISO BMFF ftypavif / ftypavis
+        if (bytes.length >= 12 &&
+            bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70 &&
+            bytes[8] === 0x61 && bytes[9] === 0x76 && bytes[10] === 0x69 && (bytes[11] === 0x66 || bytes[11] === 0x73)) {
+            return findFormatById("avif");
         }
         return null;
     }
@@ -1153,6 +1175,16 @@
                 img.src = item.previewUrl;
                 img.alt = "";
                 img.decoding = "async";
+                img.onerror = function () {
+                    thumb.innerHTML = "";
+                    var fallback = document.createElement("span");
+                    fallback.className = "jc-mono";
+                    fallback.style.fontSize = "10px";
+                    fallback.style.fontWeight = "700";
+                    fallback.style.color = "var(--jc-ink-muted)";
+                    fallback.textContent = item.format.displayName;
+                    thumb.appendChild(fallback);
+                };
                 thumb.appendChild(img);
             }
 
