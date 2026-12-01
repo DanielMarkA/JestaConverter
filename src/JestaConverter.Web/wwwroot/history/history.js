@@ -372,18 +372,6 @@
     }
 
     function bindEvents() {
-        els.mobileMenuBtn.addEventListener("click", function () {
-            setMobileDrawerOpen(!state.mobileDrawerOpen);
-        });
-        els.drawerBackdrop.addEventListener("click", function () {
-            setMobileDrawerOpen(false);
-        });
-        document.addEventListener("keydown", function (event) {
-            if (state.mobileDrawerOpen && event.key === "Escape") {
-                setMobileDrawerOpen(false);
-            }
-        });
-
         els.clearHistoryBtn.addEventListener("click", function () {
             state.notice = null;
             state.confirmClear = true;

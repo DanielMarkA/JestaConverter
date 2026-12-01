@@ -1,16 +1,21 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v9`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
 
 const PRECACHE_URLS = [
     "/converter",
     "/history",
     "/css/tokens.css",
+    "/css/shell.css",
+    "/css/editorial.css",
     "/converter/converter.css",
     "/converter/converter.js",
     "/converter/converter-engine.js",
     "/history/history.css",
     "/history/history.js",
     "/js/theme.js",
+    "/js/capabilities.js",
+    "/js/shell.js",
+    "/js/editorial-shell.js",
     "/js/local-history-store.js",
     "/js/zip-builder.js",
     "/js/sw-register.js",

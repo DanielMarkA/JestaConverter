@@ -3098,20 +3098,6 @@
     }
 
     function bindEvents() {
-        els.mobileMenuBtn.addEventListener("click", function () {
-            setMobileDrawerOpen(!state.mobileDrawerOpen);
-        });
-
-        els.drawerBackdrop.addEventListener("click", function () {
-            setMobileDrawerOpen(false);
-        });
-
-        document.addEventListener("keydown", function (event) {
-            if (state.mobileDrawerOpen && event.key === "Escape") {
-                setMobileDrawerOpen(false);
-            }
-        });
-
         els.fileInput.addEventListener("change", function (event) {
             state.dragDepth = 0;
             var files = event.target.files;
