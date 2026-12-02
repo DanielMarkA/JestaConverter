@@ -50,7 +50,8 @@ const orchestrator = createConverterOrchestrator(
             statusView.renderComparisonAndStatus(getBatchStats(), null);
         }
     },
-    recordHistoryEntry
+    recordHistoryEntry,
+    () => statusView.renderHistoryNotice()
 );
 
 queueView = createQueueView(queue, orchestrator);
@@ -291,17 +292,19 @@ function refreshHistoryCount() {
     window.JestaLocalHistory.getCount().then(updateHistoryBadge).catch(() => updateHistoryBadge(0));
 }
 
-function recordHistoryEntry(entry) {
-    if (!window.JestaLocalHistory) {
-        return;
-    }
-    window.JestaLocalHistory.add({ ...entry, category: state.category }).then((res) => {
-        if (res && typeof res.count === "number") {
+async function recordHistoryEntry(entry) {
+    try {
+        const res = await window.JestaLocalHistory?.add({ ...entry, category: state.category });
+        if (!res) {
+            return false;
+        }
+        if (typeof res.count === "number") {
             updateHistoryBadge(res.count);
         }
-    }).catch(() => {
-        // Non-fatal: conversion output is still directly downloadable in-page.
-    });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 await initFromLocation();

@@ -23,7 +23,7 @@
         return err;
     }
 
-    function createWorkerChannel(workerUrl) {
+    function createWorkerChannel(workerUrl, offlineReady) {
         var worker = null;
         var nextRequestId = 1;
         var activeRequest = null; // { id, resolve, reject, timeoutId, abortCleanup }
@@ -140,7 +140,6 @@
 
             return new Promise(function (resolve, reject) {
                 var id = nextRequestId++;
-                var w = ensureWorker();
 
                 var timeoutId = setTimeout(function () {
                     terminateWorker(createTimeoutError(timeoutMs));
@@ -167,10 +166,19 @@
                     onProgress: onProgress || null
                 };
 
-                try {
-                    w.postMessage({ ...payload, id }, transferables || []);
-                } catch (error) {
-                    terminateWorker(error);
+                function dispatch() {
+                    if (activeRequest?.id !== id) return;
+                    try {
+                        ensureWorker().postMessage({ ...payload, id }, transferables || []);
+                    } catch (error) {
+                        terminateWorker(error);
+                    }
+                }
+
+                if (offlineReady) {
+                    offlineReady.then(dispatch);
+                } else {
+                    dispatch();
                 }
             });
         }

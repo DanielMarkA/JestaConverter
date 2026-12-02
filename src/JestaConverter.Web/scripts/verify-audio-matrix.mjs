@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import "../wwwroot/js/wasm-bundles.js";
+import { inspectMedia, convertAudioWithCore } from "../wwwroot/js/media-core.mjs";
 
 // @ffmpeg/core ESM build targets Web Workers and reads self.location.href
 if (typeof globalThis.self === "undefined") {
     globalThis.self = { location: { href: import.meta.url } };
 }
 
-import createFFmpegCore from "../wwwroot/js/wasm/ffmpeg-core.mjs";
-import { inspectMedia, convertAudioWithCore } from "../wwwroot/js/media-core.mjs";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const wasmPath = path.join(__dirname, "..", "wwwroot", "js", "wasm", "ffmpeg-core.wasm");
-const wasmBinary = fs.readFileSync(wasmPath);
+const { loader, binary } = globalThis.jestaWasmBundles.ffmpeg;
+const { default: createFFmpegCore } = await import(new URL(`../wwwroot${loader}`, import.meta.url));
+const wasmBinary = fs.readFileSync(new URL(`../wwwroot${binary}`, import.meta.url));
 
 const core = await createFFmpegCore({ wasmBinary });
 

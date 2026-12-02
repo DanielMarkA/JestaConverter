@@ -10,9 +10,10 @@
     "document:verify": "node scripts/verify-document-matrix.mjs",
     "audio:verify": "node scripts/verify-audio-matrix.mjs",
     "video:verify": "node scripts/verify-video-matrix.mjs",
+    "offline:verify": "node scripts/verify-offline-wasm.mjs",
     "contracts:verify": "node scripts/verify-workbench-contracts.mjs",
     "verify:matrices": "npm run wasm:verify && npm run spreadsheet:verify && npm run document:verify && npm run audio:verify && npm run video:verify",
-    "verify": "npm run verify:matrices && npm run contracts:verify"
+    "verify": "npm run verify:matrices && npm run contracts:verify && npm run offline:verify"
   },
   "keywords": [],
   "author": "",

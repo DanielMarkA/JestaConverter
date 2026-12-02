@@ -15,6 +15,7 @@ export function createStatusView(queue, orchestrator) {
         meterFill: document.getElementById("jc-meter-fill"),
         meterDetail: document.getElementById("jc-meter-detail"),
         statusRegion: document.getElementById("jc-status-region"),
+        historyStatus: document.getElementById("jc-history-status"),
         convertBtn: document.getElementById("jc-convert-btn"),
         convertBtnLabel: document.getElementById("jc-convert-btn-label"),
         cancelBtn: document.getElementById("jc-cancel-btn"),
@@ -396,6 +397,48 @@ export function createStatusView(queue, orchestrator) {
         }
     }
 
+    function renderHistoryNotice() {
+        if (isBusy() || state.pendingClearConfirm || state.pendingCategorySwitch) {
+            els.historyStatus.replaceChildren();
+            return;
+        }
+        const issues = [...state.queue, state.batchArtifact].map((result) => result?.historySave?.issue);
+        const unsavedOutputs = issues.filter((issue) => issue === "unsaved-output").length;
+        const unsavedEntries = issues.filter((issue) => issue === "unsaved-entry").length;
+        const partialPdfs = issues.filter((issue) => issue === "partial-pdf").length;
+        const messages = [];
+        if (unsavedOutputs > 0) {
+            messages.push(unsavedOutputs === 1
+                ? "A converted result couldn’t be saved to History. Download it here to keep it."
+                : `${unsavedOutputs} converted results couldn’t be saved to History. Download them here to keep them.`);
+        }
+        if (unsavedEntries > 0) {
+            messages.push(unsavedEntries === 1
+                ? "A conversion attempt couldn’t be recorded in History."
+                : `${unsavedEntries} conversion attempts couldn’t be recorded in History.`);
+        }
+        if (partialPdfs > 0) {
+            messages.push(partialPdfs === 1
+                ? "Only the first page of the PDF was saved to History. Use Save pages in the queue to download the rest."
+                : `Only the first page of each of ${partialPdfs} PDFs was saved to History. Use Save pages in the queue to download the rest.`);
+        }
+        const message = messages.join(" ");
+        if (message === els.historyStatus.textContent) {
+            return;
+        }
+        if (!message) {
+            els.historyStatus.replaceChildren();
+            return;
+        }
+        const card = document.createElement("div");
+        card.className = "jc-status-card jc-status-card-amber";
+        card.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'));
+        const text = document.createElement("span");
+        text.textContent = message;
+        card.appendChild(text);
+        els.historyStatus.replaceChildren(card);
+    }
+
     function renderActions(stats) {
         const busy = isBusy();
         const batch = isBatchMode();
@@ -463,6 +506,7 @@ export function createStatusView(queue, orchestrator) {
     function render(stats, delta) {
         renderHeaderPills(stats, delta);
         renderComparisonAndStatus(stats, delta);
+        renderHistoryNotice();
         renderActions(stats);
     }
 
@@ -473,5 +517,5 @@ export function createStatusView(queue, orchestrator) {
         els.convertAnotherBtn.addEventListener("click", handleClear);
     }
 
-    return { render, renderComparisonAndStatus, bindEvents };
+    return { render, renderComparisonAndStatus, renderHistoryNotice, bindEvents };
 }

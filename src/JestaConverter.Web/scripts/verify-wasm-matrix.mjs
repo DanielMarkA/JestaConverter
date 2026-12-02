@@ -1,18 +1,10 @@
 import fs from "node:fs";
+import "../wwwroot/js/wasm-bundles.js";
+
+const { loader, binary } = globalThis.jestaWasmBundles.magick;
 
 const WIDTH = 32;
 const HEIGHT = 24;
-
-/**
- * Load the bundled ESM magick-wasm.js directly from wwwroot.
- * A data URL import is used because package.json sets "type": "commonjs" for sync-wasm.js.
- */
-async function loadBundledMagickWasm() {
-    const jsUrl = new URL("../wwwroot/js/wasm/magick-wasm.js", import.meta.url);
-    const source = fs.readFileSync(jsUrl, "utf8");
-    const encoded = Buffer.from(source, "utf8").toString("base64");
-    return import(`data:text/javascript;base64,${encoded}`);
-}
 
 function normalizeDetectedFormat(rawFormat) {
     if (!rawFormat) {
@@ -57,9 +49,9 @@ async function main() {
         MagickFormat,
         MagickColors,
         MagickGeometry
-    } = await loadBundledMagickWasm();
+    } = await import(new URL(`../wwwroot${loader}`, import.meta.url));
 
-    const wasmBytes = fs.readFileSync(new URL("../wwwroot/js/wasm/magick.wasm", import.meta.url));
+    const wasmBytes = fs.readFileSync(new URL(`../wwwroot${binary}`, import.meta.url));
     await initializeImageMagick(wasmBytes);
 
     const formats = [

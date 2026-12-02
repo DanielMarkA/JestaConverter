@@ -1,5 +1,10 @@
+importScripts("/js/wasm-bundles.js");
+
+const ENGINE_ASSETS = globalThis.jestaWasmBundles;
+const engineBundles = Object.values(ENGINE_ASSETS);
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v17`;
+const engineVersions = engineBundles.map(({ version }) => version).join("-");
+const CACHE_NAME = `${CACHE_PREFIX}v19-${engineVersions}`;
 
 const PRECACHE_URLS = [
     "/",
@@ -46,19 +51,14 @@ const PRECACHE_URLS = [
     "/js/vendor/pdf-lib.mjs",
     "/js/vendor/pdf.min.mjs",
     "/js/vendor/pdf.worker.min.mjs",
-    "/js/wasm/magick-wasm.js",
-    "/js/wasm/ffmpeg-core.mjs",
+    "/js/wasm-bundles.js",
+    ...engineBundles.map(({ loader }) => loader),
     "/fonts/work-sans-latin.woff2",
     "/fonts/work-sans-latin-ext.woff2",
     "/fonts/jetbrains-mono-latin.woff2",
     "/fonts/jetbrains-mono-latin-ext.woff2",
     "/favicon.png"
 ];
-
-const ENGINE_ASSETS = {
-    magick: ["/js/wasm/magick-wasm.js", "/js/wasm/magick.wasm"],
-    ffmpeg: ["/js/wasm/ffmpeg-core.mjs", "/js/wasm/ffmpeg-core.wasm"]
-};
 
 const STATIC_ROUTE_SET = new Set([
     "/",
@@ -82,8 +82,8 @@ function isCacheableStaticPath(pathname) {
     return false;
 }
 
-function isImmutableAsset(pathname) {
-    return pathname.startsWith("/js/wasm/") ||
+function isCacheFirstAsset(pathname) {
+    return pathname === "/js/wasm-bundles.js" ||
         pathname.startsWith("/js/vendor/") ||
         pathname.startsWith("/fonts/") ||
         pathname === "/favicon.png";
@@ -100,17 +100,15 @@ self.addEventListener("install", (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then(async (cache) => {
-                await cache.addAll(PRECACHE_URLS);
-                // Migrate previously downloaded lazy WASM binaries from any prior static cache.
+                await cache.addAll(PRECACHE_URLS.map((path) => new Request(path, { cache: "reload" })));
+                // A cached binary is reusable only at the exact URL of the current bundle.
                 const priorCacheKeys = (await caches.keys())
-                    .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
-                    .sort()
-                    .reverse();
-                for (const path of Object.values(ENGINE_ASSETS).flat().filter((path) => path.endsWith(".wasm"))) {
+                    .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME);
+                for (const { binary } of engineBundles) {
                     for (const priorKey of priorCacheKeys) {
-                        const cached = await caches.match(path, { cacheName: priorKey, ignoreSearch: true });
+                        const cached = await caches.match(binary, { cacheName: priorKey });
                         if (cached) {
-                            await cache.put(path, cached);
+                            await cache.put(binary, cached);
                             break;
                         }
                     }
@@ -157,18 +155,20 @@ self.addEventListener("fetch", (event) => {
 
     const cacheKey = normalizeCachePath(url.pathname);
 
-    if (isImmutableAsset(url.pathname)) {
-        // Cache-first for heavy/immutable assets (WASM binary, fonts, favicon).
+    const isWasmAsset = url.pathname.startsWith("/js/wasm/");
+    if (isWasmAsset || isCacheFirstAsset(url.pathname)) {
+        // Retain the full identity of a versioned WASM asset.
+        const assetKey = isWasmAsset ? request : cacheKey;
         event.respondWith(
             caches.open(CACHE_NAME).then(async (cache) => {
-                const cached = await cache.match(cacheKey, { ignoreSearch: true });
+                const cached = await cache.match(assetKey, { ignoreSearch: !isWasmAsset });
                 if (cached) {
                     return cached;
                 }
 
                 const networkResponse = await fetch(request);
                 if (networkResponse && networkResponse.ok && networkResponse.type === "basic") {
-                    event.waitUntil(cache.put(cacheKey, networkResponse.clone()).catch(() => {}));
+                    event.waitUntil(cache.put(assetKey, networkResponse.clone()).catch(() => {}));
                 }
                 return networkResponse;
             })

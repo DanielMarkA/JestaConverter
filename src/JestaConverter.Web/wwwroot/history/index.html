@@ -20,13 +20,14 @@
                 <header class="jc-page-header">
                     <div class="jc-min-w-0">
                         <h1 class="jc-page-title">Session History</h1>
+                        <p class="jc-page-subtitle">History stays in this browser and can return if your browser restores the session. Use Clear History to remove saved results.</p>
                     </div>
 
                     <div class="jc-header-pills">
                         <span class="jc-pill jc-pill-neutral jc-mono" id="jc-total-pill">0 entries</span>
                         <span class="jc-pill jc-pill-emerald jc-mono" id="jc-downloadable-pill" hidden>0 downloadable</span>
                         <button type="button" id="jc-clear-history-btn" class="jc-btn-danger-outline" hidden>
-                            Clear history
+                            Clear History
                         </button>
                     </div>
                 </header>
@@ -42,12 +43,12 @@
                             </svg>
                             <div>
                                 <div id="jc-confirm-title" class="jc-confirm-title">Clear all session history?</div>
-                                <p class="jc-confirm-sub">Removes all stored metadata and local output files from this browser session immediately.</p>
+                                <p class="jc-confirm-sub">Removes all history entries and their stored outputs from this browser. Files you already downloaded will stay on your device.</p>
                             </div>
                         </div>
                         <div class="jc-confirm-actions">
                             <button type="button" id="jc-confirm-cancel-btn" class="jc-btn-secondary">Cancel</button>
-                            <button type="button" id="jc-confirm-clear-btn" class="jc-btn-danger-solid">Confirm clear</button>
+                            <button type="button" id="jc-confirm-clear-btn" class="jc-btn-danger-solid">Clear History</button>
                         </div>
                     </div>
 
@@ -65,9 +66,9 @@
 
                     <!-- Empty state -->
                     <div id="jc-empty-panel" class="jc-panel jc-empty-state">
-                        <h2 class="jc-empty-title">No conversions in this session yet</h2>
+                        <h2 class="jc-empty-title">No saved conversions</h2>
                         <p class="jc-empty-body">
-                            History is kept locally on this device and cleared when you close the browser.
+                            Results saved to History will appear here.
                         </p>
                         <div class="jc-empty-cta">
                             <a href="/converter" class="jc-btn-primary">

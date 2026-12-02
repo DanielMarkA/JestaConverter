@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,7 @@ import {
 import { SPREADSHEET_FORMATS, MAX_INPUT_BYTES as spreadsheetLimit } from "../wwwroot/js/spreadsheet-core.mjs";
 import { AUDIO_TARGET_FORMATS, VIDEO_TARGET_FORMATS, MEDIA_SOURCE_FORMATS, MAX_MEDIA_INPUT_BYTES } from "../wwwroot/js/media-core.mjs";
 import zipBuilder from "../wwwroot/js/zip-builder.js";
+import "../wwwroot/js/wasm-bundles.js";
 
 const root = realpathSync(fileURLToPath(new URL("../wwwroot/", import.meta.url)));
 const text = (path) => readFileSync(join(root, path), "utf8");
@@ -65,10 +67,13 @@ browser.localStorage.setItem = () => { throw new Error("Storage unavailable"); }
 assert.equal(imageQueue.saveImageDefaults(), false);
 
 // Read the worker's actual image target registry without initializing the WASM runtime.
-const imageWorker = text("js/converter.worker.js").replace(/^import\s+[\s\S]*?;\r?\n/gm, "");
+const imageWorker = text("js/converter.worker.js")
+    .replace(/^import\s+[\s\S]*?;\r?\n/gm, "")
+    .replace("await import(MAGICK_LOADER_URL)", "magickExports");
 const imageFormats = runInContext(imageWorker + "\nTARGET_FORMAT_MAP", createContext({
     jestaBrowserContracts: browser.jestaBrowserContracts,
-    MagickFormat: new Proxy({}, { get: (_, key) => key }),
+    jestaWasmBundles: globalThis.jestaWasmBundles,
+    magickExports: { MagickFormat: new Proxy({}, { get: (_, key) => key }) },
     self: { addEventListener() {} }
 }));
 
@@ -132,7 +137,10 @@ for (const [category, seconds] of [["image", 60], ["audio", 180], ["video", 300]
     assert.equal(deadline, seconds * 1000);
 }
 
-const sw = createContext({ self: { addEventListener() {} } });
+const sw = createContext({
+    self: { addEventListener() {} },
+    importScripts: (path) => runInContext(text(path.slice(1)), sw, { filename: path })
+});
 runInContext(text("sw.js"), sw, { filename: "sw.js" });
 const precache = new Set(runInContext("PRECACHE_URLS", sw));
 function assertLocalAsset(url) {
@@ -144,11 +152,18 @@ function assertLocalAsset(url) {
     assert.ok(statSync(asset).isFile(), url);
 }
 for (const url of precache) assertLocalAsset(url);
-for (const assets of Object.values(runInContext("ENGINE_ASSETS", sw))) {
-    for (const url of assets) {
-        assertLocalAsset(url);
-        if (url.endsWith(".wasm")) assert.ok(!precache.has(url), `${url} must remain on demand`);
+for (const { version, loader, binary } of Object.values(runInContext("ENGINE_ASSETS", sw))) {
+    assertLocalAsset(loader);
+    assertLocalAsset(binary);
+    assert.ok(precache.has(loader), `${loader} must be precached`);
+    assert.ok(!precache.has(binary), `${binary} must remain on demand`);
+    const digest = createHash("sha256");
+    for (const url of [loader, binary]) {
+        digest.update(createHash("sha256").update(readFileSync(join(root, url.slice(1)))).digest());
     }
+    assert.equal(version, digest.digest("hex").slice(0, 24), `${loader} and ${binary} have a stale bundle version`);
+    assert.equal(loader.split("/")[3], version, `${loader} has a stale bundle version`);
+    assert.equal(binary.split("/")[3], version, `${binary} has a stale bundle version`);
 }
 for (const page of ["index.html", "converter/index.html", "history/index.html"]) {
     for (const [, script] of text(page).matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) {

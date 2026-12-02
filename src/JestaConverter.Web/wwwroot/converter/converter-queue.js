@@ -348,6 +348,7 @@ export function createConverterQueue(render, resetPicker) {
                 revokeUrl(output, "url");
             }
             item.extraOutputs = null;
+            item.historySave = null;
         }
 
         function revokeItemAllUrls(item) {

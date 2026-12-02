@@ -54,6 +54,13 @@ npm run wasm:sync
 
 This runs `src/JestaConverter.Web/scripts/sync-wasm.js` to copy the runtime bundles into `wwwroot/js/wasm/` and `wwwroot/js/vendor/`.
 
+## Personal Use
+
+- From the repo root, run `dotnet run --project src/JestaConverter.Web` and open [http://localhost:5003/converter](http://localhost:5003/converter). Keep `ServerConversion:Enabled` set to `false` (the default) to use the browser-local workbench.
+- The browser caches the workbench on first visit. ImageMagick and FFmpeg (shared by audio and video) download from the local host on first use. With the host running, use each engine you plan to use offline, and do so again after upgrading from an older unversioned build or after an engine update. You can then convert with the host stopped by opening the same URL in the same browser profile, as long as the browser retains the cache.
+- The workbench accepts up to 50 files per batch, with a 50 MB per-file limit for images, spreadsheets, and documents and 100 MB for audio and video. Output limits, image dimensions, PDF page counts, and available browser memory can also constrain conversions.
+- Use **History → Clear history** to remove conversion history. To remove all local app data, including the offline cache and downloaded engines, clear site data for `http://localhost:5003` in your browser. Files already saved to your device remain there.
+
 ---
 
 ## Verification
@@ -66,7 +73,7 @@ dotnet test JestaConverter.slnx
 
 ### Browser conversion matrix checks
 
-Run all five Node verification matrices against the checked-in `wwwroot/js/` modules and WASM bundles:
+Run all five Node conversion matrices, workbench contract checks, and the offline cache upgrade regression check against the checked-in `wwwroot/js/` assets:
 
 ```bash
 cd src/JestaConverter.Web

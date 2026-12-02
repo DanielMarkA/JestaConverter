@@ -20,10 +20,15 @@
         "</svg>";
 
     var MENU_SVG =
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<svg class="jc-ed-menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<line x1="3" y1="6" x2="21" y2="6" />' +
         '<line x1="3" y1="12" x2="21" y2="12" />' +
         '<line x1="3" y1="18" x2="21" y2="18" />' +
+        "</svg>";
+
+    var CLOSE_SVG =
+        '<svg class="jc-ed-close-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+        '<path d="m6 6 12 12M18 6 6 18" />' +
         "</svg>";
 
     var SHIELD_SVG =
@@ -69,19 +74,17 @@
             var mobileLinks = CATEGORIES.map(function (cat) {
                 return '<a href="/converter?category=' + cat.id + '"><span>' + cat.label + '</span><small class="jc-mono">' + cat.hint + "</small></a>";
             }).join("") +
-                '<a href="/converter" class="jc-ed-burger-cta"><span>Open Converter</span></a>' +
-                '<a href="/history"><span>History</span></a>';
+                '<a href="/history" class="jc-ed-burger-history"><span>History</span></a>';
 
             headerHost.innerHTML =
                 '<div class="jc-ed-header-inner">' +
                     '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
                     '<nav class="jc-ed-cat-links" aria-label="File categories">' + desktopLinks + "</nav>" +
                     '<div class="jc-ed-controls">' +
-                        '<a href="/converter" class="jc-ed-cat-link jc-ed-open-link">Open Converter</a>' +
                         '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
                         '<details class="jc-ed-burger" id="jc-ed-burger">' +
-                            '<summary aria-label="Open navigation menu" aria-expanded="false">' + MENU_SVG + "</summary>" +
-                            '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
+                            '<summary aria-label="Open navigation menu" aria-expanded="false" aria-controls="jc-ed-mobile-nav">' + MENU_SVG + CLOSE_SVG + "</summary>" +
+                            '<nav class="jc-ed-burger-menu" id="jc-ed-mobile-nav" aria-label="Mobile navigation">' + mobileLinks + "</nav>" +
                         "</details>" +
                     "</div>" +
                 "</div>";
@@ -114,22 +117,30 @@
 
             if (burger) {
                 var burgerSummary = burger.querySelector("summary");
+                var mobile = window.matchMedia("(max-width: 840px)");
                 burger.addEventListener("toggle", function () {
-                    if (burgerSummary) {
-                        burgerSummary.setAttribute("aria-expanded", String(burger.open));
-                        burgerSummary.setAttribute("aria-label", burger.open ? "Close navigation menu" : "Open navigation menu");
-                    }
+                    burgerSummary.setAttribute("aria-expanded", String(burger.open));
+                    burgerSummary.setAttribute("aria-label", burger.open ? "Close navigation menu" : "Open navigation menu");
                 });
                 document.addEventListener("keydown", function (event) {
                     if (burger.open && event.key === "Escape") {
+                        event.preventDefault();
                         burger.open = false;
-                        if (burgerSummary) {
-                            burgerSummary.focus();
-                        }
+                        burgerSummary.focus();
                     }
                 });
                 document.addEventListener("click", function (event) {
                     if (burger.open && !burger.contains(event.target)) {
+                        burger.open = false;
+                    }
+                });
+                burger.addEventListener("focusout", function (event) {
+                    if (burger.open && event.relatedTarget && !burger.contains(event.relatedTarget)) {
+                        burger.open = false;
+                    }
+                });
+                mobile.addEventListener("change", function (event) {
+                    if (!event.matches) {
                         burger.open = false;
                     }
                 });

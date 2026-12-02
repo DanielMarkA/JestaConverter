@@ -715,6 +715,10 @@
     margin-top: 1px;
 }
 
+#jc-history-status > .jc-status-card {
+    margin-top: 8px;
+}
+
 .jc-status-card-danger {
     border-color: var(--jc-danger-border);
     background-color: var(--jc-danger-tint);

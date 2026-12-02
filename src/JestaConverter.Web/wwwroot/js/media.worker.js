@@ -1,4 +1,4 @@
-import createFFmpegCore from "./wasm/ffmpeg-core.mjs";
+import "./wasm-bundles.js";
 import { inspectMedia, convertAudioWithCore, convertVideoWithCore, VIDEO_TARGET_FORMATS } from "./media-core.mjs";
 import { postResult, postFailure, postInvalidRequest } from "./worker-response.mjs";
 
@@ -8,15 +8,15 @@ import { postResult, postFailure, postInvalidRequest } from "./worker-response.m
  *   ReturnType<typeof convertVideoWithCore>} MediaResult
  */
 
-const FFMPEG_WASM_URL = "/js/wasm/ffmpeg-core.wasm";
+const { loader: FFMPEG_LOADER_URL, binary: FFMPEG_WASM_URL } = globalThis.jestaWasmBundles.ffmpeg;
 let corePromise = null;
 
 function ensureFfmpegCore() {
     if (!corePromise) {
         self.postMessage({ type: "engine-status", status: "loading" });
-        corePromise = createFFmpegCore({
-            locateFile: (path) => path.endsWith(".wasm") ? FFMPEG_WASM_URL : path
-        }).then((core) => {
+        corePromise = import(FFMPEG_LOADER_URL).then(({ default: createFFmpegCore }) =>
+            createFFmpegCore({ locateFile: (path) => path.endsWith(".wasm") ? FFMPEG_WASM_URL : path })
+        ).then((core) => {
             self.postMessage({ type: "engine-status", status: "ready" });
             return core;
         }).catch((error) => {

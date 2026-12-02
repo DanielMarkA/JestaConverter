@@ -1,13 +1,7 @@
-import {
-    initializeImageMagick,
-    ImageMagick,
-    MagickImageInfo,
-    MagickFormat,
-    MagickGeometry
-} from "./wasm/magick-wasm.js";
 import "./browser-contracts.js";
+import "./wasm-bundles.js";
 
-const WASM_URL = "/js/wasm/magick.wasm";
+const { loader: MAGICK_LOADER_URL, binary: WASM_URL } = globalThis.jestaWasmBundles.magick;
 
 // Guardrails mirroring Phase 5 ConversionWorkflowOptions
 const {
@@ -22,13 +16,13 @@ const MAX_QUALITY = 100;
 const LOSSY_QUALITY_FORMATS = new Set(["jpeg", "webp", "avif"]);
 
 const TARGET_FORMAT_MAP = {
-    png: { magickFormat: MagickFormat.Png, mimeType: "image/png", extension: ".png" },
-    jpeg: { magickFormat: MagickFormat.Jpeg, mimeType: "image/jpeg", extension: ".jpg" },
-    webp: { magickFormat: MagickFormat.WebP, mimeType: "image/webp", extension: ".webp" },
-    bmp: { magickFormat: MagickFormat.Bmp, mimeType: "image/bmp", extension: ".bmp" },
-    avif: { magickFormat: MagickFormat.Avif, mimeType: "image/avif", extension: ".avif" },
-    gif: { magickFormat: MagickFormat.Gif, mimeType: "image/gif", extension: ".gif" },
-    tiff: { magickFormat: MagickFormat.Tiff, mimeType: "image/tiff", extension: ".tiff" }
+    png: { magickFormat: "Png", mimeType: "image/png", extension: ".png" },
+    jpeg: { magickFormat: "Jpeg", mimeType: "image/jpeg", extension: ".jpg" },
+    webp: { magickFormat: "WebP", mimeType: "image/webp", extension: ".webp" },
+    bmp: { magickFormat: "Bmp", mimeType: "image/bmp", extension: ".bmp" },
+    avif: { magickFormat: "Avif", mimeType: "image/avif", extension: ".avif" },
+    gif: { magickFormat: "Gif", mimeType: "image/gif", extension: ".gif" },
+    tiff: { magickFormat: "Tiff", mimeType: "image/tiff", extension: ".tiff" }
 };
 
 let initPromise = null;
@@ -77,14 +71,19 @@ async function ensureInitialized() {
 
     initPromise = (async () => {
         try {
-            const response = await fetch(WASM_URL, { credentials: "same-origin" });
+            // Import during initialization so the message listener can receive the first request.
+            const [magick, response] = await Promise.all([
+                import(MAGICK_LOADER_URL),
+                fetch(WASM_URL, { credentials: "same-origin" })
+            ]);
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
 
             const wasmBytes = new Uint8Array(await response.arrayBuffer());
-            await initializeImageMagick(wasmBytes);
+            await magick.initializeImageMagick(wasmBytes);
             self.postMessage({ type: "engine-status", status: "ready" });
+            return magick;
         } catch (err) {
             initPromise = null;
             self.postMessage({ type: "engine-status", status: "error" });
@@ -99,7 +98,7 @@ async function ensureInitialized() {
     return initPromise;
 }
 
-function inspectBytesPreDecode(bytes) {
+function inspectBytesPreDecode(bytes, MagickImageInfo) {
     if (!bytes || bytes.byteLength === 0) {
         throw createUserError(
             "EmptyFile",
@@ -166,9 +165,9 @@ function inspectBytesPreDecode(bytes) {
 }
 
 async function handleInspect(bytesBuffer) {
-    await ensureInitialized();
+    const { MagickImageInfo } = await ensureInitialized();
     const bytes = new Uint8Array(bytesBuffer);
-    return inspectBytesPreDecode(bytes);
+    return inspectBytesPreDecode(bytes, MagickImageInfo);
 }
 
 function normalizeConvertOptions(rawOptions, targetId, inspected) {
@@ -262,9 +261,9 @@ async function handleConvert(bytesBuffer, targetFormatId, rawOptions) {
         );
     }
 
-    await ensureInitialized();
+    const { ImageMagick, MagickImageInfo, MagickFormat, MagickGeometry } = await ensureInitialized();
     const inputBytes = new Uint8Array(bytesBuffer);
-    const inspected = inspectBytesPreDecode(inputBytes);
+    const inspected = inspectBytesPreDecode(inputBytes, MagickImageInfo);
     const normalizedOptions = normalizeConvertOptions(rawOptions, targetId, inspected);
 
     if (inspected.formatId === targetId && !normalizedOptions.hasTransform) {
@@ -302,7 +301,7 @@ async function handleConvert(bytesBuffer, targetFormatId, rawOptions) {
             outputWidth = Number(image.width) || outputWidth;
             outputHeight = Number(image.height) || outputHeight;
 
-            return image.write(targetSpec.magickFormat, (data) => {
+            return image.write(MagickFormat[targetSpec.magickFormat], (data) => {
                 // Copy out of WASM linear memory before disposal
                 return new Uint8Array(data);
             });

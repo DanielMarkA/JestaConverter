@@ -41,10 +41,10 @@
     }
 
     var channels = {
-        image: createWorkerChannel(WORKER_URLS.image),
+        image: createWorkerChannel(WORKER_URLS.image, window.jestaOfflineReady),
         spreadsheet: createWorkerChannel(WORKER_URLS.spreadsheet),
         document: createWorkerChannel(WORKER_URLS.document),
-        media: createWorkerChannel(WORKER_URLS.media)
+        media: createWorkerChannel(WORKER_URLS.media, window.jestaOfflineReady)
     };
 
     function getChannel(category) {

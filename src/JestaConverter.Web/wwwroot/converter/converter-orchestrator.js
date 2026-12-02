@@ -1,4 +1,4 @@
-export function createConverterOrchestrator(queue, render, renderProgress, recordHistoryEntry) {
+export function createConverterOrchestrator(queue, render, renderProgress, recordHistoryEntry, renderHistoryNotice) {
         var {
             state,
             getCategoryConfig,
@@ -16,6 +16,23 @@ export function createConverterOrchestrator(queue, render, renderProgress, recor
             hasActiveTransformForItem,
             buildConvertOptionsForItem
         } = queue;
+
+        async function saveHistory(owner, entry, isPartial = false) {
+            var historySave = { issue: null };
+            owner.historySave = historySave;
+            var saved = await recordHistoryEntry(entry);
+            if (owner.historySave !== historySave) {
+                return;
+            }
+            if (!saved) {
+                historySave.issue = entry.outputBlob ? "unsaved-output" : "unsaved-entry";
+            } else if (isPartial) {
+                historySave.issue = "partial-pdf";
+            }
+            if (historySave.issue) {
+                renderHistoryNotice();
+            }
+        }
 
         function buildOutputFileName(originalName, targetFormat, suffixOpts) {
             var dotIndex = originalName.lastIndexOf(".");
@@ -65,7 +82,7 @@ export function createConverterOrchestrator(queue, render, renderProgress, recor
                         itemsToPack[j].status = "completed";
                     }
 
-                    recordHistoryEntry({
+                    saveHistory(state.batchArtifact, {
                         sourceFileName: itemsToPack.length + " images",
                         sourceFormatId: "images",
                         sourceFormatName: itemsToPack.length + " images",
@@ -259,7 +276,7 @@ export function createConverterOrchestrator(queue, render, renderProgress, recor
                             item.outputSizeBytes += item.extraOutputs.reduce(function (sum, file) { return sum + file.blob.size; }, 0);
                         }
 
-                        recordHistoryEntry({
+                        saveHistory(item, {
                             sourceFileName: item.name,
                             sourceFormatId: item.format.id,
                             sourceFormatName: item.format.displayName,
@@ -273,12 +290,12 @@ export function createConverterOrchestrator(queue, render, renderProgress, recor
                             durationMs: durationMs,
                             status: "completed",
                             outputBlob: result.blob
-                        });
+                        }, Boolean(result.extraPages?.length));
                     })
                     .catch(function (err) {
                         if (err && err.name === "AbortError") {
                             item.status = "cancelled";
-                            recordHistoryEntry({
+                            saveHistory(item, {
                                 sourceFileName: item.name,
                                 sourceFormatId: item.format.id,
                                 sourceFormatName: item.format.displayName,
@@ -300,7 +317,7 @@ export function createConverterOrchestrator(queue, render, renderProgress, recor
                                 state.errorMessage = item.errorMessage;
                                 state.errorHint = (err && err.userHint) || "Your original file was not modified. Retry or pick another target format.";
                             }
-                            recordHistoryEntry({
+                            saveHistory(item, {
                                 sourceFileName: item.name,
                                 sourceFormatId: item.format.id,
                                 sourceFormatName: item.format.displayName,

@@ -105,11 +105,11 @@ JestaConverter.Tests
 2. **Page & UI controller**: `wwwroot/converter/index.html` and `wwwroot/converter/converter.js` manage file selection, drag-and-drop, queue state, options, and downloads.
 3. **Engine adapter**: `wwwroot/converter/converter-engine.js` routes `inspect` and `convert` calls to the appropriate Web Worker channel with per-category timeouts.
 4. **Workers & cores**:
-   - `wwwroot/js/converter.worker.js` → `@imagemagick/magick-wasm` (`/js/wasm/magick-wasm.js`, `/js/wasm/magick.wasm`)
+   - `wwwroot/js/converter.worker.js` → versioned `@imagemagick/magick-wasm` loader and binary in `/js/wasm/`
    - `wwwroot/js/spreadsheet.worker.js` → `wwwroot/js/spreadsheet-core.mjs` + `/js/vendor/fflate.mjs`
    - `wwwroot/js/document.worker.js` → `wwwroot/js/document-core.mjs` + `/js/vendor/pdf-lib.mjs` (plus `/js/vendor/pdf.min.mjs` for PDF page rendering)
-   - `wwwroot/js/media.worker.js` → `wwwroot/js/media-core.mjs` + `/js/wasm/ffmpeg-core.mjs` & `ffmpeg-core.wasm`
-5. **Local history & offline cache**: `wwwroot/js/local-history-store.js` stores completed conversions in IndexedDB (`jestaconverter-local`) scoped by a session cookie (`jc_browser_session`). `wwwroot/sw.js` precaches core shell/worker/vendor assets and lazily caches heavy WASM binaries on first use.
+   - `wwwroot/js/media.worker.js` → `wwwroot/js/media-core.mjs` + versioned FFmpeg loader and binary in `/js/wasm/`
+5. **Local history & offline cache**: `wwwroot/js/local-history-store.js` stores conversion records and output blobs in IndexedDB (`jestaconverter-local`), scoped by a session cookie (`jc_browser_session`) that browsers may restore. `wwwroot/sw.js` precaches core shell, worker, and vendor assets and caches WASM binaries on first use. The versioned engine URLs keep each loader paired with its matching binary across updates.
 
 ---
 

@@ -44,7 +44,7 @@
     }
 
     function writeSessionCookie(sessionId) {
-        // Session cookie (no Expires / no Max-Age): survives tab close/reopen, clears when browser closes.
+        // No Expires or Max-Age; browsers may restore this cookie with the session.
         var attrs = SESSION_COOKIE_NAME + "=" + encodeURIComponent(sessionId) + "; Path=/; SameSite=Strict";
         if (window.location && window.location.protocol === "https:") {
             attrs += "; Secure";
@@ -188,7 +188,7 @@
                 var storedSessionId = storedMeta && storedMeta.sessionId ? storedMeta.sessionId : null;
 
                 if (!cookieSessionId || cookieSessionId !== storedSessionId) {
-                    // Browser was closed & reopened (cookie missing) or session changed -> wipe IndexedDB immediately.
+                    // A missing or mismatched cookie invalidates entries from the previous session.
                     revokeAllUrls();
                     entriesStore.clear();
 

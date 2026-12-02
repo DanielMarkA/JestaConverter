@@ -142,7 +142,7 @@
             els.confirmTitle.textContent = "Clear all " + total + " session history " + (total === 1 ? "entry" : "entries") + "?";
             els.confirmCancelBtn.disabled = state.isClearing;
             els.confirmClearBtn.disabled = state.isClearing;
-            els.confirmClearBtn.textContent = state.isClearing ? "Clearing…" : "Confirm clear";
+            els.confirmClearBtn.textContent = state.isClearing ? "Clearing…" : "Clear History";
         }
 
         els.noticeBanner.hidden = !state.notice;
@@ -458,7 +458,7 @@
                 state.filter = "all";
                 state.search = "";
                 els.searchInput.value = "";
-                state.notice = "Browser-session history and local output files were cleared.";
+                state.notice = "History and its stored outputs were cleared.";
             }).finally(function () {
                 state.isClearing = false;
                 render();

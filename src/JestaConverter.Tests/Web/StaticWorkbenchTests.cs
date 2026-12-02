@@ -204,8 +204,9 @@ public class StaticWorkbenchTests
         string repoRoot = FindRepoRoot();
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
-        string magickJsPath = Path.Combine(wwwroot, "js", "wasm", "magick-wasm.js");
-        string magickWasmPath = Path.Combine(wwwroot, "js", "wasm", "magick.wasm");
+        string wasmDirectory = Path.Combine(wwwroot, "js", "wasm");
+        string magickJsPath = Directory.EnumerateFiles(wasmDirectory, "magick-wasm.mjs", SearchOption.AllDirectories).Single();
+        string magickWasmPath = Directory.EnumerateFiles(wasmDirectory, "magick.wasm", SearchOption.AllDirectories).Single();
         string workerPath = Path.Combine(wwwroot, "js", "converter.worker.js");
         string contractsPath = Path.Combine(wwwroot, "js", "browser-contracts.js");
         string channelPath = Path.Combine(wwwroot, "converter", "converter-worker-channel.js");
@@ -221,8 +222,8 @@ public class StaticWorkbenchTests
         string contractsJs = File.ReadAllText(contractsPath);
         Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("./wasm/magick-wasm.js", workerJs, StringComparison.Ordinal);
-        Assert.Contains("/js/wasm/magick.wasm", workerJs, StringComparison.Ordinal);
+        Assert.Contains("./wasm-bundles.js", workerJs, StringComparison.Ordinal);
+        Assert.Contains("jestaWasmBundles.magick", workerJs, StringComparison.Ordinal);
         Assert.Contains("MagickImageInfo.create", workerJs, StringComparison.Ordinal);
         Assert.Contains("jestaBrowserContracts.limits", workerJs, StringComparison.Ordinal);
         Assert.Contains("maxFileMegabytes = 50", contractsJs, StringComparison.Ordinal);
@@ -263,7 +264,7 @@ public class StaticWorkbenchTests
             "\"/css/tokens.css\"",
             "\"/js/browser-contracts.js\"",
             "\"/js/converter.worker.js\"",
-            "\"/js/wasm/magick-wasm.js\"",
+            "\"/js/wasm-bundles.js\"",
             "\"/js/local-history-store.js\"",
             "\"/converter/converter-queue.js\"",
             "\"/converter/converter-orchestrator.js\"",
@@ -277,10 +278,10 @@ public class StaticWorkbenchTests
             Assert.Contains(asset, precacheBlock, StringComparison.Ordinal);
         }
 
-        // Heavy WASM binaries are excluded from eager precache and tracked in ENGINE_ASSETS for lazy/explicit caching
-        Assert.DoesNotContain("\"/js/wasm/magick.wasm\"", precacheBlock, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", precacheBlock, StringComparison.Ordinal);
-        Assert.Contains("ENGINE_ASSETS", swJs, StringComparison.Ordinal);
+        // Only the generated loader URLs are spread into the precache, keeping binaries on demand.
+        Assert.Contains("engineBundles.map(({ loader }) => loader)", precacheBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain(".wasm\"", precacheBlock, StringComparison.Ordinal);
+        Assert.Contains("importScripts(\"/js/wasm-bundles.js\")", swJs, StringComparison.Ordinal);
         Assert.Contains("\"/js/wasm/\"", swJs, StringComparison.Ordinal);
 
         Assert.Contains("\"/_blazor\"", swJs, StringComparison.Ordinal);
@@ -448,9 +449,10 @@ public class StaticWorkbenchTests
             Assert.Contains(ext, workerJs, StringComparison.Ordinal);
         }
 
-        Assert.Contains("MagickFormat.Avif", workerJs, StringComparison.Ordinal);
-        Assert.Contains("MagickFormat.Gif", workerJs, StringComparison.Ordinal);
-        Assert.Contains("MagickFormat.Tiff", workerJs, StringComparison.Ordinal);
+        Assert.Contains("magickFormat: \"Avif\"", workerJs, StringComparison.Ordinal);
+        Assert.Contains("magickFormat: \"Gif\"", workerJs, StringComparison.Ordinal);
+        Assert.Contains("magickFormat: \"Tiff\"", workerJs, StringComparison.Ordinal);
+        Assert.Contains("image.write(MagickFormat[targetSpec.magickFormat]", workerJs, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -553,8 +555,9 @@ public class StaticWorkbenchTests
         string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
         string workerPath = Path.Combine(wwwroot, "js", "media.worker.js");
         string corePath = Path.Combine(wwwroot, "js", "media-core.mjs");
-        string ffmpegJsPath = Path.Combine(wwwroot, "js", "wasm", "ffmpeg-core.mjs");
-        string ffmpegWasmPath = Path.Combine(wwwroot, "js", "wasm", "ffmpeg-core.wasm");
+        string wasmDirectory = Path.Combine(wwwroot, "js", "wasm");
+        string ffmpegJsPath = Directory.EnumerateFiles(wasmDirectory, "ffmpeg-core.mjs", SearchOption.AllDirectories).Single();
+        string ffmpegWasmPath = Directory.EnumerateFiles(wasmDirectory, "ffmpeg-core.wasm", SearchOption.AllDirectories).Single();
         string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
 
         foreach (string assetPath in new[] { workerPath, corePath, ffmpegJsPath, ffmpegWasmPath })
@@ -566,7 +569,7 @@ public class StaticWorkbenchTests
         string workerJs = File.ReadAllText(workerPath);
         Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("/js/wasm/ffmpeg-core.wasm", workerJs, StringComparison.Ordinal);
+        Assert.Contains("jestaWasmBundles.ffmpeg", workerJs, StringComparison.Ordinal);
 
         Assert.Contains("id=\"jc-tab-audio\"", html, StringComparison.Ordinal);
         Assert.Contains("id=\"jc-audio-options\"", html, StringComparison.Ordinal);
@@ -583,7 +586,7 @@ public class StaticWorkbenchTests
         string precacheBlock = swJs.Substring(precacheStart, precacheEnd - precacheStart);
         Assert.Contains("\"/js/media.worker.js\"", precacheBlock, StringComparison.Ordinal);
         Assert.Contains("\"/js/media-core.mjs\"", precacheBlock, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"/js/wasm/ffmpeg-core.wasm\"", precacheBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain(".wasm\"", precacheBlock, StringComparison.Ordinal);
     }
 
     [Fact]
