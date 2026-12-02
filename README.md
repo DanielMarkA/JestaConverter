@@ -96,4 +96,3 @@ npm run video:verify
 
 - `ARCHITECTURE.md` — System architecture, worker boundaries, server-conversion gate, and file lifecycle.
 - `PROJECT_STRUCTURE.md` — Repository layout, project references, and naming conventions.
-- `AGENTS.md` — Quick navigation map for developers and AI coding agents.

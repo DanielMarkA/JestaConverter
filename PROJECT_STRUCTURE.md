@@ -9,7 +9,6 @@ JestaConverter/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
-├── AGENTS.md
 ├── ARCHITECTURE.md
 ├── JestaConverter.slnx
 ├── PROJECT_STRUCTURE.md
