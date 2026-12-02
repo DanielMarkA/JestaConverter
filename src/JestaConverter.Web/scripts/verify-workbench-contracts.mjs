@@ -38,6 +38,32 @@ for (const path of [
 }
 const { jestaCapabilities: caps, JestaConverterEngine: engine } = browser;
 
+const savedPreferences = new Map([["jc-workbench-defaults", '{"defaultQuality":35,"stripMetadata":true}']]);
+browser.localStorage = {
+    getItem: (key) => savedPreferences.get(key),
+    setItem: (key, value) => savedPreferences.set(key, value)
+};
+const createQueue = runInContext(
+    text("converter/converter-queue.js").replace("export function", "function") + "\ncreateConverterQueue",
+    browser
+);
+const imageQueue = createQueue(() => {}, () => {});
+assert.equal(imageQueue.state.utilities.quality, 35);
+assert.equal(imageQueue.state.utilities.stripMetadata, true);
+Object.assign(imageQueue.state.utilities, { quality: 24, stripMetadata: false, resizeEnabled: true });
+assert.equal(imageQueue.saveImageDefaults(), true);
+assert.deepEqual(JSON.parse(savedPreferences.get("jc-workbench-defaults")), {
+    defaultQuality: 24,
+    stripMetadata: false
+});
+imageQueue.state.utilities.quality = 90;
+imageQueue.resetUtilitiesForCurrentQueue();
+assert.equal(imageQueue.state.utilities.quality, 24);
+assert.equal(imageQueue.state.utilities.resizeEnabled, false);
+assert.equal(imageQueue.hasCustomUtilities(), false);
+browser.localStorage.setItem = () => { throw new Error("Storage unavailable"); };
+assert.equal(imageQueue.saveImageDefaults(), false);
+
 // Read the worker's actual image target registry without initializing the WASM runtime.
 const imageWorker = text("js/converter.worker.js").replace(/^import\s+[\s\S]*?;\r?\n/gm, "");
 const imageFormats = runInContext(imageWorker + "\nTARGET_FORMAT_MAP", createContext({
@@ -124,7 +150,7 @@ for (const assets of Object.values(runInContext("ENGINE_ASSETS", sw))) {
         if (url.endsWith(".wasm")) assert.ok(!precache.has(url), `${url} must remain on demand`);
     }
 }
-for (const page of ["index.html", "converter/index.html", "history/index.html", "settings/index.html"]) {
+for (const page of ["index.html", "converter/index.html", "history/index.html"]) {
     for (const [, script] of text(page).matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) {
         assert.ok(precache.has(script), `${page} loads ${script}, missing from precache`);
     }

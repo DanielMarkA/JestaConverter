@@ -7,7 +7,6 @@ public static class StaticWorkbenchEndpoints
     public const string LandingIndexRelativePath = "index.html";
     public const string ConverterIndexRelativePath = "converter/index.html";
     public const string HistoryIndexRelativePath = "history/index.html";
-    public const string SettingsIndexRelativePath = "settings/index.html";
     public const string AboutIndexRelativePath = "about/index.html";
     public const string PrivacyIndexRelativePath = "privacy/index.html";
     public const string TermsIndexRelativePath = "terms/index.html";
@@ -25,9 +24,6 @@ public static class StaticWorkbenchEndpoints
         endpoints.MapGet("/history", (HttpContext httpContext, IWebHostEnvironment environment) =>
             ServeStaticHtml(httpContext, environment, HistoryIndexRelativePath));
 
-        endpoints.MapGet("/settings", (HttpContext httpContext, IWebHostEnvironment environment) =>
-            ServeStaticHtml(httpContext, environment, SettingsIndexRelativePath));
-
         endpoints.MapGet("/about", (HttpContext httpContext, IWebHostEnvironment environment) =>
             ServeStaticHtml(httpContext, environment, AboutIndexRelativePath));
 
@@ -39,9 +35,6 @@ public static class StaticWorkbenchEndpoints
 
         endpoints.MapGet("/not-found", (HttpContext httpContext, IWebHostEnvironment environment) =>
             ServeStaticHtml(httpContext, environment, NotFoundRelativePath, StatusCodes.Status404NotFound));
-
-        endpoints.MapGet("/dashboard", () => Results.Redirect("/converter", permanent: true));
-        endpoints.MapGet("/tools", () => Results.Redirect("/converter", permanent: true));
 
         return endpoints;
     }

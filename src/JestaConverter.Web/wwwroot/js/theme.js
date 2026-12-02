@@ -3,8 +3,6 @@
     var mediaQuery = typeof window.matchMedia === "function"
         ? window.matchMedia("(prefers-color-scheme: dark)")
         : null;
-    var subscribers = {};
-    var nextSubscriberId = 1;
 
     function normalizePreference(value) {
         if (value === "dark" || value === "light" || value === "system") {
@@ -48,14 +46,6 @@
         if (preference === "system") {
             applyTheme(preference, prefersDark);
         }
-
-        Object.keys(subscribers).forEach(function (id) {
-            var ref = subscribers[id];
-            if (ref && typeof ref.invokeMethodAsync === "function") {
-                ref.invokeMethodAsync("OnSystemThemeChanged", prefersDark).catch(function () {
-                });
-            }
-        });
     }
 
     if (mediaQuery) {
@@ -76,12 +66,6 @@
         get: function () {
             return resolveTheme(getStoredPreference(), getSystemPrefersDark());
         },
-        getState: function () {
-            return {
-                preference: getStoredPreference(),
-                systemPrefersDark: getSystemPrefersDark()
-            };
-        },
         set: function (preference) {
             var normalized = normalizePreference(preference);
             applyTheme(normalized, getSystemPrefersDark());
@@ -93,20 +77,6 @@
                 }
             } catch (e) {
             }
-        },
-        subscribe: function (dotNetRef) {
-            var id = nextSubscriberId++;
-            if (dotNetRef) {
-                subscribers[id] = dotNetRef;
-            }
-            return {
-                subscriptionId: id,
-                preference: getStoredPreference(),
-                systemPrefersDark: getSystemPrefersDark()
-            };
-        },
-        unsubscribe: function (subscriptionId) {
-            delete subscribers[subscriptionId];
         }
     };
 

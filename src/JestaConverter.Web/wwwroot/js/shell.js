@@ -37,23 +37,6 @@
                 '<path d="M3 3v5h5" />' +
                 '<path d="M12 7v5l4 2" />' +
                 "</svg>"
-        },
-        {
-            id: "settings",
-            href: "/settings",
-            label: "Settings",
-            icon:
-                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-                '<line x1="4" y1="21" x2="4" y2="14" />' +
-                '<line x1="4" y1="10" x2="4" y2="3" />' +
-                '<line x1="12" y1="21" x2="12" y2="12" />' +
-                '<line x1="12" y1="8" x2="12" y2="3" />' +
-                '<line x1="20" y1="21" x2="20" y2="16" />' +
-                '<line x1="20" y1="12" x2="20" y2="3" />' +
-                '<line x1="1" y1="14" x2="7" y2="14" />' +
-                '<line x1="9" y1="8" x2="15" y2="8" />' +
-                '<line x1="17" y1="16" x2="23" y2="16" />' +
-                "</svg>"
         }
     ];
 
@@ -84,9 +67,6 @@
     }
 
     function updateRailThemeButton(btn) {
-        if (!btn) {
-            return;
-        }
         var isDark = currentTheme() === "dark";
         btn.innerHTML = (isDark ? SUN_SVG : MOON_SVG) + "<span>" + (isDark ? "Daylight Workbench" : "Darkroom Slate") + "</span>";
         btn.setAttribute("aria-label", isDark ? "Switch to Daylight Workbench (light theme)" : "Switch to Darkroom Slate (dark theme)");

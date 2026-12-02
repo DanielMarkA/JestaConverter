@@ -5,6 +5,8 @@ export function createOptionsPanel(queue, renderApp) {
         optionsEmpty: document.getElementById("jc-options-empty"),
         utilitiesSection: document.getElementById("jc-utilities-section"),
         utilitiesResetBtn: document.getElementById("jc-utilities-reset-btn"),
+        saveImageDefaultsBtn: document.getElementById("jc-save-image-defaults"),
+        imageDefaultsStatus: document.getElementById("jc-image-defaults-status"),
         qualityGroup: document.getElementById("jc-quality-group"),
         qualityValue: document.getElementById("jc-quality-value"),
         qualitySlider: document.getElementById("jc-quality-slider"),
@@ -60,6 +62,7 @@ export function createOptionsPanel(queue, renderApp) {
         isBusy,
         isLossyFormat,
         resetUtilitiesForCurrentQueue,
+        saveImageDefaults,
         syncTargetsForUtilities,
         parsePositiveInt,
         getResizeValidationError,
@@ -85,6 +88,9 @@ export function createOptionsPanel(queue, renderApp) {
         if (els.utilitiesResetBtn) {
             els.utilitiesResetBtn.hidden = !hasCustomUtilities();
             els.utilitiesResetBtn.disabled = busy;
+        }
+        if (els.saveImageDefaultsBtn) {
+            els.saveImageDefaultsBtn.disabled = busy;
         }
 
         const showQuality = isLossyFormat(state.selectedTarget);
@@ -374,8 +380,23 @@ export function createOptionsPanel(queue, renderApp) {
                     return;
                 }
                 resetUtilitiesForCurrentQueue();
+                if (els.imageDefaultsStatus) {
+                    els.imageDefaultsStatus.textContent = "";
+                }
                 syncTargetsForUtilities();
                 clearLastResultOnOptionChange();
+                renderApp();
+            });
+        }
+
+        if (els.saveImageDefaultsBtn && els.imageDefaultsStatus) {
+            els.saveImageDefaultsBtn.addEventListener("click", () => {
+                if (isBusy() || !hasStagedFiles()) {
+                    return;
+                }
+                els.imageDefaultsStatus.textContent = saveImageDefaults()
+                    ? "Image defaults saved."
+                    : "Couldn’t save image defaults. Check whether this browser allows local storage.";
                 renderApp();
             });
         }
@@ -392,6 +413,9 @@ export function createOptionsPanel(queue, renderApp) {
                 }
                 const val = Math.min(100, Math.max(10, parseInt(event.target.value, 10) || DEFAULT_QUALITY));
                 state.utilities.quality = val;
+                if (els.imageDefaultsStatus) {
+                    els.imageDefaultsStatus.textContent = "";
+                }
                 if (els.qualityValue) {
                     els.qualityValue.textContent = val + "%";
                 }
@@ -489,6 +513,9 @@ export function createOptionsPanel(queue, renderApp) {
                     return;
                 }
                 state.utilities.stripMetadata = Boolean(event.target.checked);
+                if (els.imageDefaultsStatus) {
+                    els.imageDefaultsStatus.textContent = "";
+                }
                 syncTargetsForUtilities();
                 clearLastResultOnOptionChange();
                 renderApp();

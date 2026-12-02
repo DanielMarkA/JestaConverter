@@ -1,11 +1,10 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v14`;
+const CACHE_NAME = `${CACHE_PREFIX}v15`;
 
 const PRECACHE_URLS = [
     "/",
     "/converter",
     "/history",
-    "/settings",
     "/about",
     "/privacy",
     "/terms",
@@ -27,8 +26,6 @@ const PRECACHE_URLS = [
     "/converter/converter-status-view.js",
     "/history/history.css",
     "/history/history.js",
-    "/settings/settings.css",
-    "/settings/settings.js",
     "/js/theme.js",
     "/js/browser-contracts.js",
     "/js/capabilities.js",
@@ -63,63 +60,15 @@ const ENGINE_ASSETS = {
     ffmpeg: ["/js/wasm/ffmpeg-core.mjs", "/js/wasm/ffmpeg-core.wasm"]
 };
 
-async function offlineStatus(cache) {
-    const paths = new Set((await cache.keys()).map((request) => new URL(request.url).pathname));
-    return {
-        shell: PRECACHE_URLS.every((path) => paths.has(path)),
-        magick: ENGINE_ASSETS.magick.every((path) => paths.has(path)),
-        ffmpeg: ENGINE_ASSETS.ffmpeg.every((path) => paths.has(path)),
-        cacheCount: (await caches.keys()).filter((key) => key.startsWith(CACHE_PREFIX)).length
-    };
-}
-
-let cacheOperation = Promise.resolve();
-self.addEventListener("message", (event) => {
-    const command = event.data?.type;
-    const port = event.ports[0];
-    if (!port || !["offline-status", "offline-warm", "offline-reset"].includes(command)) {
-        return;
-    }
-
-    const operation = cacheOperation.then(async () => {
-        const cache = await caches.open(CACHE_NAME);
-        if (command === "offline-warm") {
-            for (const assets of Object.values(ENGINE_ASSETS)) {
-                for (const path of assets) {
-                    if (!(await cache.match(path))) {
-                        await cache.add(path);
-                    }
-                }
-            }
-        } else if (command === "offline-reset") {
-            // Keep the existing shell intact if fetching its replacement fails.
-            await cache.addAll(PRECACHE_URLS.map((path) => new Request(path, { cache: "reload" })));
-            const precached = new Set(PRECACHE_URLS);
-            for (const request of await cache.keys()) {
-                if (!precached.has(new URL(request.url).pathname)) {
-                    await cache.delete(request);
-                }
-            }
-        }
-        return offlineStatus(cache);
-    });
-    cacheOperation = operation.catch(() => {});
-    event.waitUntil(operation.then(
-        (status) => port.postMessage({ ok: true, status }),
-        () => port.postMessage({ ok: false })
-    ));
-});
-
 const STATIC_ROUTE_SET = new Set([
     "/",
     "/converter", "/converter/",
     "/history", "/history/",
-    "/settings", "/settings/",
     "/about", "/about/",
     "/privacy", "/privacy/",
     "/terms", "/terms/"
 ]);
-const STATIC_PREFIXES = ["/css/", "/landing/", "/converter/", "/history/", "/settings/", "/js/", "/fonts/"];
+const STATIC_PREFIXES = ["/css/", "/landing/", "/converter/", "/history/", "/js/", "/fonts/"];
 
 function isCacheableStaticPath(pathname) {
     if (STATIC_ROUTE_SET.has(pathname) || pathname === "/favicon.png") {
@@ -150,7 +99,16 @@ function normalizeCachePath(pathname) {
 self.addEventListener("install", (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(PRECACHE_URLS))
+            .then(async (cache) => {
+                await cache.addAll(PRECACHE_URLS);
+                // The engine versions are unchanged from v14. Keep downloaded binaries available offline.
+                for (const path of Object.values(ENGINE_ASSETS).flat().filter((path) => path.endsWith(".wasm"))) {
+                    const cached = await caches.match(path, { cacheName: `${CACHE_PREFIX}v14` });
+                    if (cached) {
+                        await cache.put(path, cached);
+                    }
+                }
+            })
             .then(() => self.skipWaiting())
     );
 });

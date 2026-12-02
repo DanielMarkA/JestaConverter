@@ -1,7 +1,7 @@
 # JestaConverter --- Product Requirements Document
 
 -   **Product:** JestaConverter
--   **Document status:** MVP specification
+-   **Document status:** Historical MVP specification. See [PRODUCT.md](PRODUCT.md) for the current product and UI.
 -   **Target framework:** .NET 10
 -   **Primary platform:** Windows initially; keep the design portable
     where practical

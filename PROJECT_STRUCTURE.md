@@ -82,7 +82,6 @@ JestaConverter/
     │   │   │   └── *.js / *.mjs     # Workers, cores, capabilities, history store, shell
     │   │   ├── landing/
     │   │   ├── privacy/
-    │   │   ├── settings/
     │   │   ├── terms/
     │   │   ├── 404.html
     │   │   ├── index.html

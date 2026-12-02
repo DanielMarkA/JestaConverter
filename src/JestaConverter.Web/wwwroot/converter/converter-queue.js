@@ -21,7 +21,7 @@ export function createConverterQueue(render, resetPicker) {
                 var parsed = JSON.parse(raw);
                 var q = parseInt(parsed.defaultQuality, 10);
                 return {
-                    defaultQuality: isFinite(q) ? Math.min(100, Math.max(50, q)) : DEFAULT_QUALITY,
+                    defaultQuality: isFinite(q) ? Math.min(100, Math.max(10, q)) : DEFAULT_QUALITY,
                     stripMetadata: Boolean(parsed.stripMetadata)
                 };
             } catch (e) {
@@ -430,6 +430,18 @@ export function createConverterQueue(render, resetPicker) {
             state.mediaProgress = null;
         }
 
+        function saveImageDefaults() {
+            try {
+                window.localStorage.setItem(WORKBENCH_DEFAULTS_KEY, JSON.stringify({
+                    defaultQuality: state.utilities.quality,
+                    stripMetadata: state.utilities.stripMetadata
+                }));
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
         function shouldIncludeSourceFormat() {
             if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
                 return isBatchMode();
@@ -586,9 +598,10 @@ export function createConverterQueue(render, resetPicker) {
             if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
                 return false;
             }
-            return state.utilities.quality !== DEFAULT_QUALITY ||
+            var defaults = readWorkbenchDefaults();
+            return state.utilities.quality !== defaults.defaultQuality ||
                 state.utilities.resizeEnabled ||
-                state.utilities.stripMetadata ||
+                state.utilities.stripMetadata !== defaults.stripMetadata ||
                 state.utilities.keepSourceFormat;
         }
 
@@ -1246,6 +1259,7 @@ export function createConverterQueue(render, resetPicker) {
             isBusy,
             isLossyFormat,
             resetUtilitiesForCurrentQueue,
+            saveImageDefaults,
             shouldIncludeSourceFormat,
             syncTargetsForUtilities,
             parsePositiveInt,

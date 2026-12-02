@@ -9,7 +9,7 @@ JestaConverter converts images, spreadsheets, documents, audio, and video locall
 ## Architecture at a glance
 
 - **Default mode — Browser-local workbench (`JestaConverter.Web`)**:
-  ASP.NET Core serves static HTML/CSS/JS pages (`wwwroot/`) and registers `StaticWorkbenchEndpoints` (`/`, `/converter`, `/history`, `/settings`, `/about`, `/privacy`, `/terms`). All file inspection, conversion, batch ZIP packaging, and session history happen locally in the browser via Web Workers and IndexedDB.
+  ASP.NET Core serves static HTML/CSS/JS pages (`wwwroot/`) and registers `StaticWorkbenchEndpoints` (`/`, `/converter`, `/history`, `/about`, `/privacy`, `/terms`). All file inspection, conversion, batch ZIP packaging, and session history happen locally in the browser via Web Workers and IndexedDB.
 - **Optional .NET server engine (`JestaConverter.Core` + `JestaConverter.Infrastructure`)**:
   A retained .NET conversion and temporary-storage engine (`Magick.NET-Q8-AnyCPU`, `ConversionWorkflowService`, `TemporaryFileManager`, `ConversionHistoryService`) for self-hosted/API scenarios. It is gated behind `ServerConversion:Enabled` (default `false` in `src/JestaConverter.Web/appsettings.json`). When enabled, `ConversionEndpoints` exposes read-only preview and download GET routes (`/api/conversions/staged/{stagedFileId:guid}/preview` and `/api/conversions/{requestId:guid}/download`) and `TemporaryStorageLifecycleHostedService` manages temp-file cleanup.
 

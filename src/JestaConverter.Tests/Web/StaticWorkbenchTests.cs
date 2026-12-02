@@ -32,7 +32,6 @@ public class StaticWorkbenchTests
             "index.html",
             Path.Combine("converter", "index.html"),
             Path.Combine("history", "index.html"),
-            Path.Combine("settings", "index.html"),
             Path.Combine("about", "index.html"),
             Path.Combine("privacy", "index.html"),
             Path.Combine("terms", "index.html"),
@@ -54,7 +53,7 @@ public class StaticWorkbenchTests
             Assert.Contains("/js/theme.js", html, StringComparison.Ordinal);
         }
 
-        string[] precachedRoutes = ["\"/\"", "\"/converter\"", "\"/history\"", "\"/settings\"", "\"/about\"", "\"/privacy\"", "\"/terms\""];
+        string[] precachedRoutes = ["\"/\"", "\"/converter\"", "\"/history\"", "\"/about\"", "\"/privacy\"", "\"/terms\""];
         foreach (string route in precachedRoutes)
         {
             Assert.Contains(route, swJs, StringComparison.Ordinal);
@@ -64,7 +63,8 @@ public class StaticWorkbenchTests
         Assert.Contains("href: \"/converter\"", shellJs, StringComparison.Ordinal);
         Assert.Contains("href: \"/history\"", shellJs, StringComparison.Ordinal);
         Assert.DoesNotContain("/formats", shellJs, StringComparison.Ordinal);
-        Assert.Contains("href: \"/settings\"", shellJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("/settings", shellJs, StringComparison.Ordinal);
+        Assert.DoesNotContain("/settings", swJs, StringComparison.Ordinal);
         Assert.DoesNotContain("/dashboard", shellJs, StringComparison.Ordinal);
         Assert.DoesNotContain("/tools", shellJs, StringComparison.Ordinal);
 
@@ -108,7 +108,7 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
-    public void MapStaticWorkbenchEndpoints_RegistersPublicStaticRoutesAndRedirects()
+    public void MapStaticWorkbenchEndpoints_RegistersOnlyCurrentStaticRoutes()
     {
         var app = WebApplication.CreateBuilder().Build();
         app.MapStaticWorkbenchEndpoints();
@@ -119,17 +119,17 @@ public class StaticWorkbenchTests
             .Select(e => e.RoutePattern.RawText)
             .ToList();
 
-        Assert.Equal(10, routePatterns.Count);
+        Assert.Equal(7, routePatterns.Count);
         Assert.Contains("/", routePatterns);
         Assert.Contains("/converter", routePatterns);
         Assert.Contains("/history", routePatterns);
-        Assert.Contains("/settings", routePatterns);
+        Assert.DoesNotContain("/settings", routePatterns);
         Assert.Contains("/about", routePatterns);
         Assert.Contains("/privacy", routePatterns);
         Assert.Contains("/terms", routePatterns);
         Assert.Contains("/not-found", routePatterns);
-        Assert.Contains("/dashboard", routePatterns);
-        Assert.Contains("/tools", routePatterns);
+        Assert.DoesNotContain("/dashboard", routePatterns);
+        Assert.DoesNotContain("/tools", routePatterns);
     }
 
     [Fact]

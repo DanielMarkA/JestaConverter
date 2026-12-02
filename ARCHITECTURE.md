@@ -45,7 +45,7 @@ flowchart TD
 
 Responsibilities:
 
-- Host static workbench routes via `StaticWorkbenchEndpoints.cs` (`/`, `/converter`, `/history`, `/settings`, `/about`, `/privacy`, `/terms`, `/not-found`, plus `/dashboard` and `/tools` redirects to `/converter`).
+- Host static workbench routes via `StaticWorkbenchEndpoints.cs` (`/`, `/converter`, `/history`, `/about`, `/privacy`, `/terms`, `/not-found`).
 - Serve same-origin static assets (`wwwroot/`), Web Workers (`wwwroot/js/*.worker.js`), vendored ESM modules (`wwwroot/js/vendor/`), WASM binaries (`wwwroot/js/wasm/`), and offline Service Worker (`wwwroot/sw.js`).
 - Gate optional server endpoints via `ServerConversionOptions` (`ServerConversion:Enabled`, default `false`) in `Program.cs` and `ConversionEndpoints.cs`.
 - Register `TemporaryStorageLifecycleHostedService` only when `ServerConversion:Enabled` is `true`.
