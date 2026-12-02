@@ -803,7 +803,23 @@ a {
     }
 }
 
+@media (max-width: 640px) {
+    .jc-btn-primary,
+    .jc-btn-secondary,
+    .jc-btn-danger-solid,
+    .jc-btn-danger-outline,
+    .jc-btn-sm,
+    .jc-btn-ghost,
+    .jc-btn-ghost-accent {
+        min-height: 44px;
+    }
+}
+
 @media (pointer: coarse) {
+    .jc-btn-primary,
+    .jc-btn-secondary,
+    .jc-btn-danger-solid,
+    .jc-btn-danger-outline,
     .jc-btn-sm,
     .jc-btn-ghost,
     .jc-btn-ghost-accent {

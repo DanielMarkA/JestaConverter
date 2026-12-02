@@ -218,9 +218,11 @@
         els.tbody.innerHTML = "";
         filtered.forEach(function (entry) {
             var tr = document.createElement("tr");
+            tr.setAttribute("role", "row");
 
             // File column
             var tdFile = document.createElement("td");
+            tdFile.className = "jc-file-cell";
             var filePrimary = document.createElement("div");
             filePrimary.className = "jc-file-primary jc-truncate jc-mono";
             filePrimary.textContent = entry.sourceFileName;
@@ -243,6 +245,7 @@
 
             // Conversion column
             var tdConv = document.createElement("td");
+            tdConv.className = "jc-conversion-cell";
             var convPill = document.createElement("span");
             convPill.className = "jc-pill jc-pill-neutral jc-mono";
             convPill.textContent = (entry.sourceFormatName || "?") + " → " + (entry.targetFormatName || "?");
@@ -272,11 +275,13 @@
 
             // Status column
             var tdStatus = document.createElement("td");
+            tdStatus.className = "jc-status-cell";
             tdStatus.appendChild(renderStatusPill(entry.status));
             tr.appendChild(tdStatus);
 
             // Time column
             var tdTime = document.createElement("td");
+            tdTime.className = "jc-time-cell";
             var timePrimary = document.createElement("div");
             timePrimary.className = "jc-time-primary jc-mono";
             timePrimary.textContent = formatTimestamp(entry.createdAtMs);
@@ -316,13 +321,37 @@
             } else {
                 var retryLink = document.createElement("a");
                 retryLink.className = "jc-btn-secondary jc-btn-sm";
-                retryLink.href = "/converter?target=" + encodeURIComponent(entry.targetFormatId || "") + "&retry=" + encodeURIComponent(entry.sourceFileName || "");
+                // The fragment stays in the browser; Converter resolves it from local history.
+                retryLink.href = "/converter#retry=" + encodeURIComponent(entry.id);
                 retryLink.textContent = "Retry";
                 actionWrap.appendChild(retryLink);
             }
 
+            var removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "jc-btn-ghost jc-btn-sm jc-history-remove-btn";
+            removeBtn.textContent = "Remove";
+            removeBtn.setAttribute("aria-label", "Remove " + (entry.sourceFileName || "entry") + " from history");
+            removeBtn.addEventListener("click", function () {
+                if (!window.JestaLocalHistory || typeof window.JestaLocalHistory.remove !== "function") {
+                    return;
+                }
+                removeBtn.disabled = true;
+                window.JestaLocalHistory.remove(entry.id).then(function () {
+                    state.entries = state.entries.filter(function (item) { return item.id !== entry.id; });
+                    state.notice = "Removed " + (entry.sourceFileName || "entry") + " from session history.";
+                    render();
+                }).catch(function () {
+                    removeBtn.disabled = false;
+                });
+            });
+            actionWrap.appendChild(removeBtn);
+
             tdAction.appendChild(actionWrap);
             tr.appendChild(tdAction);
+            for (var cell of tr.cells) {
+                cell.setAttribute("role", "cell");
+            }
             els.tbody.appendChild(tr);
         });
     }
@@ -359,6 +388,19 @@
         els.confirmCancelBtn.addEventListener("click", function () {
             state.confirmClear = false;
             renderBanners();
+            if (els.clearHistoryBtn) {
+                els.clearHistoryBtn.focus();
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && state.confirmClear && !state.isClearing) {
+                state.confirmClear = false;
+                renderBanners();
+                if (els.clearHistoryBtn) {
+                    els.clearHistoryBtn.focus();
+                }
+            }
         });
 
         els.confirmClearBtn.addEventListener("click", function () {

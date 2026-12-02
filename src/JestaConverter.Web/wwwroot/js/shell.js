@@ -109,10 +109,18 @@
             '<aside class="jc-sidebar" id="jc-sidebar" aria-label="Primary navigation">' +
                 '<div class="jc-rail">' +
                     '<div class="jc-rail-top">' +
-                        '<a href="/" class="jc-brand">' +
-                            '<div class="jc-brand-mark" aria-hidden="true">' + BRAND_MARK_SVG + "</div>" +
-                            '<div><div class="jc-brand-name">JestaConverter</div></div>' +
-                        "</a>" +
+                        '<div class="jc-rail-brand-row">' +
+                            '<a href="/" class="jc-brand">' +
+                                '<div class="jc-brand-mark" aria-hidden="true">' + BRAND_MARK_SVG + "</div>" +
+                                '<div><div class="jc-brand-name">JestaConverter</div></div>' +
+                            "</a>" +
+                            '<button type="button" class="jc-drawer-close-btn" id="jc-drawer-close-btn" aria-label="Close navigation menu">' +
+                                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                                    '<line x1="18" y1="6" x2="6" y2="18" />' +
+                                    '<line x1="6" y1="6" x2="18" y2="18" />' +
+                                "</svg>" +
+                            "</button>" +
+                        "</div>" +
                         '<nav class="jc-nav" aria-label="Workspace sections">' + linksHtml + "</nav>" +
                     "</div>" +
                     '<div class="jc-rail-footer">' +
@@ -121,24 +129,56 @@
                             '<div class="jc-session-title">' + SHIELD_SVG + "<span>Private session</span></div>" +
                             '<p class="jc-session-detail">No uploads · Runs locally</p>' +
                         "</div>" +
+                        '<nav class="jc-rail-links" aria-label="Information">' +
+                            '<a href="/about">About</a>' +
+                            '<a href="/privacy">Privacy</a>' +
+                            '<a href="/terms">Terms</a>' +
+                        "</nav>" +
                     "</div>" +
                 "</div>" +
             "</aside>"
         );
     }
 
+    function isMobileViewport() {
+        return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 959px)").matches;
+    }
+
+    function syncDrawerInertState() {
+        var sidebar = document.getElementById("jc-sidebar");
+        var main = document.getElementById("main-content");
+        var mobileBar = document.querySelector(".jc-mobile-bar");
+        var isMobile = isMobileViewport();
+
+        if (!isMobile && drawerOpen) {
+            drawerOpen = false;
+        }
+        if (sidebar) {
+            sidebar.classList.toggle("jc-sidebar-open", drawerOpen);
+            if ("inert" in sidebar) {
+                sidebar.inert = isMobile && !drawerOpen;
+            }
+        }
+        if (mobileBar && "inert" in mobileBar) {
+            mobileBar.inert = isMobile && drawerOpen;
+        }
+        if (main && "inert" in main) {
+            main.inert = isMobile && drawerOpen;
+        }
+    }
+
     function setMobileDrawerOpen(open) {
+        var wasOpen = drawerOpen;
         drawerOpen = Boolean(open);
         var sidebar = document.getElementById("jc-sidebar");
         var backdrop = document.getElementById("jc-drawer-backdrop");
         var menuIcon = document.getElementById("jc-menu-icon");
         var closeIcon = document.getElementById("jc-close-icon");
         var menuBtn = document.getElementById("jc-mobile-menu-btn");
-        var main = document.getElementById("main-content");
+        var drawerCloseBtn = document.getElementById("jc-drawer-close-btn");
 
-        if (sidebar) {
-            sidebar.classList.toggle("jc-sidebar-open", drawerOpen);
-        }
+        syncDrawerInertState();
+
         if (backdrop) {
             backdrop.hidden = !drawerOpen;
         }
@@ -152,8 +192,13 @@
             menuBtn.setAttribute("aria-expanded", String(drawerOpen));
             menuBtn.setAttribute("aria-label", drawerOpen ? "Close navigation menu" : "Open navigation menu");
         }
-        if (main && "inert" in main) {
-            main.inert = drawerOpen;
+
+        if (drawerOpen && drawerCloseBtn) {
+            requestAnimationFrame(function () {
+                drawerCloseBtn.focus();
+            });
+        } else if (wasOpen && !drawerOpen && menuBtn && (!sidebar || sidebar.contains(document.activeElement) || document.activeElement === document.body)) {
+            menuBtn.focus();
         }
     }
 
@@ -204,6 +249,7 @@
         }
 
         var menuBtn = document.getElementById("jc-mobile-menu-btn");
+        var drawerCloseBtn = document.getElementById("jc-drawer-close-btn");
         var backdrop = document.getElementById("jc-drawer-backdrop");
         var themeBtn = document.getElementById("jc-rail-theme-toggle");
 
@@ -212,10 +258,20 @@
                 setMobileDrawerOpen(!drawerOpen);
             });
         }
+        if (drawerCloseBtn) {
+            drawerCloseBtn.addEventListener("click", function () {
+                setMobileDrawerOpen(false);
+            });
+        }
         if (backdrop) {
             backdrop.addEventListener("click", function () {
                 setMobileDrawerOpen(false);
             });
+        }
+        syncDrawerInertState();
+        var mobileMq = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 959px)") : null;
+        if (mobileMq && typeof mobileMq.addEventListener === "function") {
+            mobileMq.addEventListener("change", syncDrawerInertState);
         }
         if (themeBtn) {
             updateRailThemeButton(themeBtn);

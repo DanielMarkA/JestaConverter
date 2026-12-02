@@ -37,6 +37,7 @@
 .jc-history-panel {
     padding: 0;
     overflow: hidden;
+    container-type: inline-size;
 }
 
 .jc-history-toolbar {
@@ -236,4 +237,110 @@
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
+}
+
+/* Keep the existing table and controls, with each record stacked in a narrow panel. */
+@container (max-width: 52rem) {
+    .jc-history-toolbar {
+        padding-inline: var(--jc-space-4);
+    }
+
+    .jc-search-wrap {
+        min-width: 0;
+        flex: 1 1 220px;
+    }
+
+    .jc-search-input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .jc-history-table,
+    .jc-history-table tbody {
+        display: block;
+    }
+
+    .jc-history-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .jc-history-table tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas:
+            "file file"
+            "status action"
+            "conversion size"
+            "time time";
+        align-items: center;
+        gap: var(--jc-space-2) var(--jc-space-3);
+        padding: var(--jc-space-4);
+        border-bottom: 1px solid var(--jc-border-subtle);
+    }
+
+    .jc-history-table tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .jc-history-table tbody td {
+        padding: 0;
+        border: 0;
+    }
+
+    .jc-file-cell { grid-area: file; }
+    .jc-conversion-cell { grid-area: conversion; }
+    .jc-size-cell { grid-area: size; }
+    .jc-status-cell { grid-area: status; }
+    .jc-time-cell { grid-area: time; }
+    .jc-col-action { grid-area: action; }
+
+    .jc-file-primary,
+    .jc-file-sub,
+    .jc-file-error {
+        max-width: none;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .jc-size-cell,
+    .jc-time-primary,
+    .jc-conversion-cell .jc-pill {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .jc-time-cell {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: var(--jc-space-2);
+        font-size: 11px;
+    }
+
+    .jc-time-cell .jc-time-primary {
+        color: var(--jc-ink-secondary);
+    }
+
+    .jc-time-cell .jc-time-sub {
+        margin: 0;
+    }
+
+    .jc-row-actions .jc-btn-sm {
+        min-height: 44px;
+    }
+
+    .jc-filter-btn {
+        min-height: 44px;
+    }
+}
+
+@media (pointer: coarse) {
+    .jc-filter-btn {
+        min-height: 44px;
+    }
 }

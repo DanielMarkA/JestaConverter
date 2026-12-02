@@ -50,14 +50,26 @@
     background-color: var(--jc-rail-bg);
 }
 
+.jc-rail-brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 6px 20px;
+    border-bottom: 1px solid var(--jc-rail-border);
+}
+
 .jc-brand {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 2px 6px 20px;
-    border-bottom: 1px solid var(--jc-rail-border);
+    min-width: 0;
     text-decoration: none;
     color: var(--jc-rail-text);
+}
+
+.jc-drawer-close-btn {
+    display: none;
 }
 
 .jc-brand-mark {
@@ -189,6 +201,37 @@
     line-height: 1.45;
 }
 
+.jc-rail-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px 0;
+}
+
+.jc-rail-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--jc-rail-muted);
+    text-decoration: none;
+    border-radius: var(--jc-radius-sm);
+    transition: color 140ms var(--jc-ease);
+}
+
+.jc-rail-links a:hover,
+.jc-rail-links a:focus-visible {
+    color: var(--jc-rail-text);
+}
+
+.jc-rail-links a:focus-visible {
+    outline: 2px solid var(--jc-cobalt);
+    outline-offset: 2px;
+}
+
 @media (max-width: 959px) {
     .jc-shell {
         grid-template-columns: minmax(0, 1fr);
@@ -209,17 +252,25 @@
         z-index: 30;
     }
 
-    .jc-mobile-menu-btn {
+    .jc-mobile-menu-btn,
+    .jc-drawer-close-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         width: 44px;
         height: 44px;
+        flex-shrink: 0;
         border: 1px solid var(--jc-rail-border);
         border-radius: 6px;
         background: var(--jc-rail-surface);
         color: var(--jc-rail-text);
         cursor: pointer;
+    }
+
+    .jc-drawer-close-btn:focus-visible,
+    .jc-mobile-menu-btn:focus-visible {
+        outline: 2px solid var(--jc-cobalt);
+        outline-offset: 2px;
     }
 
     .jc-mobile-brand {

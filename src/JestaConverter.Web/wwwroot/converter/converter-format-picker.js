@@ -3,7 +3,8 @@ export function createFormatPicker(queue, renderApp) {
         formatCount: document.getElementById("jc-format-count"),
         keepFormatBtn: document.getElementById("jc-keep-format-btn"),
         formatIntro: document.getElementById("jc-format-intro"),
-        formatList: document.getElementById("jc-format-list")
+        formatList: document.getElementById("jc-format-list"),
+        formatMoreHost: document.getElementById("jc-format-more-host")
     };
 
     const {
@@ -38,6 +39,10 @@ export function createFormatPicker(queue, renderApp) {
 
     function render() {
         els.formatList.innerHTML = "";
+        if (els.formatMoreHost) {
+            els.formatMoreHost.innerHTML = "";
+            els.formatMoreHost.hidden = true;
+        }
         const staged = hasStagedFiles();
         const single = getSingleItem();
         const cfg = getCategoryConfig();
@@ -64,14 +69,14 @@ export function createFormatPicker(queue, renderApp) {
         }
         els.formatList.setAttribute("role", "radiogroup");
 
-        // 3-column grid: up to 5 primary options + "More" as the 6th/last item
-        // whenever there are remaining compatible formats.
+        // 3-column grid: display all targets directly without hiding formats behind a
+        // More menu when 9 or fewer formats are available (max catalog size is 7).
         let primaryTargets = [];
         let overflowTargets = [];
-        const maxPrimary = 5;
+        const maxPrimary = 9;
         if (targets.length > maxPrimary) {
             if (cfg.id === "image") {
-                const preferredOrder = ["png", "jpeg", "webp", "avif", "bmp"];
+                const preferredOrder = ["png", "jpeg", "webp", "avif", "bmp", "gif", "tiff"];
                 const chosenIds = new Set();
                 preferredOrder.forEach((id) => {
                     if (primaryTargets.length >= maxPrimary) {
@@ -105,19 +110,54 @@ export function createFormatPicker(queue, renderApp) {
         }
 
         const orderedTargets = primaryTargets.concat(overflowTargets);
-        let selectedIndex = -1;
-        for (let i = 0; i < orderedTargets.length; i++) {
-            if (activeTarget && orderedTargets[i].id === activeTarget.id) {
-                selectedIndex = i;
+        let selectedPrimaryIndex = -1;
+        for (let i = 0; i < primaryTargets.length; i++) {
+            if (activeTarget && primaryTargets[i].id === activeTarget.id) {
+                selectedPrimaryIndex = i;
                 break;
             }
         }
-        const tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
+        const tabStopIndex = selectedPrimaryIndex >= 0 ? selectedPrimaryIndex : 0;
         const busy = isBusy();
+
+        const COMPACT_FORMAT_DESCS = {
+            png: "Lossless",
+            jpeg: "Lossy",
+            webp: "Web",
+            bmp: "Raw",
+            avif: "Tiny",
+            gif: "Indexed",
+            tiff: "Archival",
+            xlsx: "Excel",
+            csv: "CSV",
+            tsv: "TSV",
+            json: "JSON",
+            pdf: "Document",
+            html: "Web page",
+            txt: "Text",
+            mp3: "Universal",
+            wav: "PCM",
+            ogg: "Vorbis",
+            flac: "Lossless",
+            m4a: "AAC",
+            mp4: "H.264",
+            webm: "VP8",
+            mkv: "Matroska",
+            mov: "MOV"
+        };
 
         function formatShortDesc(format) {
             if (single && format.id === single.format.id) {
-                return "Keep format";
+                return "Keep";
+            }
+            if (cfg.id === "document") {
+                if (format.id === "png") return "Page PNG";
+                if (format.id === "jpeg") return "Page JPG";
+            } else if (cfg.id === "video" && format.id === "gif") {
+                return "Animated";
+            }
+            if (COMPACT_FORMAT_DESCS[format.id]) {
+                return COMPACT_FORMAT_DESCS[format.id];
             }
             const raw = String(format.detail || "");
             const sep = raw.indexOf("\u00b7");
@@ -125,13 +165,13 @@ export function createFormatPicker(queue, renderApp) {
         }
 
         function createFormatButton(format, index, onAfterSelect, isMenuItem) {
-            const isSelected = index === selectedIndex;
+            const isSelected = Boolean(activeTarget && format.id === activeTarget.id);
             const desc = formatShortDesc(format);
             const btn = document.createElement("button");
             btn.type = "button";
-            btn.setAttribute("role", "radio");
+            btn.setAttribute("role", isMenuItem ? "menuitemradio" : "radio");
             btn.setAttribute("aria-checked", String(isSelected));
-            btn.tabIndex = index === tabStopIndex ? 0 : -1;
+            btn.tabIndex = isMenuItem ? -1 : (index === tabStopIndex ? 0 : -1);
             btn.disabled = busy;
             btn.className = "jc-format-option jc-format-radio" + (isSelected ? " jc-format-selected" : "");
 
@@ -146,13 +186,19 @@ export function createFormatPicker(queue, renderApp) {
                 btn.appendChild(name);
                 btn.appendChild(detail);
             } else {
+                const textWrap = document.createElement("span");
+                textWrap.className = "jc-format-radio-text";
+                textWrap.appendChild(name);
                 if (desc) {
-                    btn.title = desc;
+                    const detail = document.createElement("span");
+                    detail.className = "jc-format-radio-detail";
+                    detail.textContent = desc;
+                    textWrap.appendChild(detail);
                 }
                 const dot = document.createElement("span");
                 dot.className = "jc-format-row-dot";
                 dot.setAttribute("aria-hidden", "true");
-                btn.appendChild(name);
+                btn.appendChild(textWrap);
                 btn.appendChild(dot);
             }
 
@@ -163,33 +209,31 @@ export function createFormatPicker(queue, renderApp) {
                 handleTargetSelected(format);
             });
 
-            btn.addEventListener("keydown", (event) => {
-                if (isBusy() || orderedTargets.length === 0) {
-                    return;
-                }
-                let nextIndex = -1;
-                if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-                    nextIndex = (index + 1) % orderedTargets.length;
-                } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-                    nextIndex = (index - 1 + orderedTargets.length) % orderedTargets.length;
-                } else if (event.key === "Home") {
-                    nextIndex = 0;
-                } else if (event.key === "End") {
-                    nextIndex = orderedTargets.length - 1;
-                }
-                if (nextIndex >= 0) {
-                    event.preventDefault();
-                    handleTargetSelected(orderedTargets[nextIndex]);
-                    const buttons = els.formatList.querySelectorAll('[role="radio"]');
-                    if (buttons[nextIndex]) {
-                        const parentDetails = buttons[nextIndex].closest("details.jc-format-more");
-                        if (parentDetails && !parentDetails.open) {
-                            parentDetails.open = true;
-                        }
-                        buttons[nextIndex].focus();
+            if (!isMenuItem) {
+                btn.addEventListener("keydown", (event) => {
+                    if (isBusy() || primaryTargets.length === 0) {
+                        return;
                     }
-                }
-            });
+                    let nextIndex = -1;
+                    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+                        nextIndex = (index + 1) % primaryTargets.length;
+                    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                        nextIndex = (index - 1 + primaryTargets.length) % primaryTargets.length;
+                    } else if (event.key === "Home") {
+                        nextIndex = 0;
+                    } else if (event.key === "End") {
+                        nextIndex = primaryTargets.length - 1;
+                    }
+                    if (nextIndex >= 0) {
+                        event.preventDefault();
+                        handleTargetSelected(primaryTargets[nextIndex]);
+                        const buttons = els.formatList.querySelectorAll('[role="radio"]');
+                        if (buttons[nextIndex]) {
+                            buttons[nextIndex].focus();
+                        }
+                    }
+                });
+            }
 
             return btn;
         }
@@ -198,7 +242,7 @@ export function createFormatPicker(queue, renderApp) {
             els.formatList.appendChild(createFormatButton(format, idx, null, false));
         });
 
-        if (overflowTargets.length > 0) {
+        if (overflowTargets.length > 0 && els.formatMoreHost) {
             let selectedOverflow = null;
             for (let k = 0; k < overflowTargets.length; k++) {
                 if (activeTarget && overflowTargets[k].id === activeTarget.id) {
@@ -207,41 +251,90 @@ export function createFormatPicker(queue, renderApp) {
                 }
             }
 
+            els.formatMoreHost.hidden = false;
             const details = document.createElement("details");
             details.className = "jc-format-more" + (selectedOverflow ? " jc-format-more-selected" : "");
 
             const summary = document.createElement("summary");
-            const labelSpan = document.createElement("span");
-            labelSpan.className = "jc-format-more-label";
-            labelSpan.textContent = selectedOverflow ? selectedOverflow.displayName : "More";
+            summary.setAttribute("aria-haspopup", "menu");
+            summary.setAttribute("aria-expanded", "false");
+            if (busy) {
+                summary.setAttribute("aria-disabled", "true");
+            }
+            if (selectedOverflow) {
+                const textWrap = document.createElement("span");
+                textWrap.className = "jc-format-radio-text";
+                const labelSpan = document.createElement("span");
+                labelSpan.className = "jc-format-more-label";
+                labelSpan.textContent = selectedOverflow.displayName;
+                const subSpan = document.createElement("span");
+                subSpan.className = "jc-format-more-sub";
+                subSpan.textContent = "Selected";
+                textWrap.appendChild(labelSpan);
+                textWrap.appendChild(subSpan);
+                summary.appendChild(textWrap);
+                summary.appendChild(createChevronIcon());
+            } else {
+                const labelSpan = document.createElement("span");
+                labelSpan.className = "jc-format-more-label";
+                labelSpan.textContent = "More";
 
-            const metaSpan = document.createElement("span");
-            metaSpan.className = "jc-format-more-meta";
-            const countSpan = document.createElement("span");
-            countSpan.textContent = "+" + overflowTargets.length;
-            metaSpan.appendChild(countSpan);
-            metaSpan.appendChild(createChevronIcon());
+                const metaSpan = document.createElement("span");
+                metaSpan.className = "jc-format-more-meta";
+                const countSpan = document.createElement("span");
+                countSpan.textContent = "+" + overflowTargets.length;
+                metaSpan.appendChild(countSpan);
+                metaSpan.appendChild(createChevronIcon());
 
-            summary.appendChild(labelSpan);
-            summary.appendChild(metaSpan);
+                summary.appendChild(labelSpan);
+                summary.appendChild(metaSpan);
+            }
             details.appendChild(summary);
 
             const menu = document.createElement("div");
             menu.className = "jc-format-more-menu";
+            menu.setAttribute("role", "menu");
+            menu.setAttribute("aria-label", "Additional target formats");
 
             const heading = document.createElement("div");
             heading.className = "jc-format-more-heading";
             heading.textContent = "Remaining formats";
             menu.appendChild(heading);
 
-            overflowTargets.forEach((format, offset) => {
-                const globalIndex = primaryTargets.length + offset;
-                menu.appendChild(createFormatButton(format, globalIndex, () => {
+            const menuItems = overflowTargets.map((format, offset) => {
+                const itemBtn = createFormatButton(format, primaryTargets.length + offset, () => {
                     details.open = false;
-                }, true));
+                }, true);
+                itemBtn.addEventListener("keydown", (event) => {
+                    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+                        event.preventDefault();
+                        menuItems[(offset + 1) % menuItems.length].focus();
+                    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                        event.preventDefault();
+                        menuItems[(offset - 1 + menuItems.length) % menuItems.length].focus();
+                    } else if (event.key === "Home") {
+                        event.preventDefault();
+                        menuItems[0].focus();
+                    } else if (event.key === "End") {
+                        event.preventDefault();
+                        menuItems[menuItems.length - 1].focus();
+                    }
+                });
+                menu.appendChild(itemBtn);
+                return itemBtn;
             });
+
+            details.addEventListener("toggle", () => {
+                summary.setAttribute("aria-expanded", String(details.open));
+                if (details.open && menuItems.length > 0) {
+                    const checkedIdx = overflowTargets.findIndex((fmt) => activeTarget && fmt.id === activeTarget.id);
+                    const focusTarget = menuItems[checkedIdx >= 0 ? checkedIdx : 0];
+                    requestAnimationFrame(() => focusTarget.focus());
+                }
+            });
+
             details.appendChild(menu);
-            els.formatList.appendChild(details);
+            els.formatMoreHost.appendChild(details);
         }
     }
 
@@ -264,7 +357,7 @@ export function createFormatPicker(queue, renderApp) {
             if (event.key !== "Escape") {
                 return;
             }
-            const openDetails = document.querySelector("#jc-format-list details.jc-format-more[open]");
+            const openDetails = document.querySelector("#jc-format-more-host details.jc-format-more[open]");
             if (openDetails) {
                 openDetails.open = false;
                 const summary = openDetails.querySelector("summary");
@@ -275,7 +368,7 @@ export function createFormatPicker(queue, renderApp) {
         });
 
         document.addEventListener("click", (event) => {
-            const openDetails = document.querySelector("#jc-format-list details.jc-format-more[open]");
+            const openDetails = document.querySelector("#jc-format-more-host details.jc-format-more[open]");
             if (openDetails && !openDetails.contains(event.target)) {
                 openDetails.open = false;
             }

@@ -62,37 +62,29 @@
         var activePage = document.body.getAttribute("data-editorial-page") || "";
 
         if (headerHost) {
-            if (activePage === "home") {
-                headerHost.innerHTML =
-                    '<div class="jc-ed-header-inner jc-ed-header-inner--home">' +
-                        '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
-                        '<div class="jc-ed-controls">' +
-                            '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
-                            '<a href="/converter" class="jc-ed-cat-link">Open Converter</a>' +
-                        "</div>" +
-                    "</div>";
-            } else {
-                var desktopLinks = CATEGORIES.map(function (cat) {
-                    return '<a href="/converter?category=' + cat.id + '" class="jc-ed-cat-link">' + cat.label + "</a>";
-                }).join("");
+            var desktopLinks = CATEGORIES.map(function (cat) {
+                return '<a href="/converter?category=' + cat.id + '" class="jc-ed-cat-link">' + cat.label + "</a>";
+            }).join("");
 
-                var mobileLinks = CATEGORIES.map(function (cat) {
-                    return '<a href="/converter?category=' + cat.id + '"><span>' + cat.label + '</span><small class="jc-mono">' + cat.hint + "</small></a>";
-                }).join("");
+            var mobileLinks = CATEGORIES.map(function (cat) {
+                return '<a href="/converter?category=' + cat.id + '"><span>' + cat.label + '</span><small class="jc-mono">' + cat.hint + "</small></a>";
+            }).join("") +
+                '<a href="/converter" class="jc-ed-burger-cta"><span>Open Converter</span></a>' +
+                '<a href="/history"><span>History</span></a>';
 
-                headerHost.innerHTML =
-                    '<div class="jc-ed-header-inner">' +
-                        '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
-                        '<nav class="jc-ed-cat-links" aria-label="File categories">' + desktopLinks + "</nav>" +
-                        '<div class="jc-ed-controls">' +
-                            '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
-                            '<details class="jc-ed-burger" id="jc-ed-burger">' +
-                                '<summary aria-label="Open format menu">' + MENU_SVG + "</summary>" +
-                                '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
-                            "</details>" +
-                        "</div>" +
-                    "</div>";
-            }
+            headerHost.innerHTML =
+                '<div class="jc-ed-header-inner">' +
+                    '<a href="/" class="jc-ed-brand">' + BRAND_MARK_SVG + "<span>JestaConverter</span></a>" +
+                    '<nav class="jc-ed-cat-links" aria-label="File categories">' + desktopLinks + "</nav>" +
+                    '<div class="jc-ed-controls">' +
+                        '<a href="/converter" class="jc-ed-cat-link jc-ed-open-link">Open Converter</a>' +
+                        '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
+                        '<details class="jc-ed-burger" id="jc-ed-burger">' +
+                            '<summary aria-label="Open format menu">' + MENU_SVG + "</summary>" +
+                            '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
+                        "</details>" +
+                    "</div>" +
+                "</div>";
 
             var themeBtn = document.getElementById("jc-ed-theme-toggle");
             var burger = document.getElementById("jc-ed-burger");
@@ -137,6 +129,7 @@
         if (footerHost) {
             var footerLinks = [
                 { id: "converter", href: "/converter", label: "Converter" },
+                { id: "history", href: "/history", label: "History" },
                 { id: "about", href: "/about", label: "About" },
                 { id: "privacy", href: "/privacy", label: "Privacy Policy" },
                 { id: "terms", href: "/terms", label: "Terms of Service" }

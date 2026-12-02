@@ -83,6 +83,10 @@
                     <div class="jc-light-table jc-light-table-queue">
                         <div class="jc-well-header">
                             <h2 id="jc-source-label" class="jc-well-title">Images</h2>
+                            <div class="jc-well-actions">
+                                <button type="button" id="jc-replace-btn" class="jc-link-action" hidden>Add more</button>
+                                <button type="button" id="jc-clear-btn" class="jc-clear-action" hidden>Clear</button>
+                            </div>
                         </div>
 
                         <div class="jc-well jc-well-compact jc-drop-surface jc-checkerboard-subtle jc-well-idle" id="jc-drop-well">
@@ -115,7 +119,7 @@
                             </div>
                         </div>
 
-                        <div class="jc-queue-table-wrap" id="jc-queue-table-wrap">
+                        <div class="jc-queue-table-wrap" id="jc-queue-table-wrap" hidden>
                             <table class="jc-queue-table" aria-label="Queued files">
                                 <thead>
                                     <tr>
@@ -126,11 +130,7 @@
                                         <th scope="col" class="jc-queue-col-action"></th>
                                     </tr>
                                 </thead>
-                                <tbody id="jc-queue-tbody">
-                                    <tr class="jc-queue-empty-row">
-                                        <td colspan="5">No files queued yet — drop files above to add straight to the queue.</td>
-                                    </tr>
-                                </tbody>
+                                <tbody id="jc-queue-tbody"></tbody>
                             </table>
                         </div>
 
@@ -142,8 +142,12 @@
                         <div class="jc-inspector-top">
                             <div class="jc-insp-seg" role="tablist" aria-label="Inspector section">
                                 <button type="button" class="jc-insp-seg-btn active" id="jc-insp-tab-format" role="tab" aria-selected="true" aria-controls="jc-insp-panel-format" tabindex="0">Target format</button>
-                                <button type="button" class="jc-insp-seg-btn" id="jc-insp-tab-options" role="tab" aria-selected="false" aria-controls="jc-insp-panel-options" tabindex="-1">Options</button>
+                                <button type="button" class="jc-insp-seg-btn" id="jc-insp-tab-options" role="tab" aria-selected="false" aria-controls="jc-insp-panel-options" tabindex="-1" disabled aria-disabled="true" aria-describedby="jc-insp-options-hint">
+                                    <span>Options</span>
+                                    <span class="jc-insp-tab-badge jc-mono" id="jc-insp-options-badge" hidden></span>
+                                </button>
                             </div>
+                            <p class="jc-insp-disabled-hint" id="jc-insp-options-hint">Add a file to configure output options.</p>
 
                             <!-- Tab 1: Target format -->
                             <div id="jc-insp-panel-format" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-format">
@@ -156,13 +160,17 @@
                                     </div>
                                 </div>
 
-                                <div class="jc-format-list" id="jc-format-list" aria-labelledby="jc-target-format-heading"></div>
+                                <div class="jc-format-grid">
+                                    <div class="jc-format-list" id="jc-format-list" aria-labelledby="jc-target-format-heading"></div>
+                                    <div class="jc-format-more-host" id="jc-format-more-host" hidden></div>
+                                </div>
                             </div>
 
                             <!-- Tab 2: Category options -->
                             <div id="jc-insp-panel-options" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-options" hidden>
-                                <div class="jc-options-empty" id="jc-options-empty">
-                                    <p>Add a file to configure output options for this category.</p>
+                                <div class="jc-options-target-bar" id="jc-options-target-bar" hidden>
+                                    <span class="jc-options-target-kicker">Target format</span>
+                                    <span class="jc-options-target-pill jc-mono" id="jc-options-target-pill"></span>
                                 </div>
 
                             <div class="jc-utilities-section jc-utilities-compact" id="jc-utilities-section" hidden>
@@ -172,6 +180,7 @@
                                     <span class="jc-mono jc-utility-compact-val" id="jc-quality-value">85%</span>
                                     <span class="jc-sr-only" id="jc-quality-hint">Applies to JPEG, WebP, and AVIF. Lower values reduce file size.</span>
                                 </div>
+                                <p class="jc-utility-hint jc-quality-lossless-note" id="jc-quality-lossless-note" hidden>Lossless format — quality fixed at 100%.</p>
 
                                 <div class="jc-utility-toggle-grid">
                                     <label class="jc-utility-toggle-cell" for="jc-resize-toggle">
@@ -241,7 +250,7 @@
                                     <label class="jc-checkbox-row jc-switch-row" for="jc-json-headers-toggle">
                                         <span class="jc-checkbox-text">
                                             <span class="jc-utility-label">Use first row as headers</span>
-                                            <span class="jc-utility-hint">Outputs array of objects instead of a 2D array</span>
+                                            <span class="jc-utility-hint">Use column headers as JSON keys</span>
                                         </span>
                                         <input type="checkbox" id="jc-json-headers-toggle" class="jc-checkbox jc-switch" checked />
                                     </label>
@@ -313,6 +322,7 @@
                                         </select>
                                     </div>
                                 </div>
+                                <p class="jc-utility-hint jc-quality-lossless-note" id="jc-audio-bitrate-note" hidden>Lossless audio — encoded without lossy bitrate compression.</p>
 
                                 <div class="jc-utility-block">
                                     <div class="jc-dim-field">

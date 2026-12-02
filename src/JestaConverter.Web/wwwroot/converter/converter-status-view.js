@@ -7,7 +7,6 @@ import {
 
 export function createStatusView(queue, orchestrator) {
     const els = {
-        headerPill: document.getElementById("jc-header-pill"),
         deltaPill: document.getElementById("jc-delta-pill"),
         sourceSizeLabel: document.getElementById("jc-source-size-label"),
         sourceSizeValue: document.getElementById("jc-source-size-value"),
@@ -28,7 +27,7 @@ export function createStatusView(queue, orchestrator) {
     };
 
     const {
-        MAX_FILE_SIZE_LABEL,
+        caps,
         state,
         getCategoryConfig,
         isDocumentCategory,
@@ -42,28 +41,13 @@ export function createStatusView(queue, orchestrator) {
         isSameFormatSingle,
         hasActiveTransformForItem,
         handleConvertOtherFormat,
-        handleClear
+        confirmCategorySwitch,
+        cancelCategorySwitch,
+        handleClear,
+        cancelClear
     } = queue;
 
     function renderHeaderPills(stats, delta) {
-        const cfg = getCategoryConfig();
-        if (els.headerPill) {
-            els.headerPill.className = "jc-pill jc-mono";
-            if (isBatchMode() && state.selectedTarget) {
-                els.headerPill.classList.add("jc-pill-cobalt");
-                els.headerPill.textContent = stats.totalCount + " " + cfg.plural + " → " + state.selectedTarget.displayName;
-            } else if (getSingleItem() && state.selectedTarget) {
-                els.headerPill.classList.add("jc-pill-cobalt");
-                els.headerPill.textContent = getSingleItem().format.displayName + " → " + state.selectedTarget.displayName;
-            } else if (state.preferredTarget) {
-                els.headerPill.classList.add("jc-pill-cobalt");
-                els.headerPill.textContent = "Target: " + state.preferredTarget.displayName + " · Add " + cfg.plural;
-            } else {
-                els.headerPill.classList.add("jc-pill-neutral");
-                els.headerPill.textContent = cfg.targetFormats.length + " formats · Max " + (cfg.maxFileSizeLabel || MAX_FILE_SIZE_LABEL);
-            }
-        }
-
         if (els.deltaPill) {
             if (stats.completedCount > 0 && delta) {
                 els.deltaPill.hidden = false;
@@ -115,8 +99,10 @@ export function createStatusView(queue, orchestrator) {
                 (single.outputWidth !== single.width || single.outputHeight !== single.height))
                 ? formatDimensions(single.outputWidth, single.outputHeight) + " · "
                 : "";
-            els.meterDetail.hidden = false; els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
+            els.meterDetail.hidden = false;
+            els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
+            els.meterDetail.hidden = false;
             if (isMediaCategory() && state.mediaEngineStatus === "loading") {
                 els.meterFill.style.width = "0%";
                 els.meterDetail.textContent = "Loading local FFmpeg engine (~31 MB, cached offline after first load)…";
@@ -132,14 +118,87 @@ export function createStatusView(queue, orchestrator) {
             }
         } else if (staged) {
             els.meterFill.style.width = "0%";
-            els.meterDetail.hidden = true; els.meterDetail.textContent = "";
+            if (isMediaCategory() && state.mediaEngineStatus === "idle") {
+                els.meterDetail.hidden = false;
+                els.meterDetail.textContent = "First Audio/Video run downloads the ~31 MB local engine (cached offline afterward).";
+            } else {
+                els.meterDetail.hidden = true;
+                els.meterDetail.textContent = "";
+            }
         } else {
             els.meterFill.style.width = "0%";
+            els.meterDetail.hidden = false;
             els.meterDetail.textContent = "Original files are never modified or uploaded.";
         }
 
         els.statusRegion.innerHTML = "";
-        if (state.errorMessage) {
+        if (state.pendingClearConfirm && staged && !state.isConverting && !state.isValidating) {
+            const clearCard = document.createElement("div");
+            clearCard.className = "jc-status-card jc-status-card-amber jc-switch-confirm";
+            clearCard.setAttribute("role", "alertdialog");
+            clearCard.setAttribute("aria-label", "Confirm clear queue");
+            const clearWrap = document.createElement("div");
+            clearWrap.className = "jc-min-w-0";
+            const clearMsg = document.createElement("div");
+            clearMsg.className = "jc-status-title";
+            clearMsg.textContent = stats.completedCount > 0
+                ? ("Clear " + stats.totalCount + (stats.totalCount === 1 ? " queued file" : " queued files") + " and discard converted outputs?")
+                : ("Clear all " + stats.totalCount + " queued files?");
+            clearWrap.appendChild(clearMsg);
+            const clearActions = document.createElement("div");
+            clearActions.className = "jc-switch-confirm-actions";
+            const confirmClearBtn = document.createElement("button");
+            confirmClearBtn.type = "button";
+            confirmClearBtn.id = "jc-confirm-clear-btn";
+            confirmClearBtn.className = "jc-btn-secondary jc-btn-sm";
+            confirmClearBtn.textContent = "Clear queue";
+            confirmClearBtn.addEventListener("click", handleClear);
+            const keepClearBtn = document.createElement("button");
+            keepClearBtn.type = "button";
+            keepClearBtn.id = "jc-cancel-clear-btn";
+            keepClearBtn.className = "jc-clear-action";
+            keepClearBtn.textContent = "Keep files";
+            keepClearBtn.addEventListener("click", cancelClear);
+            clearActions.appendChild(confirmClearBtn);
+            clearActions.appendChild(keepClearBtn);
+            clearWrap.appendChild(clearActions);
+            clearCard.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'));
+            clearCard.appendChild(clearWrap);
+            els.statusRegion.appendChild(clearCard);
+        } else if (state.pendingCategorySwitch && staged && !state.isConverting && !state.isValidating) {
+            const nextCfg = caps.getCategory(state.pendingCategorySwitch);
+            const nextLabel = (nextCfg && nextCfg.name) || state.pendingCategorySwitch;
+            const switchCard = document.createElement("div");
+            switchCard.className = "jc-status-card jc-status-card-amber jc-switch-confirm";
+            switchCard.setAttribute("role", "alertdialog");
+            switchCard.setAttribute("aria-label", "Confirm category switch");
+            const msgWrap = document.createElement("div");
+            msgWrap.className = "jc-min-w-0";
+            const msg = document.createElement("div");
+            msg.className = "jc-status-title";
+            msg.textContent = "Switch to " + nextLabel + " and clear " + stats.totalCount + (stats.totalCount === 1 ? " queued file?" : " queued files?");
+            msgWrap.appendChild(msg);
+            const actionsRow = document.createElement("div");
+            actionsRow.className = "jc-switch-confirm-actions";
+            const confirmBtn = document.createElement("button");
+            confirmBtn.type = "button";
+            confirmBtn.id = "jc-confirm-switch-btn";
+            confirmBtn.className = "jc-btn-secondary jc-btn-sm";
+            confirmBtn.textContent = "Switch & clear queue";
+            confirmBtn.addEventListener("click", confirmCategorySwitch);
+            const keepBtn = document.createElement("button");
+            keepBtn.type = "button";
+            keepBtn.id = "jc-cancel-switch-btn";
+            keepBtn.className = "jc-clear-action";
+            keepBtn.textContent = "Keep queue";
+            keepBtn.addEventListener("click", cancelCategorySwitch);
+            actionsRow.appendChild(confirmBtn);
+            actionsRow.appendChild(keepBtn);
+            msgWrap.appendChild(actionsRow);
+            switchCard.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'));
+            switchCard.appendChild(msgWrap);
+            els.statusRegion.appendChild(switchCard);
+        } else if (state.errorMessage) {
             const errCard = document.createElement("div");
             errCard.className = "jc-status-card jc-status-card-danger";
             errCard.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'));
@@ -206,10 +265,20 @@ export function createStatusView(queue, orchestrator) {
             cancelCard.appendChild(cancelText);
             els.statusRegion.appendChild(cancelCard);
         } else if (hasCompleted) {
+            const hasBatchIssues = Boolean(batch && (stats.failedCount > 0 || stats.cancelledCount > 0));
             const doneCard = document.createElement("div");
-            doneCard.className = "jc-status-card jc-status-card-emerald";
-            doneCard.appendChild(createSvgIcon('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'));
-            const doneText = document.createElement("span");
+            doneCard.className = "jc-status-card " + (hasBatchIssues ? "jc-status-card-amber" : "jc-status-card-emerald");
+            doneCard.appendChild(createSvgIcon(
+                hasBatchIssues
+                    ? '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'
+                    : '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
+            ));
+            const textWrap = document.createElement("div");
+            textWrap.className = "jc-min-w-0";
+            const doneText = document.createElement("div");
+            if (hasBatchIssues) {
+                doneText.className = "jc-status-title";
+            }
             if (batch) {
                 const summaryParts = [stats.completedCount + " of " + stats.totalCount + " converted locally"];
                 if (stats.skippedCount > 0) summaryParts.push(stats.skippedCount + " skipped");
@@ -219,14 +288,46 @@ export function createStatusView(queue, orchestrator) {
             } else {
                 doneText.textContent = "Ready to save · Converted locally in your browser";
             }
-            doneCard.appendChild(doneText);
+            textWrap.appendChild(doneText);
+            if (batch && stats.failedCount > 0) {
+                const firstFailed = state.queue.find((q) => q.status === "failed");
+                if (firstFailed && firstFailed.errorMessage) {
+                    const failHint = document.createElement("div");
+                    failHint.className = "jc-status-hint";
+                    failHint.textContent = firstFailed.name + ": " + firstFailed.errorMessage;
+                    textWrap.appendChild(failHint);
+                }
+            }
+            doneCard.appendChild(textWrap);
             els.statusRegion.appendChild(doneCard);
-            if (state.packagingNotice) {
+            if (state.packagingNotice || (stats.completedCount > 1 && !state.batchArtifact)) {
                 const packagingCard = document.createElement("div");
                 packagingCard.className = "jc-status-card jc-status-card-amber";
-                packagingCard.textContent = state.packagingNotice;
+                packagingCard.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'));
+                const packSpan = document.createElement("span");
+                packSpan.textContent = state.packagingNotice || "The ZIP archive is unavailable for this batch. Download each converted file from the queue.";
+                packagingCard.appendChild(packSpan);
                 els.statusRegion.appendChild(packagingCard);
             }
+        } else if (batch && stats.failedCount > 0) {
+            const firstFailed = state.queue.find((q) => q.status === "failed");
+            const failCard = document.createElement("div");
+            failCard.className = "jc-status-card jc-status-card-danger";
+            failCard.appendChild(createSvgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'));
+            const failWrap = document.createElement("div");
+            failWrap.className = "jc-min-w-0";
+            const failTitle = document.createElement("div");
+            failTitle.className = "jc-status-title";
+            failTitle.textContent = stats.failedCount + " of " + stats.totalCount + " files failed to convert.";
+            failWrap.appendChild(failTitle);
+            if (firstFailed && firstFailed.errorMessage) {
+                const failHint = document.createElement("div");
+                failHint.className = "jc-status-hint";
+                failHint.textContent = firstFailed.name + ": " + firstFailed.errorMessage;
+                failWrap.appendChild(failHint);
+            }
+            failCard.appendChild(failWrap);
+            els.statusRegion.appendChild(failCard);
         } else if (state.infoNotice) {
             const infoCard = document.createElement("div");
             infoCard.className = "jc-status-card jc-status-card-amber";
@@ -311,18 +412,27 @@ export function createStatusView(queue, orchestrator) {
                 : (batch ? "Cancel all" : "Cancel conversion");
         } else if (hasCompleted) {
             if (state.batchArtifact) {
+                els.downloadLink.hidden = false;
                 els.downloadLink.href = state.batchArtifact.url;
                 els.downloadLink.download = state.batchArtifact.filename;
                 els.downloadLabel.textContent = state.batchArtifact.kind === "pdf"
                     ? ("Download " + state.batchArtifact.filename)
                     : ("Download all as ZIP (" + state.batchArtifact.count + ")");
-            } else {
+            } else if (stats.completedCount === 1) {
                 const firstDone = state.queue.find((q) => q.status === "completed" && q.outputUrl);
                 if (firstDone) {
+                    els.downloadLink.hidden = false;
                     els.downloadLink.href = firstDone.outputUrl;
                     els.downloadLink.download = firstDone.outputFileName;
                     els.downloadLabel.textContent = "Download " + firstDone.outputFileName;
+                } else {
+                    els.downloadLink.hidden = true;
+                    els.downloadLink.removeAttribute("href");
                 }
+            } else {
+                // Multi-file completion without a ZIP/PDF bundle must not pretend to download the batch via firstDone.
+                els.downloadLink.hidden = true;
+                els.downloadLink.removeAttribute("href");
             }
             els.convertAnotherBtn.textContent = batch ? "New batch" : "Convert another";
         } else {

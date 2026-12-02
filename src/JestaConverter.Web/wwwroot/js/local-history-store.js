@@ -220,6 +220,7 @@
             id: record.id,
             createdAtMs: record.createdAtMs,
             createdAtIso: record.createdAtIso,
+            category: record.category || null,
             sourceFileName: record.sourceFileName,
             sourceFormatId: record.sourceFormatId,
             sourceFormatName: record.sourceFormatName,
@@ -273,6 +274,7 @@
                 id: input.id || generateId(),
                 createdAtMs: Number.isFinite(input.createdAtMs) ? input.createdAtMs : nowMs,
                 createdAtIso: input.createdAtIso || new Date(nowMs).toISOString(),
+                category: input.category || null,
                 sourceFileName: String(input.sourceFileName || "image"),
                 sourceFormatId: String(input.sourceFormatId || ""),
                 sourceFormatName: String(input.sourceFormatName || ""),
@@ -346,24 +348,33 @@
         });
     }
 
-    function getDownloadUrl(entryId) {
+    function getRecord(entryId) {
         return ensureSession().then(function (ctx) {
             var tx = ctx.db.transaction(ENTRIES_STORE, "readonly");
-            var store = tx.objectStore(ENTRIES_STORE);
-            return reqToPromise(store.get(entryId)).then(function (record) {
-                if (!record || !(record.outputBlob instanceof Blob)) {
-                    return null;
-                }
-                var existing = activeObjectUrls.get(entryId);
-                if (!existing) {
-                    existing = URL.createObjectURL(record.outputBlob);
-                    activeObjectUrls.set(entryId, existing);
-                }
-                return {
-                    url: existing,
-                    fileName: record.outputFileName || (record.sourceFileName + "." + (record.targetFormatId || "bin"))
-                };
-            });
+            return reqToPromise(tx.objectStore(ENTRIES_STORE).get(entryId));
+        });
+    }
+
+    function getEntry(entryId) {
+        return getRecord(entryId).then(function (record) {
+            return record ? stripBlobForList(record) : null;
+        });
+    }
+
+    function getDownloadUrl(entryId) {
+        return getRecord(entryId).then(function (record) {
+            if (!record || !(record.outputBlob instanceof Blob)) {
+                return null;
+            }
+            var existing = activeObjectUrls.get(entryId);
+            if (!existing) {
+                existing = URL.createObjectURL(record.outputBlob);
+                activeObjectUrls.set(entryId, existing);
+            }
+            return {
+                url: existing,
+                fileName: record.outputFileName || (record.sourceFileName + "." + (record.targetFormatId || "bin"))
+            };
         });
     }
 
@@ -412,6 +423,7 @@
             });
         },
         list: listEntries,
+        getEntry: getEntry,
         getCount: getCount,
         add: addEntry,
         remove: removeEntry,

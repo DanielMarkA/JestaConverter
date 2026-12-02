@@ -13,16 +13,14 @@ function createQueueDownload(output, label) {
 export function createQueueView(queue, orchestrator) {
     const els = {
         sourceLabel: document.getElementById("jc-source-label"),
-        sourceFilenameWrap: document.getElementById("jc-source-filename-wrap"),
-        sourceFilename: document.getElementById("jc-source-filename"),
-        byteVerifiedNote: document.getElementById("jc-byte-verified-note"),
         replaceBtn: document.getElementById("jc-replace-btn"),
         clearBtn: document.getElementById("jc-clear-btn"),
         dropWell: document.getElementById("jc-drop-well"),
         fileInput: document.getElementById("jc-file-input"),
         wellEmpty: document.getElementById("jc-well-empty"),
         dropHeading: document.getElementById("jc-drop-heading"),
-        idleChip: document.getElementById("jc-idle-chip"),
+        dropSub: document.getElementById("jc-drop-sub"),
+        dropCtaWrap: document.querySelector("#jc-well-empty .jc-drop-cta-wrap"),
         idleTypePill: document.getElementById("jc-idle-type-pill"),
         idleLimitPill: document.getElementById("jc-idle-limit-pill"),
         wellValidating: document.getElementById("jc-well-validating"),
@@ -30,6 +28,7 @@ export function createQueueView(queue, orchestrator) {
         validatingSub: document.getElementById("jc-validating-sub"),
         dropScrim: document.getElementById("jc-drop-scrim"),
         dropScrimLabel: document.getElementById("jc-drop-scrim-label"),
+        queueTableWrap: document.getElementById("jc-queue-table-wrap"),
         queueTbody: document.getElementById("jc-queue-tbody")
     };
 
@@ -47,25 +46,31 @@ export function createQueueView(queue, orchestrator) {
         getBatchStats,
         handleFilesSelected,
         handleRemoveItem,
+        requestClear,
         handleClear
     } = queue;
 
+    function isTouchDropContext() {
+        if (typeof window.matchMedia !== "function") {
+            return false;
+        }
+        return window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(hover: none)").matches;
+    }
+
     function renderQueueTable() {
+        const tableWrap = els.queueTableWrap || document.getElementById("jc-queue-table-wrap");
         const tbody = els.queueTbody || document.getElementById("jc-queue-tbody");
+        const hasItems = Array.isArray(state.queue) && state.queue.length > 0;
+        if (tableWrap) {
+            tableWrap.hidden = !hasItems;
+        }
         if (!tbody) {
             return;
         }
         tbody.innerHTML = "";
         const busy = isBusy();
 
-        if (!state.queue || state.queue.length === 0) {
-            const emptyTr = document.createElement("tr");
-            emptyTr.className = "jc-queue-empty-row";
-            const emptyTd = document.createElement("td");
-            emptyTd.colSpan = 5;
-            emptyTd.textContent = "No files queued yet — drop files above to add straight to the queue.";
-            emptyTr.appendChild(emptyTd);
-            tbody.appendChild(emptyTr);
+        if (!hasItems) {
             return;
         }
 
@@ -149,15 +154,19 @@ export function createQueueView(queue, orchestrator) {
                 if (outputs.length > 1) {
                     // Keep the row compact while making each fallback download keyboard-accessible.
                     const details = document.createElement("details");
+                    details.className = "jc-save-pages-details";
                     const summary = document.createElement("summary");
                     summary.textContent = "Save pages";
                     details.appendChild(summary);
-                    actWrap.appendChild(details);
+                    const list = document.createElement("div");
+                    list.className = "jc-save-pages-list";
                     for (const output of outputs) {
                         const line = document.createElement("div");
                         line.appendChild(createQueueDownload(output, output.filename));
-                        details.appendChild(line);
+                        list.appendChild(line);
                     }
+                    details.appendChild(list);
+                    actWrap.appendChild(details);
                 } else if (outputs.length === 1) {
                     actWrap.appendChild(createQueueDownload(outputs[0], "Save"));
                 }
@@ -201,35 +210,35 @@ export function createQueueView(queue, orchestrator) {
             }
         }
         if (els.clearBtn) els.clearBtn.disabled = busy;
-        if (els.replaceBtn) els.replaceBtn.setAttribute("aria-disabled", busy ? "true" : "false");
+        if (els.replaceBtn) {
+            els.replaceBtn.disabled = busy;
+            els.replaceBtn.setAttribute("aria-disabled", busy ? "true" : "false");
+        }
 
         if (els.sourceLabel) {
-            els.sourceLabel.textContent = cfg.label || cfg.sourceLabel;
+            if (batch) {
+                els.sourceLabel.textContent = currentStats.totalCount + " " + cfg.plural + " queued";
+            } else if (single) {
+                els.sourceLabel.textContent = single.name;
+            } else {
+                els.sourceLabel.textContent = cfg.name || cfg.label;
+            }
             els.sourceLabel.hidden = false;
         }
-        if (els.sourceFilenameWrap) els.sourceFilenameWrap.hidden = !staged;
-        if (els.byteVerifiedNote) els.byteVerifiedNote.hidden = staged;
         if (els.replaceBtn) els.replaceBtn.hidden = !staged;
         if (els.clearBtn) els.clearBtn.hidden = !staged;
 
         if (batch) {
-            if (els.sourceFilename) {
-                els.sourceFilename.textContent = currentStats.totalCount + " " + cfg.plural + " in batch queue";
-                els.sourceFilename.title = currentStats.totalCount + " " + cfg.plural + " staged";
-            }
             if (els.replaceBtn) els.replaceBtn.textContent = "Add files";
             if (els.clearBtn) els.clearBtn.textContent = "Clear all";
         } else if (single) {
-            if (els.sourceFilename) {
-                els.sourceFilename.textContent = single.name;
-                els.sourceFilename.title = single.name;
-            }
             if (els.replaceBtn) els.replaceBtn.textContent = "Add more";
             if (els.clearBtn) els.clearBtn.textContent = "Clear";
         }
 
-        els.dropWell.classList.add("jc-checkerboard-subtle");
-        els.dropWell.classList.remove("jc-checkerboard", "jc-well-batch");
+        const isImageCat = !isSheet && !isDoc && !isAudio && !isVideo;
+        els.dropWell.classList.toggle("jc-checkerboard-subtle", isImageCat);
+        els.dropWell.classList.remove("jc-checkerboard");
         els.dropWell.classList.toggle("jc-well-idle", !staged);
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);
 
@@ -257,13 +266,21 @@ export function createQueueView(queue, orchestrator) {
             els.dropScrimLabel.textContent = "Drop " + cfg.plural + " to add to queue";
         }
 
+        const touchOnly = isTouchDropContext();
+        if (els.dropSub) {
+            els.dropSub.hidden = staged;
+            els.dropSub.textContent = touchOnly ? "Tap anywhere here to browse" : "Click anywhere here to browse";
+        }
+        if (els.dropCtaWrap) {
+            els.dropCtaWrap.hidden = staged;
+        }
+
         els.dropHeading.textContent = state.dragDepth > 0
             ? "Release to add files to queue"
-            : "Drag & drop files";
+            : (staged
+                ? (touchOnly ? ("Tap to add more " + cfg.plural) : ("Drop more " + cfg.plural + " or click to browse"))
+                : (state.retryFileName ? "Choose the original file to retry" : (touchOnly ? "Choose files to convert" : "Drag & drop files")));
 
-        if (els.idleChip) {
-            els.idleChip.textContent = isAudio ? "Choose audio or video" : ("Choose " + cfg.plural);
-        }
         if (els.idleTypePill) {
             const typeLabel = cfg.id === "audio"
                 ? "Audio"
@@ -324,8 +341,16 @@ export function createQueueView(queue, orchestrator) {
             }
         });
 
+        if (els.replaceBtn && els.fileInput) {
+            els.replaceBtn.addEventListener("click", () => {
+                if (!isBusy()) {
+                    els.fileInput.click();
+                }
+            });
+        }
+
         if (els.clearBtn) {
-            els.clearBtn.addEventListener("click", handleClear);
+            els.clearBtn.addEventListener("click", requestClear);
         }
     }
 

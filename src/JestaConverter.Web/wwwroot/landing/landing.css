@@ -2,12 +2,12 @@
 .jc-land-main {
     max-width: 920px;
     margin: 0 auto;
-    padding: 64px var(--jc-space-6) 72px;
+    padding: 36px var(--jc-space-6) 36px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: var(--jc-space-8);
+    gap: var(--jc-space-5);
 }
 
 .jc-land-sheet {
@@ -16,11 +16,11 @@
     border: 1px solid var(--jc-border);
     border-radius: var(--jc-radius-lg);
     box-shadow: var(--jc-shadow-panel);
-    padding: 44px 36px 36px;
+    padding: 32px 32px 28px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 28px;
+    gap: 20px;
 }
 
 .jc-land-title {

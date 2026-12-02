@@ -2,12 +2,14 @@ import { formatDimensions } from "./converter-formatters.js";
 
 export function createOptionsPanel(queue, renderApp) {
     const els = {
-        optionsEmpty: document.getElementById("jc-options-empty"),
+        optionsTargetBar: document.getElementById("jc-options-target-bar"),
+        optionsTargetPill: document.getElementById("jc-options-target-pill"),
         utilitiesSection: document.getElementById("jc-utilities-section"),
         utilitiesResetBtn: document.getElementById("jc-utilities-reset-btn"),
         saveImageDefaultsBtn: document.getElementById("jc-save-image-defaults"),
         imageDefaultsStatus: document.getElementById("jc-image-defaults-status"),
         qualityGroup: document.getElementById("jc-quality-group"),
+        qualityLosslessNote: document.getElementById("jc-quality-lossless-note"),
         qualityValue: document.getElementById("jc-quality-value"),
         qualitySlider: document.getElementById("jc-quality-slider"),
         resizeToggle: document.getElementById("jc-resize-toggle"),
@@ -35,6 +37,7 @@ export function createOptionsPanel(queue, renderApp) {
         pdfScale: document.getElementById("jc-pdf-scale"),
         audioOptions: document.getElementById("jc-audio-options"),
         audioBitrateGroup: document.getElementById("jc-audio-bitrate-group"),
+        audioBitrateNote: document.getElementById("jc-audio-bitrate-note"),
         audioBitrate: document.getElementById("jc-audio-bitrate"),
         audioSampleRate: document.getElementById("jc-audio-samplerate"),
         videoOptions: document.getElementById("jc-video-options"),
@@ -97,6 +100,9 @@ export function createOptionsPanel(queue, renderApp) {
         if (els.qualityGroup) {
             els.qualityGroup.hidden = !showQuality;
         }
+        if (els.qualityLosslessNote) {
+            els.qualityLosslessNote.hidden = showQuality || !state.selectedTarget;
+        }
         if (showQuality && els.qualitySlider && els.qualityValue) {
             els.qualitySlider.value = String(state.utilities.quality);
             els.qualitySlider.disabled = busy;
@@ -149,6 +155,19 @@ export function createOptionsPanel(queue, renderApp) {
             const resizeErr = getResizeValidationError();
             els.resizeError.hidden = !resizeErr;
             els.resizeError.textContent = resizeErr || "";
+            const hasErr = Boolean(resizeErr);
+            [els.resizeWidth, els.resizeHeight].forEach((input) => {
+                if (!input) {
+                    return;
+                }
+                if (hasErr) {
+                    input.setAttribute("aria-invalid", "true");
+                    input.setAttribute("aria-describedby", "jc-resize-error");
+                } else {
+                    input.removeAttribute("aria-invalid");
+                    input.removeAttribute("aria-describedby");
+                }
+            });
         }
 
         if (els.stripMetadataToggle) {
@@ -290,6 +309,9 @@ export function createOptionsPanel(queue, renderApp) {
                 els.audioBitrate.disabled = busy;
             }
         }
+        if (els.audioBitrateNote) {
+            els.audioBitrateNote.hidden = isLossyAudio || !state.selectedTarget;
+        }
         if (els.audioSampleRate) {
             els.audioSampleRate.value = state.audioOptions.sampleRate || "";
             els.audioSampleRate.disabled = busy;
@@ -342,10 +364,44 @@ export function createOptionsPanel(queue, renderApp) {
         }
     }
 
-    function renderOptionsEmptyState() {
-        if (!els.optionsEmpty) {
-            return;
+    function countActiveOptions(hasVisibleOptions) {
+        if (!hasVisibleOptions) {
+            return 0;
         }
+        let count = 0;
+        if (els.utilitiesSection && !els.utilitiesSection.hidden) {
+            if (isLossyFormat(state.selectedTarget) && state.utilities.quality !== DEFAULT_QUALITY) count++;
+            if (state.utilities.resizeEnabled) count++;
+            if (state.utilities.stripMetadata) count++;
+        } else if (els.spreadsheetOptions && !els.spreadsheetOptions.hidden) {
+            if (els.jsonOptionsGroup && !els.jsonOptionsGroup.hidden) {
+                if (!state.spreadsheetOptions.firstRowHeaders) count++;
+                if (!state.spreadsheetOptions.prettyJson) count++;
+            }
+            if (els.xlsxOptionsGroup && !els.xlsxOptionsGroup.hidden && state.spreadsheetOptions.outputSheetName) {
+                count++;
+            }
+        } else if (els.documentOptions && !els.documentOptions.hidden) {
+            if (els.docPageSizeGroup && !els.docPageSizeGroup.hidden && state.documentOptions.pageSize !== "a4") count++;
+            if (els.pdfScaleGroup && !els.pdfScaleGroup.hidden && Number(state.documentOptions.pdfScale) !== 2) count++;
+        } else if (els.audioOptions && !els.audioOptions.hidden) {
+            if (els.audioBitrateGroup && !els.audioBitrateGroup.hidden && Number(state.audioOptions.bitrateKbps) !== 192) count++;
+            if (state.audioOptions.sampleRate) count++;
+        } else if (els.videoOptions && !els.videoOptions.hidden) {
+            if (els.videoEncodeGroup && !els.videoEncodeGroup.hidden) {
+                if (Number(state.videoOptions.crf) !== 24) count++;
+                if (state.videoOptions.maxHeight) count++;
+                if (state.videoOptions.muteAudio) count++;
+            }
+            if (els.videoGifGroup && !els.videoGifGroup.hidden) {
+                if (Number(state.videoOptions.gifFps) !== 12) count++;
+                if (Number(state.videoOptions.gifWidth) !== 480) count++;
+            }
+        }
+        return count;
+    }
+
+    function renderOptionsEmptyState() {
         const sections = [
             els.utilitiesSection,
             els.spreadsheetOptions,
@@ -353,8 +409,16 @@ export function createOptionsPanel(queue, renderApp) {
             els.audioOptions,
             els.videoOptions
         ];
-        const allHidden = sections.every((section) => !section || section.hidden);
-        els.optionsEmpty.hidden = !allHidden;
+        const hasVisibleOptions = sections.some((section) => Boolean(section) && !section.hidden);
+        if (els.optionsTargetBar && els.optionsTargetPill) {
+            const target = hasStagedFiles() ? state.selectedTarget : null;
+            els.optionsTargetBar.hidden = !(hasVisibleOptions && target);
+            els.optionsTargetPill.textContent = target ? target.displayName : "";
+        }
+        return {
+            hasOptions: hasVisibleOptions,
+            activeCount: countActiveOptions(hasVisibleOptions)
+        };
     }
 
     function render() {
@@ -363,7 +427,7 @@ export function createOptionsPanel(queue, renderApp) {
         renderDocumentOptions();
         renderAudioOptions();
         renderVideoOptions();
-        renderOptionsEmptyState();
+        return renderOptionsEmptyState();
     }
 
     function bindEvents() {

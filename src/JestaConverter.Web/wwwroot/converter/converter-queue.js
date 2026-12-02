@@ -113,6 +113,8 @@ export function createConverterQueue(render, resetPicker) {
             infoNotice: null,
             packagingNotice: null,
             dragDepth: 0,
+            pendingCategorySwitch: null,
+            pendingClearConfirm: false,
             activeAbortController: null
         };
 
@@ -211,9 +213,13 @@ export function createConverterQueue(render, resetPicker) {
                 return null;
             }
             var ext = fileName.slice(dot).toLowerCase();
+            // Respect the user's currently selected workbench when it already accepts this extension
+            // (for example, PNG/JPEG scans dropped onto Documents or MP4 dropped onto Audio).
+            if (EXT_SETS_BY_CATEGORY[state.category] && EXT_SETS_BY_CATEGORY[state.category][ext]) {
+                return state.category;
+            }
             if (EXT_SETS_BY_CATEGORY.video && EXT_SETS_BY_CATEGORY.video[ext]) {
-                // If user is already on Audio tab, keep them on Audio so they can extract audio from the video!
-                return state.category === "audio" ? "audio" : "video";
+                return "video";
             }
             if (EXT_SETS_BY_CATEGORY.audio && EXT_SETS_BY_CATEGORY.audio[ext]) {
                 return "audio";
@@ -670,6 +676,7 @@ export function createConverterQueue(render, resetPicker) {
             state.errorMessage = null;
             state.errorHint = null;
             state.infoNotice = null;
+            state.pendingClearConfirm = false;
             if (state.batchCompletedRun || state.batchArtifact || state.queue.some(function (q) { return q.status !== "ready"; })) {
                 revokeAllQueueOutputs();
             }
@@ -933,13 +940,18 @@ export function createConverterQueue(render, resetPicker) {
 
             var incoming = Array.prototype.slice.call(fileList);
             var wasEmpty = state.queue.length === 0;
+            var switchedCategoryNotice = null;
+            state.pendingCategorySwitch = null;
+            state.pendingClearConfirm = false;
 
-            // Auto-switch category if the dropzone is empty and the dropped files clearly belong to another category.
-            if (wasEmpty && incoming.length > 0) {
+            // Keep the saved category for the original retry file; otherwise infer it for an empty queue.
+            if (wasEmpty && incoming[0].name !== state.retryFileName) {
                 var inferred = inferCategoryFromFileName(incoming[0].name);
                 if (inferred && inferred !== state.category) {
                     state.category = inferred;
                     state.preferredTarget = null;
+                    var inferredCfg = caps.getCategory(inferred);
+                    switchedCategoryNotice = "Switched to " + (inferredCfg ? inferredCfg.name : inferred) + " for " + incoming[0].name + ".";
                 }
             }
 
@@ -1016,6 +1028,7 @@ export function createConverterQueue(render, resetPicker) {
                 }
 
                 if (addedItems.length > 0) {
+                    state.retryFileName = null;
                     if (wasEmpty && state.queue.length === 1) {
                         resetUtilitiesForCurrentQueue();
                     } else if (previousCount <= 1 && state.queue.length > 1) {
@@ -1040,6 +1053,8 @@ export function createConverterQueue(render, resetPicker) {
 
                 if (truncatedCount > 0) {
                     state.infoNotice = "Only the first " + MAX_BATCH_FILES + " files were queued (" + truncatedCount + " skipped).";
+                } else if (switchedCategoryNotice && addedItems.length > 0 && !state.errorMessage) {
+                    state.infoNotice = switchedCategoryNotice;
                 }
 
                 state.isValidating = false;
@@ -1124,13 +1139,13 @@ export function createConverterQueue(render, resetPicker) {
             render();
         }
 
-        function switchCategory(nextCategory) {
-            if (isBusy() || !caps.getCategory(nextCategory) || state.category === nextCategory) {
-                return;
-            }
+        function applyCategorySwitch(nextCategory) {
             revokeAllQueueUrls();
             state.category = nextCategory;
+            state.retryFileName = null;
             state.queue = [];
+            state.pendingCategorySwitch = null;
+            state.pendingClearConfirm = false;
             state.compatibleTargets = [];
             state.selectedTarget = null;
             if (state.preferredTarget && !findFormatById(state.preferredTarget.id, nextCategory)) {
@@ -1142,6 +1157,40 @@ export function createConverterQueue(render, resetPicker) {
             state.errorHint = null;
             state.infoNotice = null;
             resetPicker();
+            render();
+        }
+
+        function switchCategory(nextCategory) {
+            if (isBusy() || !caps.getCategory(nextCategory)) {
+                return;
+            }
+            if (state.category === nextCategory) {
+                if (state.pendingCategorySwitch) {
+                    state.pendingCategorySwitch = null;
+                    render();
+                }
+                return;
+            }
+            if (state.queue.length > 0) {
+                state.pendingCategorySwitch = nextCategory;
+                render();
+                return;
+            }
+            applyCategorySwitch(nextCategory);
+        }
+
+        function confirmCategorySwitch() {
+            if (isBusy() || !state.pendingCategorySwitch) {
+                return;
+            }
+            applyCategorySwitch(state.pendingCategorySwitch);
+        }
+
+        function cancelCategorySwitch() {
+            if (!state.pendingCategorySwitch) {
+                return;
+            }
+            state.pendingCategorySwitch = null;
             render();
         }
 
@@ -1177,6 +1226,8 @@ export function createConverterQueue(render, resetPicker) {
             }
             revokeAllQueueUrls();
             state.queue = [];
+            state.pendingCategorySwitch = null;
+            state.pendingClearConfirm = false;
             state.compatibleTargets = [];
             state.selectedTarget = null;
             resetUtilitiesForCurrentQueue();
@@ -1185,6 +1236,28 @@ export function createConverterQueue(render, resetPicker) {
             state.errorHint = null;
             state.infoNotice = null;
             resetPicker();
+            render();
+        }
+
+        function requestClear() {
+            if (isBusy() || state.queue.length === 0) {
+                return;
+            }
+            var hasCompletedOutput = state.queue.some(function (q) { return q.status === "completed"; });
+            if (state.queue.length > 1 || hasCompletedOutput) {
+                state.pendingCategorySwitch = null;
+                state.pendingClearConfirm = true;
+                render();
+                return;
+            }
+            handleClear();
+        }
+
+        function cancelClear() {
+            if (!state.pendingClearConfirm) {
+                return;
+            }
+            state.pendingClearConfirm = false;
             render();
         }
 
@@ -1238,6 +1311,7 @@ export function createConverterQueue(render, resetPicker) {
 
         return {
             caps,
+            caps,
             MAX_FILE_SIZE_LABEL,
             DEFAULT_QUALITY,
             MAX_IMAGE_DIMENSION,
@@ -1249,6 +1323,7 @@ export function createConverterQueue(render, resetPicker) {
             isVideoCategory,
             isMediaCategory,
             isAllStagedDocImages,
+            findFormatById,
             findFormatAcrossAllCategories,
             isBatchMode,
             getSingleItem,
@@ -1274,8 +1349,12 @@ export function createConverterQueue(render, resetPicker) {
             handleRemoveItem,
             handleConvertOtherFormat,
             switchCategory,
+            confirmCategorySwitch,
+            cancelCategorySwitch,
             handleSheetChange,
             handleClear,
+            requestClear,
+            cancelClear,
             getBatchStats
         };
     }
