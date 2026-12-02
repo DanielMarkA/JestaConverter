@@ -1,13 +1,16 @@
 (function () {
     "use strict";
 
+    var limits = globalThis.jestaBrowserContracts.limits;
     var DEFAULTS_KEY = "jc-workbench-defaults";
     var DEFAULT_SETTINGS = {
-        defaultQuality: 85,
+        defaultQuality: limits.defaultQuality,
         stripMetadata: false
     };
 
     var els = {
+        limitsPill: document.getElementById("jc-settings-limits-pill"),
+        historyLimit: document.getElementById("jc-history-limit"),
         themeButtons: Array.prototype.slice.call(document.querySelectorAll("[data-theme-pref]")),
         themeSystemDesc: document.getElementById("jc-theme-system-desc"),
         qualityInput: document.getElementById("jc-default-quality"),
@@ -169,7 +172,7 @@
         els.stripMetaInput.checked = current.stripMetadata;
 
         els.qualityInput.addEventListener("input", function () {
-            var val = Math.min(100, Math.max(10, parseInt(els.qualityInput.value, 10) || 85));
+            var val = Math.min(100, Math.max(10, parseInt(els.qualityInput.value, 10) || DEFAULT_SETTINGS.defaultQuality));
             els.qualityVal.textContent = val + "%";
             current.defaultQuality = val;
             saveDefaults(current);
@@ -423,6 +426,11 @@
         }
         window.addEventListener("pageshow", refreshOfflineStatus);
         refreshOfflineStatus();
+    }
+
+    els.limitsPill.textContent = "Max " + limits.maxFileSizeLabel + " / " + limits.maxMediaFileSizeLabel + " media";
+    if (els.historyLimit) {
+        els.historyLimit.textContent = "IndexedDB · Max " + limits.maxHistoryEntries + " entries";
     }
 
     bindThemeControls();

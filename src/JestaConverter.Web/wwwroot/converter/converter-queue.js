@@ -1227,6 +1227,7 @@ export function createConverterQueue(render, resetPicker) {
             caps,
             MAX_FILE_SIZE_LABEL,
             DEFAULT_QUALITY,
+            MAX_IMAGE_DIMENSION,
             state,
             getCategoryConfig,
             isSpreadsheetCategory,

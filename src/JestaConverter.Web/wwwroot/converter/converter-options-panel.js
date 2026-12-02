@@ -47,6 +47,7 @@ export function createOptionsPanel(queue, renderApp) {
 
     const {
         DEFAULT_QUALITY,
+        MAX_IMAGE_DIMENSION,
         state,
         isSpreadsheetCategory,
         isDocumentCategory,
@@ -360,6 +361,13 @@ export function createOptionsPanel(queue, renderApp) {
     }
 
     function bindEvents() {
+        if (els.resizeWidth) {
+            els.resizeWidth.max = String(MAX_IMAGE_DIMENSION);
+        }
+        if (els.resizeHeight) {
+            els.resizeHeight.max = String(MAX_IMAGE_DIMENSION);
+        }
+
         if (els.utilitiesResetBtn) {
             els.utilitiesResetBtn.addEventListener("click", () => {
                 if (isBusy() || !hasStagedFiles()) {
@@ -373,6 +381,11 @@ export function createOptionsPanel(queue, renderApp) {
         }
 
         if (els.qualitySlider) {
+            els.qualitySlider.defaultValue = String(DEFAULT_QUALITY);
+            els.qualitySlider.value = String(state.utilities.quality);
+            if (els.qualityValue) {
+                els.qualityValue.textContent = state.utilities.quality + "%";
+            }
             els.qualitySlider.addEventListener("input", (event) => {
                 if (isBusy()) {
                     return;
