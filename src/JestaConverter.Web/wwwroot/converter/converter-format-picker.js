@@ -20,13 +20,29 @@ export function createFormatPicker(queue, renderApp) {
         handleTargetSelected
     } = queue;
 
+    function createChevronIcon() {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "jc-format-more-chev");
+        svg.setAttribute("viewBox", "0 0 12 12");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", "M3 4.5L6 7.5L9 4.5");
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "1.6");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(path);
+        return svg;
+    }
+
     function render() {
         els.formatList.innerHTML = "";
         const staged = hasStagedFiles();
         const single = getSingleItem();
         const cfg = getCategoryConfig();
 
-        // Keep the same rich target cards whether or not files are staged. With an
+        // Keep the same rich target controls whether or not files are staged. With an
         // empty queue every category format is offered for pre-selection; once a file
         // is staged the list narrows to formats compatible with that source.
         const targets = staged ? state.compatibleTargets : cfg.targetFormats;
@@ -48,26 +64,42 @@ export function createFormatPicker(queue, renderApp) {
         }
         els.formatList.setAttribute("role", "radiogroup");
 
+        // 3-column grid: up to 5 primary options + "More" as the 6th/last item
+        // whenever there are remaining compatible formats.
         let primaryTargets = [];
         let overflowTargets = [];
-        if (cfg.id === "image") {
-            const defaultImageOrder = ["png", "jpeg", "webp", "avif"];
-            defaultImageOrder.forEach((id) => {
-                for (let t = 0; t < targets.length; t++) {
-                    if (targets[t].id === id) {
-                        primaryTargets.push(targets[t]);
-                        break;
+        const maxPrimary = 5;
+        if (targets.length > maxPrimary) {
+            if (cfg.id === "image") {
+                const preferredOrder = ["png", "jpeg", "webp", "avif", "bmp"];
+                const chosenIds = new Set();
+                preferredOrder.forEach((id) => {
+                    if (primaryTargets.length >= maxPrimary) {
+                        return;
                     }
-                }
-            });
-            targets.forEach((fmt) => {
-                if (defaultImageOrder.indexOf(fmt.id) === -1) {
-                    overflowTargets.push(fmt);
-                }
-            });
-        } else if (targets.length > 4) {
-            primaryTargets = targets.slice(0, 4);
-            overflowTargets = targets.slice(4);
+                    for (let t = 0; t < targets.length; t++) {
+                        if (targets[t].id === id) {
+                            primaryTargets.push(targets[t]);
+                            chosenIds.add(id);
+                            break;
+                        }
+                    }
+                });
+                targets.forEach((fmt) => {
+                    if (chosenIds.has(fmt.id)) {
+                        return;
+                    }
+                    if (primaryTargets.length < maxPrimary) {
+                        primaryTargets.push(fmt);
+                        chosenIds.add(fmt.id);
+                    } else {
+                        overflowTargets.push(fmt);
+                    }
+                });
+            } else {
+                primaryTargets = targets.slice(0, maxPrimary);
+                overflowTargets = targets.slice(maxPrimary);
+            }
         } else {
             primaryTargets = targets.slice();
         }
@@ -88,12 +120,13 @@ export function createFormatPicker(queue, renderApp) {
                 return "Keep format";
             }
             const raw = String(format.detail || "");
-            const sep = raw.indexOf("·");
+            const sep = raw.indexOf("\u00b7");
             return sep >= 0 ? raw.slice(sep + 1).trim() : raw;
         }
 
-        function createFormatButton(format, index, onAfterSelect) {
+        function createFormatButton(format, index, onAfterSelect, isMenuItem) {
             const isSelected = index === selectedIndex;
+            const desc = formatShortDesc(format);
             const btn = document.createElement("button");
             btn.type = "button";
             btn.setAttribute("role", "radio");
@@ -102,26 +135,26 @@ export function createFormatPicker(queue, renderApp) {
             btn.disabled = busy;
             btn.className = "jc-format-option jc-format-radio" + (isSelected ? " jc-format-selected" : "");
 
-            const textWrap = document.createElement("span");
-            textWrap.className = "jc-format-row-text";
-
             const name = document.createElement("span");
             name.className = "jc-format-radio-name";
             name.textContent = format.displayName;
 
-            const detail = document.createElement("span");
-            detail.className = "jc-format-radio-detail";
-            detail.textContent = formatShortDesc(format);
-
-            textWrap.appendChild(name);
-            textWrap.appendChild(detail);
-
-            const dot = document.createElement("span");
-            dot.className = "jc-format-row-dot";
-            dot.setAttribute("aria-hidden", "true");
-
-            btn.appendChild(textWrap);
-            btn.appendChild(dot);
+            if (isMenuItem) {
+                const detail = document.createElement("span");
+                detail.className = "jc-format-radio-detail";
+                detail.textContent = desc;
+                btn.appendChild(name);
+                btn.appendChild(detail);
+            } else {
+                if (desc) {
+                    btn.title = desc;
+                }
+                const dot = document.createElement("span");
+                dot.className = "jc-format-row-dot";
+                dot.setAttribute("aria-hidden", "true");
+                btn.appendChild(name);
+                btn.appendChild(dot);
+            }
 
             btn.addEventListener("click", () => {
                 if (onAfterSelect) {
@@ -162,7 +195,7 @@ export function createFormatPicker(queue, renderApp) {
         }
 
         primaryTargets.forEach((format, idx) => {
-            els.formatList.appendChild(createFormatButton(format, idx));
+            els.formatList.appendChild(createFormatButton(format, idx, null, false));
         });
 
         if (overflowTargets.length > 0) {
@@ -180,11 +213,14 @@ export function createFormatPicker(queue, renderApp) {
             const summary = document.createElement("summary");
             const labelSpan = document.createElement("span");
             labelSpan.className = "jc-format-more-label";
-            labelSpan.textContent = selectedOverflow ? ("More · " + selectedOverflow.displayName) : "More";
+            labelSpan.textContent = selectedOverflow ? selectedOverflow.displayName : "More";
 
             const metaSpan = document.createElement("span");
             metaSpan.className = "jc-format-more-meta";
-            metaSpan.textContent = overflowTargets.length + (overflowTargets.length === 1 ? " format ▾" : " formats ▾");
+            const countSpan = document.createElement("span");
+            countSpan.textContent = "+" + overflowTargets.length;
+            metaSpan.appendChild(countSpan);
+            metaSpan.appendChild(createChevronIcon());
 
             summary.appendChild(labelSpan);
             summary.appendChild(metaSpan);
@@ -192,11 +228,17 @@ export function createFormatPicker(queue, renderApp) {
 
             const menu = document.createElement("div");
             menu.className = "jc-format-more-menu";
+
+            const heading = document.createElement("div");
+            heading.className = "jc-format-more-heading";
+            heading.textContent = "Remaining formats";
+            menu.appendChild(heading);
+
             overflowTargets.forEach((format, offset) => {
                 const globalIndex = primaryTargets.length + offset;
                 menu.appendChild(createFormatButton(format, globalIndex, () => {
                     details.open = false;
-                }));
+                }, true));
             });
             details.appendChild(menu);
             els.formatList.appendChild(details);

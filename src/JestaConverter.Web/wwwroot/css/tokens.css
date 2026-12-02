@@ -151,11 +151,11 @@
     --jc-ink-secondary: #b4bec6;
     --jc-ink-muted: #8c97a0;
 
-    --jc-cobalt: #5c92e8;
-    --jc-cobalt-hover: #73a3ee;
+    --jc-cobalt: #78a8f2;
+    --jc-cobalt-hover: #8fb8f6;
     --jc-on-cobalt: #111416;
-    --jc-cobalt-tint: rgba(92, 146, 232, 0.15);
-    --jc-cobalt-border: rgba(92, 146, 232, 0.38);
+    --jc-cobalt-tint: rgba(120, 168, 242, 0.14);
+    --jc-cobalt-border: rgba(120, 168, 242, 0.38);
 
     --jc-emerald: #4cc38a;
     --jc-emerald-tint: rgba(76, 195, 138, 0.14);

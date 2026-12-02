@@ -82,14 +82,14 @@ export function createStatusView(queue, orchestrator) {
         const hasCompleted = stats.completedCount > 0;
 
         els.sourceSizeLabel.textContent = batch
-            ? "Source (" + stats.totalCount + " files)"
-            : (single ? "Source " + single.format.displayName : "Source");
+            ? stats.totalCount + " files"
+            : (single ? single.format.displayName : "Source");
         els.sourceSizeValue.textContent = staged
             ? formatBytes(hasCompleted && batch ? stats.completedSourceBytes : stats.totalSourceBytes)
             : "—";
         els.sourceSizeValue.className = "jc-size-value" + (staged ? "" : " jc-meta-muted");
 
-        els.outputSizeLabel.textContent = state.selectedTarget ? "Output " + state.selectedTarget.displayName : "Output";
+        els.outputSizeLabel.textContent = state.selectedTarget ? state.selectedTarget.displayName : "Output";
         els.outputSizeLabel.className = "jc-size-label" + (hasCompleted && delta && delta.isReduction ? " jc-meta-emerald" : "");
 
         if (hasCompleted) {
@@ -115,7 +115,7 @@ export function createStatusView(queue, orchestrator) {
                 (single.outputWidth !== single.width || single.outputHeight !== single.height))
                 ? formatDimensions(single.outputWidth, single.outputHeight) + " · "
                 : "";
-            els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
+            els.meterDetail.hidden = false; els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
             if (isMediaCategory() && state.mediaEngineStatus === "loading") {
                 els.meterFill.style.width = "0%";
@@ -132,7 +132,7 @@ export function createStatusView(queue, orchestrator) {
             }
         } else if (staged) {
             els.meterFill.style.width = "0%";
-            els.meterDetail.textContent = "Output size appears once conversion completes.";
+            els.meterDetail.hidden = true; els.meterDetail.textContent = "";
         } else {
             els.meterFill.style.width = "0%";
             els.meterDetail.textContent = "Original files are never modified or uploaded.";

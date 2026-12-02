@@ -36,10 +36,10 @@
                     <li><strong>IndexedDB (<code>jestaconverter-local</code>):</strong> Stores your current-session conversion history and output blobs (up to 100 entries) so you can re-download results while switching pages.</li>
                     <li><strong>Session cookie (<code>jc_browser_session</code>):</strong> A local-only, <code>SameSite=Strict</code> session cookie with no expiration date. When you close your browser, the cookie expires and JestaConverter wipes the previous session's IndexedDB entries on next open.</li>
                     <li><strong>LocalStorage (<code>jc-theme</code>, <code>jc-workbench-defaults</code>):</strong> Saves your appearance preference (System, Daylight Workbench, or Darkroom Slate) and optional workbench defaults (default lossy quality and EXIF strip toggle).</li>
-                    <li><strong>Cache Storage (Service Worker):</strong> Caches the app and fonts on first visit. WASM engines are cached on first use or when downloaded from <a href="/settings">Settings</a>.</li>
+                    <li><strong>Cache Storage (Service Worker):</strong> Caches the app and fonts on first visit. WASM engines are cached on first use.</li>
                 </ul>
                 <p>
-                    You can clear your session history or reset the offline cache at any time from <a href="/settings">Settings</a> or <a href="/history">History</a>.
+                    You can clear your session history from <a href="/history">History</a>. To remove the offline cache, clear this site’s stored data in your browser.
                 </p>
 
                 <h2>3. No accounts, analytics, or third-party CDNs</h2>
