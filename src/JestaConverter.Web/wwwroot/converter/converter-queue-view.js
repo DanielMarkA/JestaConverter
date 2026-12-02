@@ -57,6 +57,144 @@ export function createQueueView(queue, orchestrator) {
         return window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(hover: none)").matches;
     }
 
+    function getQueueRowSignature(item, isFirst, busy) {
+        return [
+            item.name,
+            item.size,
+            item.format ? item.format.displayName : "",
+            item.status,
+            item.errorMessage || "",
+            item.outputSizeBytes != null ? item.outputSizeBytes : "",
+            item.outputUrl || "",
+            item.outputFileName || "",
+            Array.isArray(item.extraOutputs) ? item.extraOutputs.length : 0,
+            isFirst && state.batchArtifact?.kind === "pdf" ? state.batchArtifact.filename : "",
+            busy ? 1 : 0
+        ].join("|");
+    }
+
+    function createQueueRow(item, signature, busy) {
+        const tr = document.createElement("tr");
+        tr.setAttribute("role", "row");
+        tr.dataset.itemId = String(item.id);
+        tr.dataset.rowSignature = signature;
+
+        const nameTd = document.createElement("td");
+        nameTd.className = "jc-mono";
+        nameTd.textContent = item.name;
+        nameTd.title = item.name;
+        if (item.status === "failed" && item.errorMessage) {
+            const errDiv = document.createElement("div");
+            errDiv.className = "jc-queue-row-error";
+            errDiv.textContent = item.errorMessage;
+            nameTd.appendChild(errDiv);
+        }
+        tr.appendChild(nameTd);
+
+        const fmtTd = document.createElement("td");
+        fmtTd.className = "jc-mono";
+        fmtTd.textContent = item.format ? item.format.displayName : "—";
+        tr.appendChild(fmtTd);
+
+        const sizeTd = document.createElement("td");
+        sizeTd.className = "jc-mono";
+        if (item.status === "completed" && item.outputSizeBytes != null) {
+            sizeTd.textContent = formatBytes(item.size) + " → " + formatBytes(item.outputSizeBytes);
+        } else {
+            sizeTd.textContent = formatBytes(item.size);
+        }
+        tr.appendChild(sizeTd);
+
+        const statusTd = document.createElement("td");
+        const pill = document.createElement("span");
+        pill.className = "jc-pill jc-mono";
+        if (item.status === "converting") {
+            pill.classList.add("jc-pill-cobalt");
+            pill.textContent = "Converting…";
+        } else if (item.status === "completed") {
+            pill.classList.add("jc-pill-emerald");
+            pill.textContent = "Done";
+        } else if (item.status === "failed") {
+            pill.classList.add("jc-pill-danger");
+            pill.textContent = "Failed";
+            if (item.errorMessage) {
+                pill.title = item.errorMessage;
+            }
+        } else if (item.status === "skipped" || item.status === "cancelled") {
+            pill.classList.add("jc-pill-amber");
+            pill.textContent = item.status === "skipped" ? "Skipped" : "Cancelled";
+        } else {
+            pill.classList.add("jc-pill-neutral");
+            pill.textContent = "Ready";
+        }
+        statusTd.appendChild(pill);
+        tr.appendChild(statusTd);
+
+        const actTd = document.createElement("td");
+        actTd.className = "jc-queue-col-action";
+        const actWrap = document.createElement("div");
+        actWrap.className = "jc-queue-cell-actions";
+
+        if (item.status === "converting") {
+            const cancelBtn = document.createElement("button");
+            cancelBtn.type = "button";
+            cancelBtn.className = "jc-queue-action-btn jc-queue-action-danger";
+            cancelBtn.textContent = "Cancel";
+            cancelBtn.setAttribute("aria-label", "Cancel " + item.name);
+            cancelBtn.addEventListener("click", () => {
+                orchestrator.handleCancelSingleItem(item.id);
+            });
+            actWrap.appendChild(cancelBtn);
+        } else if (item.status === "completed") {
+            const outputs = [];
+            if (item.outputUrl) {
+                outputs.push({ url: item.outputUrl, filename: item.outputFileName });
+            } else if (item === state.queue[0] && state.batchArtifact?.kind === "pdf") {
+                outputs.push(state.batchArtifact);
+            }
+            outputs.push(...(item.extraOutputs || []));
+            if (outputs.length > 1) {
+                // Keep the row compact while making each fallback download keyboard-accessible.
+                const details = document.createElement("details");
+                details.className = "jc-save-pages-details";
+                const summary = document.createElement("summary");
+                summary.textContent = "Save pages";
+                details.appendChild(summary);
+                const list = document.createElement("div");
+                list.className = "jc-save-pages-list";
+                for (const output of outputs) {
+                    const line = document.createElement("div");
+                    line.appendChild(createQueueDownload(output, output.filename));
+                    list.appendChild(line);
+                }
+                details.appendChild(list);
+                actWrap.appendChild(details);
+            } else if (outputs.length === 1) {
+                actWrap.appendChild(createQueueDownload(outputs[0], "Save"));
+            }
+        }
+
+        if (!busy) {
+            const rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "jc-queue-action-btn";
+            rmBtn.textContent = "×";
+            rmBtn.title = "Remove from queue";
+            rmBtn.setAttribute("aria-label", "Remove " + item.name);
+            rmBtn.addEventListener("click", () => {
+                handleRemoveItem(item.id);
+            });
+            actWrap.appendChild(rmBtn);
+        }
+
+        actTd.appendChild(actWrap);
+        tr.appendChild(actTd);
+        for (const cell of tr.cells) {
+            cell.setAttribute("role", "cell");
+        }
+        return tr;
+    }
+
     function renderQueueTable() {
         const tableWrap = els.queueTableWrap || document.getElementById("jc-queue-table-wrap");
         const tbody = els.queueTbody || document.getElementById("jc-queue-tbody");
@@ -67,128 +205,34 @@ export function createQueueView(queue, orchestrator) {
         if (!tbody) {
             return;
         }
-        tbody.innerHTML = "";
-        const busy = isBusy();
-
         if (!hasItems) {
+            tbody.replaceChildren();
             return;
         }
 
-        state.queue.forEach((item) => {
-            const tr = document.createElement("tr");
-
-            const nameTd = document.createElement("td");
-            nameTd.className = "jc-mono";
-            nameTd.textContent = item.name;
-            nameTd.title = item.name;
-            if (item.status === "failed" && item.errorMessage) {
-                const errDiv = document.createElement("div");
-                errDiv.className = "jc-queue-row-error";
-                errDiv.textContent = item.errorMessage;
-                nameTd.appendChild(errDiv);
+        const busy = isBusy();
+        const existingById = new Map();
+        for (const row of Array.from(tbody.children)) {
+            if (row.dataset?.itemId) {
+                existingById.set(row.dataset.itemId, row);
             }
-            tr.appendChild(nameTd);
+        }
 
-            const fmtTd = document.createElement("td");
-            fmtTd.className = "jc-mono";
-            fmtTd.textContent = item.format ? item.format.displayName : "—";
-            tr.appendChild(fmtTd);
-
-            const sizeTd = document.createElement("td");
-            sizeTd.className = "jc-mono";
-            if (item.status === "completed" && item.outputSizeBytes != null) {
-                sizeTd.textContent = formatBytes(item.size) + " → " + formatBytes(item.outputSizeBytes);
-            } else {
-                sizeTd.textContent = formatBytes(item.size);
+        const nextRows = state.queue.map((item, idx) => {
+            const key = String(item.id);
+            const sig = getQueueRowSignature(item, idx === 0, busy);
+            const existing = existingById.get(key);
+            if (existing && existing.dataset.rowSignature === sig) {
+                return existing;
             }
-            tr.appendChild(sizeTd);
-
-            const statusTd = document.createElement("td");
-            const pill = document.createElement("span");
-            pill.className = "jc-pill jc-mono";
-            if (item.status === "converting") {
-                pill.classList.add("jc-pill-cobalt");
-                pill.textContent = "Converting…";
-            } else if (item.status === "completed") {
-                pill.classList.add("jc-pill-emerald");
-                pill.textContent = "Done";
-            } else if (item.status === "failed") {
-                pill.classList.add("jc-pill-danger");
-                pill.textContent = "Failed";
-                if (item.errorMessage) {
-                    pill.title = item.errorMessage;
-                }
-            } else if (item.status === "skipped" || item.status === "cancelled") {
-                pill.classList.add("jc-pill-amber");
-                pill.textContent = item.status === "skipped" ? "Skipped" : "Cancelled";
-            } else {
-                pill.classList.add("jc-pill-neutral");
-                pill.textContent = "Ready";
-            }
-            statusTd.appendChild(pill);
-            tr.appendChild(statusTd);
-
-            const actTd = document.createElement("td");
-            actTd.className = "jc-queue-col-action";
-            const actWrap = document.createElement("div");
-            actWrap.className = "jc-queue-cell-actions";
-
-            if (item.status === "converting") {
-                const cancelBtn = document.createElement("button");
-                cancelBtn.type = "button";
-                cancelBtn.className = "jc-queue-action-btn jc-queue-action-danger";
-                cancelBtn.textContent = "Cancel";
-                cancelBtn.setAttribute("aria-label", "Cancel " + item.name);
-                cancelBtn.addEventListener("click", () => {
-                    orchestrator.handleCancelSingleItem(item.id);
-                });
-                actWrap.appendChild(cancelBtn);
-            } else if (item.status === "completed") {
-                const outputs = [];
-                if (item.outputUrl) {
-                    outputs.push({ url: item.outputUrl, filename: item.outputFileName });
-                } else if (item === state.queue[0] && state.batchArtifact?.kind === "pdf") {
-                    outputs.push(state.batchArtifact);
-                }
-                outputs.push(...(item.extraOutputs || []));
-                if (outputs.length > 1) {
-                    // Keep the row compact while making each fallback download keyboard-accessible.
-                    const details = document.createElement("details");
-                    details.className = "jc-save-pages-details";
-                    const summary = document.createElement("summary");
-                    summary.textContent = "Save pages";
-                    details.appendChild(summary);
-                    const list = document.createElement("div");
-                    list.className = "jc-save-pages-list";
-                    for (const output of outputs) {
-                        const line = document.createElement("div");
-                        line.appendChild(createQueueDownload(output, output.filename));
-                        list.appendChild(line);
-                    }
-                    details.appendChild(list);
-                    actWrap.appendChild(details);
-                } else if (outputs.length === 1) {
-                    actWrap.appendChild(createQueueDownload(outputs[0], "Save"));
-                }
-            }
-
-            if (!busy) {
-                const rmBtn = document.createElement("button");
-                rmBtn.type = "button";
-                rmBtn.className = "jc-queue-action-btn";
-                rmBtn.textContent = "×";
-                rmBtn.title = "Remove from queue";
-                rmBtn.setAttribute("aria-label", "Remove " + item.name);
-                rmBtn.addEventListener("click", () => {
-                    handleRemoveItem(item.id);
-                });
-                actWrap.appendChild(rmBtn);
-            }
-
-            actTd.appendChild(actWrap);
-            tr.appendChild(actTd);
-            tbody.appendChild(tr);
+            return createQueueRow(item, sig, busy);
         });
+
+        const unchangedOrder = tbody.children.length === nextRows.length &&
+            nextRows.every((row, index) => tbody.children[index] === row);
+        if (!unchangedOrder) {
+            tbody.replaceChildren(...nextRows);
+        }
     }
 
     function render(stats) {
@@ -236,8 +280,7 @@ export function createQueueView(queue, orchestrator) {
             if (els.clearBtn) els.clearBtn.textContent = "Clear";
         }
 
-        const isImageCat = !isSheet && !isDoc && !isAudio && !isVideo;
-        els.dropWell.classList.toggle("jc-checkerboard-subtle", isImageCat);
+        els.dropWell.classList.add("jc-checkerboard-subtle");
         els.dropWell.classList.remove("jc-checkerboard");
         els.dropWell.classList.toggle("jc-well-idle", !staged);
         els.dropWell.classList.toggle("jc-drag-active", state.dragDepth > 0 && !busy);

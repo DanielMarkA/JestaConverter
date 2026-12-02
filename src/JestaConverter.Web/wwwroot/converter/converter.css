@@ -162,7 +162,7 @@
 
 .jc-well-idle {
     border: 1px solid var(--jc-well-border);
-    box-shadow: inset 0 1px 3px rgba(25, 29, 32, 0.06);
+    box-shadow: var(--jc-shadow-well-inset);
 }
 
 .jc-well-idle:hover {
@@ -259,17 +259,6 @@
     font-family: var(--jc-font-mono);
     font-variant-numeric: tabular-nums;
     color: var(--jc-ink-muted);
-}
-
-.jc-idle-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 7px 14px;
-    border-radius: var(--jc-radius-md);
-    background-color: var(--jc-cobalt);
-    color: var(--jc-on-cobalt);
-    font-size: 13px;
-    font-weight: 600;
 }
 
 .jc-spinner {
@@ -465,7 +454,7 @@
     cursor: pointer;
 }
 
-.jc-checkbox {
+.jc-checkbox:not(.jc-switch) {
     width: 16px;
     height: 16px;
     margin: 2px 0 0;
@@ -570,50 +559,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-}
-
-.jc-format-preview-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    border-radius: var(--jc-radius-md);
-    border: 1px solid var(--jc-border-subtle);
-    background-color: var(--jc-surface-muted);
-    opacity: 0.78;
-}
-
-.jc-format-preview-row.jc-format-preferred {
-    border-color: var(--jc-cobalt);
-    background-color: var(--jc-cobalt-tint);
-    opacity: 1;
-}
-
-.jc-format-name {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--jc-ink-secondary);
-}
-
-.jc-format-preferred .jc-format-name {
-    color: var(--jc-ink);
-}
-
-.jc-format-preselected-tag {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--jc-cobalt);
-}
-
-.jc-format-detail {
-    font-size: 12px;
-    color: var(--jc-ink-muted);
-}
-
-.jc-format-preferred .jc-format-detail {
-    color: var(--jc-cobalt);
-    font-weight: 600;
 }
 
 .jc-format-radio {
@@ -1085,12 +1030,24 @@
         min-height: 44px;
     }
 
-    /* Queue actions grow to 44px on narrow screens without causing horizontal overflow. */
+    /* Queue and inspector secondary controls grow to 44px on narrow screens without horizontal overflow. */
     .jc-queue-action-btn,
     .jc-link-action,
-    .jc-clear-action {
+    .jc-clear-action,
+    .jc-lock-btn,
+    .jc-utility-compact-reset,
+    .jc-queue-cell-actions .jc-save-pages-details > summary {
         min-width: 44px;
         min-height: 44px;
+    }
+
+    .jc-lock-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .jc-utility-compact-reset {
+        padding: 6px 12px;
     }
 
     .jc-queue-cell-actions {
@@ -1403,15 +1360,28 @@
 
 /* Touch-friendly hit areas for queue/list action controls (WCAG 2.5.8 target size) */
 @media (pointer: coarse) {
+    .jc-category-tab,
     .jc-queue-action-btn,
     .jc-link-action,
     .jc-clear-action,
     .jc-lock-btn,
     .jc-insp-seg-btn,
     .jc-keep-format-btn,
+    .jc-utility-compact-reset,
+    .jc-queue-cell-actions .jc-save-pages-details > summary,
     .jc-inspector-tabbed .jc-format-more > summary {
         min-width: 44px;
         min-height: 44px;
+    }
+
+    .jc-category-tab {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .jc-utility-compact-reset {
+        padding: 6px 12px;
     }
 
     .jc-lock-btn {
@@ -1798,7 +1768,7 @@
     background-color: var(--jc-cobalt-tint);
 }
 
-@media (max-width: 359px) {
+@media (max-width: 420px) {
     .jc-inspector-tabbed .jc-format-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -1986,6 +1956,8 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 10px 11px;
     border: 1px solid var(--jc-border-subtle);
     border-radius: var(--jc-radius-sm);
@@ -2004,6 +1976,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    min-width: 0;
+}
+
+.jc-utility-toggle-top .jc-utility-compact-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .jc-utility-compact-meta {
@@ -2053,13 +2032,15 @@
     display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-    .jc-sidebar,
-    .jc-nav-link {
-        transition: none;
+    .jc-spinner {
+        animation: none;
+        border-right-color: var(--jc-cobalt);
     }
 
-    .jc-spinner,
+    /* Replace sweep animation with a calm static mid-track indicator so active work is not mistaken for 100% done. */
     .jc-progress-bar::after {
         animation: none;
+        transform: scaleX(0.45);
+        opacity: 0.88;
     }
 }

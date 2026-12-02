@@ -80,7 +80,7 @@
                         '<a href="/converter" class="jc-ed-cat-link jc-ed-open-link">Open Converter</a>' +
                         '<button type="button" class="jc-ed-theme-btn" id="jc-ed-theme-toggle"></button>' +
                         '<details class="jc-ed-burger" id="jc-ed-burger">' +
-                            '<summary aria-label="Open format menu">' + MENU_SVG + "</summary>" +
+                            '<summary aria-label="Open navigation menu" aria-expanded="false">' + MENU_SVG + "</summary>" +
                             '<nav class="jc-ed-burger-menu" aria-label="Mobile format categories">' + mobileLinks + "</nav>" +
                         "</details>" +
                     "</div>" +
@@ -113,9 +113,19 @@
             }
 
             if (burger) {
+                var burgerSummary = burger.querySelector("summary");
+                burger.addEventListener("toggle", function () {
+                    if (burgerSummary) {
+                        burgerSummary.setAttribute("aria-expanded", String(burger.open));
+                        burgerSummary.setAttribute("aria-label", burger.open ? "Close navigation menu" : "Open navigation menu");
+                    }
+                });
                 document.addEventListener("keydown", function (event) {
                     if (burger.open && event.key === "Escape") {
                         burger.open = false;
+                        if (burgerSummary) {
+                            burgerSummary.focus();
+                        }
                     }
                 });
                 document.addEventListener("click", function (event) {

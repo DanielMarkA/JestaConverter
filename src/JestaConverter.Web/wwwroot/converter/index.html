@@ -120,17 +120,17 @@
                         </div>
 
                         <div class="jc-queue-table-wrap" id="jc-queue-table-wrap" hidden>
-                            <table class="jc-queue-table" aria-label="Queued files">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">File</th>
-                                        <th scope="col">Format</th>
-                                        <th scope="col">Size</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col" class="jc-queue-col-action"></th>
+                            <table class="jc-queue-table" role="table" aria-label="Queued files">
+                                <thead role="rowgroup">
+                                    <tr role="row">
+                                        <th scope="col" role="columnheader">File</th>
+                                        <th scope="col" role="columnheader">Format</th>
+                                        <th scope="col" role="columnheader">Size</th>
+                                        <th scope="col" role="columnheader">Status</th>
+                                        <th scope="col" role="columnheader" class="jc-queue-col-action"></th>
                                     </tr>
                                 </thead>
-                                <tbody id="jc-queue-tbody"></tbody>
+                                <tbody id="jc-queue-tbody" role="rowgroup"></tbody>
                             </table>
                         </div>
 
@@ -176,7 +176,7 @@
                             <div class="jc-utilities-section jc-utilities-compact" id="jc-utilities-section" hidden>
                                 <div class="jc-utility-slider-bar" id="jc-quality-group">
                                     <label for="jc-quality-slider" class="jc-utility-compact-label">Quality</label>
-                                    <input type="range" id="jc-quality-slider" class="jc-range-slider" min="10" max="100" step="1" value="85" aria-label="Output image quality percentage" aria-describedby="jc-quality-hint" />
+                                    <input type="range" id="jc-quality-slider" class="jc-range-slider" min="10" max="100" step="1" value="85" aria-valuetext="85%" aria-label="Output image quality percentage" aria-describedby="jc-quality-hint" />
                                     <span class="jc-mono jc-utility-compact-val" id="jc-quality-value">85%</span>
                                     <span class="jc-sr-only" id="jc-quality-hint">Applies to JPEG, WebP, and AVIF. Lower values reduce file size.</span>
                                 </div>
@@ -223,7 +223,7 @@
                                             <input type="number" id="jc-resize-height" class="jc-num-input jc-mono" min="1" max="16384" step="1" inputmode="numeric" />
                                         </div>
                                     </div>
-                                    <div class="jc-utility-error" id="jc-resize-error" hidden></div>
+                                    <div class="jc-utility-error" id="jc-resize-error" role="alert" hidden></div>
                                 </div>
 
                                 <div class="jc-utility-compact-bar">

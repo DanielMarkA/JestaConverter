@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jestaconverter-static-";
-const CACHE_NAME = `${CACHE_PREFIX}v16`;
+const CACHE_NAME = `${CACHE_PREFIX}v17`;
 
 const PRECACHE_URLS = [
     "/",
@@ -101,11 +101,18 @@ self.addEventListener("install", (event) => {
         caches.open(CACHE_NAME)
             .then(async (cache) => {
                 await cache.addAll(PRECACHE_URLS);
-                // The engine versions are unchanged from v14. Keep downloaded binaries available offline.
+                // Migrate previously downloaded lazy WASM binaries from any prior static cache.
+                const priorCacheKeys = (await caches.keys())
+                    .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+                    .sort()
+                    .reverse();
                 for (const path of Object.values(ENGINE_ASSETS).flat().filter((path) => path.endsWith(".wasm"))) {
-                    const cached = await caches.match(path, { cacheName: `${CACHE_PREFIX}v14` });
-                    if (cached) {
-                        await cache.put(path, cached);
+                    for (const priorKey of priorCacheKeys) {
+                        const cached = await caches.match(path, { cacheName: priorKey, ignoreSearch: true });
+                        if (cached) {
+                            await cache.put(path, cached);
+                            break;
+                        }
                     }
                 }
             })

@@ -105,6 +105,7 @@ export function createOptionsPanel(queue, renderApp) {
         }
         if (showQuality && els.qualitySlider && els.qualityValue) {
             els.qualitySlider.value = String(state.utilities.quality);
+            els.qualitySlider.setAttribute("aria-valuetext", state.utilities.quality + "%");
             els.qualitySlider.disabled = busy;
             els.qualityValue.textContent = state.utilities.quality + "%";
         }
@@ -468,6 +469,7 @@ export function createOptionsPanel(queue, renderApp) {
         if (els.qualitySlider) {
             els.qualitySlider.defaultValue = String(DEFAULT_QUALITY);
             els.qualitySlider.value = String(state.utilities.quality);
+            els.qualitySlider.setAttribute("aria-valuetext", state.utilities.quality + "%");
             if (els.qualityValue) {
                 els.qualityValue.textContent = state.utilities.quality + "%";
             }
@@ -477,6 +479,7 @@ export function createOptionsPanel(queue, renderApp) {
                 }
                 const val = Math.min(100, Math.max(10, parseInt(event.target.value, 10) || DEFAULT_QUALITY));
                 state.utilities.quality = val;
+                els.qualitySlider.setAttribute("aria-valuetext", val + "%");
                 if (els.imageDefaultsStatus) {
                     els.imageDefaultsStatus.textContent = "";
                 }

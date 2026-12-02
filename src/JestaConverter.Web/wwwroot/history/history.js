@@ -200,11 +200,169 @@
         return pill;
     }
 
+    function getHistoryRowSignature(entry) {
+        return [
+            entry.sourceFileName || "",
+            entry.outputFileName || "",
+            entry.sourceFormatName || "",
+            entry.targetFormatName || "",
+            typeof entry.sourceSizeBytes === "number" ? entry.sourceSizeBytes : "",
+            typeof entry.outputSizeBytes === "number" ? entry.outputSizeBytes : "",
+            entry.status || "",
+            entry.hasOutputBlob ? 1 : 0,
+            entry.errorMessage || "",
+            entry.createdAtMs || "",
+            entry.durationMs || ""
+        ].join("|");
+    }
+
+    function createHistoryRow(entry, signature) {
+        var tr = document.createElement("tr");
+        tr.setAttribute("role", "row");
+        tr.dataset.entryId = String(entry.id);
+        tr.dataset.rowSignature = signature;
+
+        // File column
+        var tdFile = document.createElement("td");
+        tdFile.className = "jc-file-cell";
+        var filePrimary = document.createElement("div");
+        filePrimary.className = "jc-file-primary jc-truncate jc-mono";
+        filePrimary.textContent = entry.sourceFileName;
+        filePrimary.title = entry.sourceFileName;
+        tdFile.appendChild(filePrimary);
+
+        if (entry.status === "completed" && entry.outputFileName) {
+            var fileSub = document.createElement("div");
+            fileSub.className = "jc-file-sub jc-truncate jc-mono";
+            fileSub.textContent = "→ " + entry.outputFileName;
+            fileSub.title = entry.outputFileName;
+            tdFile.appendChild(fileSub);
+        } else if (entry.errorMessage) {
+            var fileErr = document.createElement("div");
+            fileErr.className = "jc-file-error";
+            fileErr.textContent = entry.errorMessage;
+            tdFile.appendChild(fileErr);
+        }
+        tr.appendChild(tdFile);
+
+        // Conversion column
+        var tdConv = document.createElement("td");
+        tdConv.className = "jc-conversion-cell";
+        var convPill = document.createElement("span");
+        convPill.className = "jc-pill jc-pill-neutral jc-mono";
+        convPill.textContent = (entry.sourceFormatName || "?") + " → " + (entry.targetFormatName || "?");
+        tdConv.appendChild(convPill);
+        tr.appendChild(tdConv);
+
+        // Size column
+        var tdSize = document.createElement("td");
+        tdSize.className = "jc-size-cell jc-mono";
+        if (typeof entry.sourceSizeBytes === "number" && typeof entry.outputSizeBytes === "number") {
+            var sizeLine = document.createElement("div");
+            sizeLine.textContent = formatBytes(entry.sourceSizeBytes) + " → " + formatBytes(entry.outputSizeBytes);
+            tdSize.appendChild(sizeLine);
+            var delta = computeDelta(entry.sourceSizeBytes, entry.outputSizeBytes);
+            if (delta) {
+                var deltaEl = document.createElement("div");
+                deltaEl.className = "jc-size-delta " + delta.cls;
+                deltaEl.textContent = delta.label;
+                tdSize.appendChild(deltaEl);
+            }
+        } else if (typeof entry.sourceSizeBytes === "number") {
+            tdSize.textContent = formatBytes(entry.sourceSizeBytes);
+        } else {
+            tdSize.textContent = "—";
+        }
+        tr.appendChild(tdSize);
+
+        // Status column
+        var tdStatus = document.createElement("td");
+        tdStatus.className = "jc-status-cell";
+        tdStatus.appendChild(renderStatusPill(entry.status));
+        tr.appendChild(tdStatus);
+
+        // Time column
+        var tdTime = document.createElement("td");
+        tdTime.className = "jc-time-cell";
+        var timePrimary = document.createElement("div");
+        timePrimary.className = "jc-time-primary jc-mono";
+        timePrimary.textContent = formatTimestamp(entry.createdAtMs);
+        tdTime.appendChild(timePrimary);
+
+        var dur = formatDuration(entry.durationMs);
+        if (dur) {
+            var timeSub = document.createElement("div");
+            timeSub.className = "jc-time-sub jc-mono";
+            timeSub.textContent = dur;
+            tdTime.appendChild(timeSub);
+        }
+        tr.appendChild(tdTime);
+
+        // Action column
+        var tdAction = document.createElement("td");
+        tdAction.className = "jc-col-action";
+        var actionWrap = document.createElement("div");
+        actionWrap.className = "jc-row-actions";
+
+        if (entry.status === "completed" && entry.hasOutputBlob) {
+            var dlBtn = document.createElement("button");
+            dlBtn.type = "button";
+            dlBtn.className = "jc-btn-secondary jc-btn-sm";
+            dlBtn.textContent = "Download";
+            dlBtn.addEventListener("click", function () {
+                if (window.JestaLocalHistory) {
+                    window.JestaLocalHistory.triggerDownload(entry.id);
+                }
+            });
+            actionWrap.appendChild(dlBtn);
+        } else if (entry.status === "completed") {
+            var unavail = document.createElement("span");
+            unavail.className = "jc-mono jc-meta-muted";
+            unavail.textContent = "Unavailable";
+            actionWrap.appendChild(unavail);
+        } else {
+            var retryLink = document.createElement("a");
+            retryLink.className = "jc-btn-secondary jc-btn-sm";
+            // The fragment stays in the browser; Converter resolves it from local history.
+            retryLink.href = "/converter#retry=" + encodeURIComponent(entry.id);
+            retryLink.textContent = "Retry";
+            actionWrap.appendChild(retryLink);
+        }
+
+        var removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "jc-btn-ghost jc-btn-sm jc-history-remove-btn";
+        removeBtn.textContent = "Remove";
+        removeBtn.setAttribute("aria-label", "Remove " + (entry.sourceFileName || "entry") + " from history");
+        removeBtn.addEventListener("click", function () {
+            if (!window.JestaLocalHistory || typeof window.JestaLocalHistory.remove !== "function") {
+                return;
+            }
+            removeBtn.disabled = true;
+            window.JestaLocalHistory.remove(entry.id).then(function () {
+                state.entries = state.entries.filter(function (item) { return item.id !== entry.id; });
+                state.notice = "Removed " + (entry.sourceFileName || "entry") + " from session history.";
+                render();
+            }).catch(function () {
+                removeBtn.disabled = false;
+            });
+        });
+        actionWrap.appendChild(removeBtn);
+
+        tdAction.appendChild(actionWrap);
+        tr.appendChild(tdAction);
+        for (var cell of tr.cells) {
+            cell.setAttribute("role", "cell");
+        }
+        return tr;
+    }
+
     function renderTable() {
         var total = state.entries.length;
         els.emptyPanel.hidden = total > 0;
         els.historyPanel.hidden = total === 0;
         if (total === 0) {
+            els.tbody.replaceChildren();
             return;
         }
 
@@ -212,148 +370,32 @@
         els.noMatches.hidden = filtered.length > 0;
         els.tableWrap.hidden = filtered.length === 0;
         if (filtered.length === 0) {
+            els.tbody.replaceChildren();
             return;
         }
 
-        els.tbody.innerHTML = "";
-        filtered.forEach(function (entry) {
-            var tr = document.createElement("tr");
-            tr.setAttribute("role", "row");
-
-            // File column
-            var tdFile = document.createElement("td");
-            tdFile.className = "jc-file-cell";
-            var filePrimary = document.createElement("div");
-            filePrimary.className = "jc-file-primary jc-truncate jc-mono";
-            filePrimary.textContent = entry.sourceFileName;
-            filePrimary.title = entry.sourceFileName;
-            tdFile.appendChild(filePrimary);
-
-            if (entry.status === "completed" && entry.outputFileName) {
-                var fileSub = document.createElement("div");
-                fileSub.className = "jc-file-sub jc-truncate jc-mono";
-                fileSub.textContent = "→ " + entry.outputFileName;
-                fileSub.title = entry.outputFileName;
-                tdFile.appendChild(fileSub);
-            } else if (entry.errorMessage) {
-                var fileErr = document.createElement("div");
-                fileErr.className = "jc-file-error";
-                fileErr.textContent = entry.errorMessage;
-                tdFile.appendChild(fileErr);
+        var existingById = new Map();
+        Array.prototype.forEach.call(els.tbody.children, function (row) {
+            if (row.dataset && row.dataset.entryId) {
+                existingById.set(row.dataset.entryId, row);
             }
-            tr.appendChild(tdFile);
-
-            // Conversion column
-            var tdConv = document.createElement("td");
-            tdConv.className = "jc-conversion-cell";
-            var convPill = document.createElement("span");
-            convPill.className = "jc-pill jc-pill-neutral jc-mono";
-            convPill.textContent = (entry.sourceFormatName || "?") + " → " + (entry.targetFormatName || "?");
-            tdConv.appendChild(convPill);
-            tr.appendChild(tdConv);
-
-            // Size column
-            var tdSize = document.createElement("td");
-            tdSize.className = "jc-size-cell jc-mono";
-            if (typeof entry.sourceSizeBytes === "number" && typeof entry.outputSizeBytes === "number") {
-                var sizeLine = document.createElement("div");
-                sizeLine.textContent = formatBytes(entry.sourceSizeBytes) + " → " + formatBytes(entry.outputSizeBytes);
-                tdSize.appendChild(sizeLine);
-                var delta = computeDelta(entry.sourceSizeBytes, entry.outputSizeBytes);
-                if (delta) {
-                    var deltaEl = document.createElement("div");
-                    deltaEl.className = "jc-size-delta " + delta.cls;
-                    deltaEl.textContent = delta.label;
-                    tdSize.appendChild(deltaEl);
-                }
-            } else if (typeof entry.sourceSizeBytes === "number") {
-                tdSize.textContent = formatBytes(entry.sourceSizeBytes);
-            } else {
-                tdSize.textContent = "—";
-            }
-            tr.appendChild(tdSize);
-
-            // Status column
-            var tdStatus = document.createElement("td");
-            tdStatus.className = "jc-status-cell";
-            tdStatus.appendChild(renderStatusPill(entry.status));
-            tr.appendChild(tdStatus);
-
-            // Time column
-            var tdTime = document.createElement("td");
-            tdTime.className = "jc-time-cell";
-            var timePrimary = document.createElement("div");
-            timePrimary.className = "jc-time-primary jc-mono";
-            timePrimary.textContent = formatTimestamp(entry.createdAtMs);
-            tdTime.appendChild(timePrimary);
-
-            var dur = formatDuration(entry.durationMs);
-            if (dur) {
-                var timeSub = document.createElement("div");
-                timeSub.className = "jc-time-sub jc-mono";
-                timeSub.textContent = dur;
-                tdTime.appendChild(timeSub);
-            }
-            tr.appendChild(tdTime);
-
-            // Action column
-            var tdAction = document.createElement("td");
-            tdAction.className = "jc-col-action";
-            var actionWrap = document.createElement("div");
-            actionWrap.className = "jc-row-actions";
-
-            if (entry.status === "completed" && entry.hasOutputBlob) {
-                var dlBtn = document.createElement("button");
-                dlBtn.type = "button";
-                dlBtn.className = "jc-btn-secondary jc-btn-sm";
-                dlBtn.textContent = "Download";
-                dlBtn.addEventListener("click", function () {
-                    if (window.JestaLocalHistory) {
-                        window.JestaLocalHistory.triggerDownload(entry.id);
-                    }
-                });
-                actionWrap.appendChild(dlBtn);
-            } else if (entry.status === "completed") {
-                var unavail = document.createElement("span");
-                unavail.className = "jc-mono jc-meta-muted";
-                unavail.textContent = "Unavailable";
-                actionWrap.appendChild(unavail);
-            } else {
-                var retryLink = document.createElement("a");
-                retryLink.className = "jc-btn-secondary jc-btn-sm";
-                // The fragment stays in the browser; Converter resolves it from local history.
-                retryLink.href = "/converter#retry=" + encodeURIComponent(entry.id);
-                retryLink.textContent = "Retry";
-                actionWrap.appendChild(retryLink);
-            }
-
-            var removeBtn = document.createElement("button");
-            removeBtn.type = "button";
-            removeBtn.className = "jc-btn-ghost jc-btn-sm jc-history-remove-btn";
-            removeBtn.textContent = "Remove";
-            removeBtn.setAttribute("aria-label", "Remove " + (entry.sourceFileName || "entry") + " from history");
-            removeBtn.addEventListener("click", function () {
-                if (!window.JestaLocalHistory || typeof window.JestaLocalHistory.remove !== "function") {
-                    return;
-                }
-                removeBtn.disabled = true;
-                window.JestaLocalHistory.remove(entry.id).then(function () {
-                    state.entries = state.entries.filter(function (item) { return item.id !== entry.id; });
-                    state.notice = "Removed " + (entry.sourceFileName || "entry") + " from session history.";
-                    render();
-                }).catch(function () {
-                    removeBtn.disabled = false;
-                });
-            });
-            actionWrap.appendChild(removeBtn);
-
-            tdAction.appendChild(actionWrap);
-            tr.appendChild(tdAction);
-            for (var cell of tr.cells) {
-                cell.setAttribute("role", "cell");
-            }
-            els.tbody.appendChild(tr);
         });
+
+        var nextRows = filtered.map(function (entry) {
+            var key = String(entry.id);
+            var sig = getHistoryRowSignature(entry);
+            var existing = existingById.get(key);
+            if (existing && existing.dataset.rowSignature === sig) {
+                return existing;
+            }
+            return createHistoryRow(entry, sig);
+        });
+
+        var unchangedOrder = els.tbody.children.length === nextRows.length &&
+            nextRows.every(function (row, index) { return els.tbody.children[index] === row; });
+        if (!unchangedOrder) {
+            els.tbody.replaceChildren.apply(els.tbody, nextRows);
+        }
     }
 
     function render() {
