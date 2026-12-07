@@ -30,10 +30,10 @@ The workbench shows the outputs available for each input. Files are limited to 5
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run this from the repository root:
 
 ```bash
-dotnet run --project src/JestaConverter.Web --launch-profile http
+dotnet run --project src/JestaConverter.Client
 ```
 
-Open [localhost:5003/converter](http://localhost:5003/converter). The browser libraries and WASM binaries are included in the repository, so no npm install is needed. The optional `https` launch profile also serves [localhost:7114](https://localhost:7114).
+Open the local URL printed by the dev server (for example, `http://localhost:5000/converter`). The browser libraries and WASM binaries are included in `src/JestaConverter.Client/wwwroot/`, so no npm install is needed.
 
 **Going offline?** Open the app while the host is reachable. Run an image conversion if you’ll need ImageMagick offline: the browser downloads it on first use and after engine updates. Reopen the same URL in the same browser profile while the cache is still retained.
 
@@ -55,33 +55,24 @@ Open [localhost:5003/converter](http://localhost:5003/converter). The browser li
 
 Import the repository into Vercel on the Hobby plan and leave the project root at the repository root. [`vercel.json`](vercel.json) runs [`scripts/vercel-build.sh`](scripts/vercel-build.sh) to install the .NET 10 SDK (if needed), publish the [`JestaConverter.Client`](src/JestaConverter.Client) Blazor WebAssembly app to `dist/blazor/wwwroot`, and serve SPA fallback routes to `/index.html`. Use the included HTTPS `vercel.app` address and verify a conversion and sub-page refresh in a real browser.
 
-### ASP.NET Core or Docker
+### Static Hosting
 
-Publish the app with the .NET 10 SDK:
+Publish the Blazor WebAssembly app with the .NET 10 SDK:
 
 ```bash
-dotnet publish src/JestaConverter.Web -c Release
+dotnet publish src/JestaConverter.Client/JestaConverter.Client.csproj -c Release -o dist/blazor
 ```
 
-Deploy the full publish output to an HTTPS site at the domain root. Leave `ServerConversion:Enabled` set to `false` for browser-only use. The host needs to serve the roughly 15 MiB ImageMagick WASM binary.
-
-Use the [Dockerfile](Dockerfile) for container hosts that expect an HTTP service on port `10000`.
+Deploy `dist/blazor/wwwroot` to any static host or CDN at the domain root with SPA fallback to `/index.html`. The host needs to serve the roughly 15 MiB ImageMagick WASM binary.
 
 ## Development
 
-ASP.NET Core serves the workbench. Web Workers run conversions in the browser, which also packages ZIP downloads and stores session history in IndexedDB. The optional .NET engine is disabled by default and exposes read-only preview and download routes when enabled. See [Architecture](ARCHITECTURE.md) and [Project structure](PROJECT_STRUCTURE.md) for details.
+`JestaConverter.Client` (Blazor WebAssembly) renders the UI and bridges to Web Workers that run conversions in the browser, package ZIP downloads, and store session history in IndexedDB. `JestaConverter.Core` and `JestaConverter.Infrastructure` provide the .NET domain contracts and Magick.NET engine. See [Architecture](ARCHITECTURE.md) and [Project structure](PROJECT_STRUCTURE.md) for details.
 
 ### Verification
 
-Run the .NET suite and the Node-based conversion matrices, workbench contract checks, and offline cache upgrade check. Node.js 22 or later is recommended.
+Run the .NET test suite:
 
 ```bash
 dotnet test JestaConverter.slnx
-npm --prefix src/JestaConverter.Web run verify
 ```
-
-To run one matrix, use the `wasm:verify`, `spreadsheet:verify`, or `document:verify` script in [`src/JestaConverter.Web`](src/JestaConverter.Web).
-
-### Refresh vendored assets
-
-From `src/JestaConverter.Web`, run `npm install` after updating the dependencies, then `npm run wasm:sync` to refresh the browser bundles.

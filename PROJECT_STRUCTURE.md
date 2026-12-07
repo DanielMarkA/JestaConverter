@@ -6,37 +6,42 @@ This document describes the current repository layout, project responsibilities,
 
 ```text
 JestaConverter/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
+├── scripts/
+│   └── vercel-build.sh
 ├── ARCHITECTURE.md
 ├── JestaConverter.slnx
 ├── PROJECT_STRUCTURE.md
 ├── README.md
+├── vercel.json
 └── src/
+    ├── JestaConverter.Client/
+    │   ├── Components/
+    │   │   └── Converter/
+    │   ├── Formatting/
+    │   ├── Layout/
+    │   ├── Models/
+    │   ├── Pages/
+    │   ├── Services/
+    │   ├── wwwroot/
+    │   │   ├── converter/
+    │   │   ├── css/
+    │   │   ├── fonts/
+    │   │   ├── js/
+    │   │   │   ├── vendor/          # Vendored ESM bundles (fflate, pdf-lib, pdfjs-dist)
+    │   │   │   ├── wasm/            # Versioned ImageMagick WASM bundle
+    │   │   │   └── *.js / *.mjs     # Bridge, workers, cores, capabilities, history store
+    │   │   ├── favicon.png
+    │   │   ├── index.html
+    │   │   └── sw.js
+    │   ├── App.razor
+    │   ├── Program.cs
+    │   ├── _Imports.razor
+    │   └── JestaConverter.Client.csproj
+    │
     ├── JestaConverter.Core/
     │   ├── Enums/
-    │   │   ├── ConversionCategory.cs
-    │   │   ├── ConversionErrorCode.cs
-    │   │   └── ConversionStatus.cs
     │   ├── Interfaces/
-    │   │   ├── IConversionHistoryService.cs
-    │   │   ├── IConversionService.cs
-    │   │   ├── IConversionWorkflowService.cs
-    │   │   ├── IFileConverter.cs
-    │   │   ├── IFileFormatDetector.cs
-    │   │   └── ITemporaryFileManager.cs
     │   ├── Models/
-    │   │   ├── ConversionHistoryEntry.cs
-    │   │   ├── ConversionRequest.cs
-    │   │   ├── ConversionResult.cs
-    │   │   ├── ConversionWorkflowOptions.cs
-    │   │   ├── ConverterInfo.cs
-    │   │   ├── FileDetectionResult.cs
-    │   │   ├── StagedFile.cs
-    │   │   ├── StageUploadResult.cs
-    │   │   ├── SupportedFormat.cs
-    │   │   └── TemporaryStorageSummary.cs
     │   └── JestaConverter.Core.csproj
     │
     ├── JestaConverter.Infrastructure/
@@ -46,53 +51,13 @@ JestaConverter/
     │   ├── DependencyInjection/
     │   │   └── ServiceCollectionExtensions.cs
     │   ├── Services/
-    │   │   ├── ConversionHistoryService.cs
-    │   │   ├── ConversionService.cs
-    │   │   ├── ConversionWorkflowService.cs
-    │   │   ├── MagickNetFormatDetector.cs
-    │   │   └── TemporaryFileManager.cs
     │   └── JestaConverter.Infrastructure.csproj
     │
-    ├── JestaConverter.Web/
-    │   ├── Endpoints/
-    │   │   ├── ConversionEndpoints.cs
-    │   │   └── StaticWorkbenchEndpoints.cs
-    │   ├── Properties/
-    │   │   └── launchSettings.json
-    │   ├── Services/
-    │   │   ├── ServerConversionOptions.cs
-    │   │   └── TemporaryStorageLifecycleHostedService.cs
-    │   ├── scripts/
-    │   │   ├── sync-wasm.js
-    │   │   ├── verify-document-matrix.mjs
-    │   │   ├── verify-spreadsheet-matrix.mjs
-    │   │   └── verify-wasm-matrix.mjs
-    │   ├── wwwroot/
-    │   │   ├── about/
-    │   │   ├── converter/
-    │   │   ├── css/
-    │   │   ├── fonts/
-    │   │   ├── history/
-    │   │   ├── js/
-    │   │   │   ├── vendor/          # Synced ESM bundles (fflate, pdf-lib, pdfjs-dist)
-    │   │   │   ├── wasm/            # Versioned ImageMagick WASM bundle
-    │   │   │   └── *.js / *.mjs     # Workers, cores, capabilities, history store, shell
-    │   │   ├── landing/
-    │   │   ├── privacy/
-    │   │   ├── terms/
-    │   │   ├── 404.html
-    │   │   ├── index.html
-    │   │   └── sw.js
-    │   ├── Program.cs
-    │   ├── appsettings.json
-    │   ├── package.json
-    │   └── JestaConverter.Web.csproj
-    │
     └── JestaConverter.Tests/
+        ├── Client/
         ├── Converters/
         ├── DependencyInjection/
         ├── Services/
-        ├── Web/
         └── JestaConverter.Tests.csproj
 ```
 
@@ -100,16 +65,15 @@ JestaConverter/
 
 ## 2. Project responsibilities
 
-### `JestaConverter.Web`
+### `JestaConverter.Client`
 
-- Static workbench endpoints (`Endpoints/StaticWorkbenchEndpoints.cs`) and gated server-conversion read endpoints (`Endpoints/ConversionEndpoints.cs`).
-- Static HTML/CSS/JS pages and Web Workers under `wwwroot/`.
-- Asset sync script (`scripts/sync-wasm.js`) and Node matrix verification scripts (`scripts/verify-*.mjs`).
-- Hosting configuration and composition root (`Program.cs`, `appsettings.json`).
+- Blazor WebAssembly SPA (`Pages/`, `Components/`, `Layout/`, `Services/`, `Models/`, `Formatting/`).
+- Browser Web Workers, vendored ESM/WASM engines, and offline service worker under `wwwroot/`.
+- Client entry point and DI setup (`Program.cs`, `Services/ServiceCollectionExtensions.cs`).
 
 ### `JestaConverter.Core`
 
-- Domain contracts, models, and enums with zero dependencies on Web or Infrastructure packages.
+- Domain contracts, models, and enums with zero dependencies on Client or Infrastructure packages.
 
 ### `JestaConverter.Infrastructure`
 
@@ -117,7 +81,7 @@ JestaConverter/
 
 ### `JestaConverter.Tests`
 
-- xUnit tests covering `Core`, `Infrastructure`, and `Web` (`StaticWorkbenchTests`, `TemporaryStorageLifecycleHostedServiceTests`, service/converter tests).
+- xUnit tests covering `Client`, `Core`, and `Infrastructure`.
 
 ---
 
