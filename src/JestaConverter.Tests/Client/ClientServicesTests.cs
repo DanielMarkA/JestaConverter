@@ -230,6 +230,67 @@ public class ClientServicesTests
     }
 
     [Fact]
+    public async Task HistoryService_RaisesChangedOnSaveDeleteAndClear()
+    {
+        var module = new StubJsObjectReference((identifier, _) => identifier switch
+        {
+            "saveHistoryEntry" => new
+            {
+                ok = true,
+                data = new
+                {
+                    id = "entry-2",
+                    createdAtMs = 1700000001000L,
+                    category = "image",
+                    sourceFileName = "photo.png",
+                    sourceFormatId = "png",
+                    sourceFormatName = "PNG",
+                    targetFormatId = "webp",
+                    targetFormatName = "WebP",
+                    width = 100,
+                    height = 100,
+                    sourceSizeBytes = 2000L,
+                    outputSizeBytes = 1000L,
+                    outputFileName = "photo.webp",
+                    durationMs = 15.0,
+                    status = "completed",
+                    hasOutputBlob = true
+                }
+            },
+            "deleteHistoryEntry" => new { ok = true, data = 0 },
+            "clearHistory" => new { ok = true, data = true },
+            _ => null
+        });
+
+        await using var bridge = new BlazorBridgeClient(new StubJsRuntime(module));
+        var historyService = new BrowserHistoryService(bridge);
+
+        var notifications = 0;
+        historyService.Changed += () => notifications++;
+
+        var saved = await historyService.SaveAsync(new ClientSaveHistoryRequest
+        {
+            Category = ConversionCategory.Image,
+            SourceFileName = "photo.png",
+            SourceFormatId = "png",
+            SourceFormatName = "PNG",
+            TargetFormatId = "webp",
+            TargetFormatName = "WebP",
+            Status = ConversionStatus.Completed
+        });
+        Assert.True(saved.IsSuccess);
+        Assert.Equal(1, notifications);
+
+        var deleted = await historyService.DeleteAsync("entry-2");
+        Assert.True(deleted.IsSuccess);
+        Assert.Equal(2, notifications);
+
+        var cleared = await historyService.ClearAsync();
+        Assert.True(cleared.IsSuccess);
+        Assert.Equal(3, notifications);
+    }
+
+    [Fact]
     public async Task AppSettingsService_InitializesTogglesThemeAndClampsValues()
     {
         var currentTheme = "light";

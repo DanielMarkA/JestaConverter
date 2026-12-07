@@ -1,4 +1,5 @@
 @page "/converter"
+@layout WorkbenchLayout
 @using System.Globalization
 @inject IClientCapabilityService CapabilityService
 @inject IBrowserConversionService ConversionService
@@ -92,89 +93,100 @@
             </div>
         </header>
 
-        @if (_pendingCategorySwitchId is not null)
-        {
-            var nextCategory = _capabilities.GetCategory(_pendingCategorySwitchId);
-            <div class="jc-converter-banner jc-converter-banner-warn" role="alertdialog" aria-label="Confirm category switch">
-                <div>
-                    <strong>Switch to @(nextCategory?.Name ?? _pendingCategorySwitchId)?</strong>
-                    <div>Switching categories will clear @_queue.Count queued @(_queue.Count == 1 ? "file" : "files") and discard un-downloaded outputs.</div>
-                </div>
-                <div class="jc-confirm-actions">
-                    <button type="button" class="jc-btn-secondary jc-btn-sm" @onclick="ConfirmCategorySwitchAsync">
-                        Switch &amp; clear queue
-                    </button>
-                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="CancelPendingPrompts">
-                        Keep queue
-                    </button>
-                </div>
-            </div>
-        }
-        else if (_pendingClearConfirm)
-        {
-            <div class="jc-converter-banner jc-converter-banner-warn" role="alertdialog" aria-label="Confirm clear queue">
-                <div>
-                    <strong>Clear @_queue.Count queued @(_queue.Count == 1 ? "file" : "files")?</strong>
-                    <div>This releases staged files and discards any un-downloaded converted outputs.</div>
-                </div>
-                <div class="jc-confirm-actions">
-                    <button type="button" class="jc-btn-danger-solid jc-btn-sm" @onclick="ClearQueueAsync">
-                        Clear queue
-                    </button>
-                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="CancelPendingPrompts">
-                        Keep files
-                    </button>
-                </div>
-            </div>
-        }
+        var hasBanners = _pendingCategorySwitchId is not null ||
+            _pendingClearConfirm ||
+            !string.IsNullOrWhiteSpace(_bannerError) ||
+            !string.IsNullOrWhiteSpace(_bannerNotice) ||
+            _mergedPdfOutput is not null;
 
-        @if (!string.IsNullOrWhiteSpace(_bannerError))
+        @if (hasBanners)
         {
-            <div class="jc-converter-banner jc-converter-banner-danger" role="alert">
-                <div>
-                    <strong>@_bannerError</strong>
-                    @if (!string.IsNullOrWhiteSpace(_bannerErrorHint))
-                    {
-                        <div>@_bannerErrorHint</div>
-                    }
-                </div>
-                <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissBanners">Dismiss</button>
-            </div>
-        }
-        else if (!string.IsNullOrWhiteSpace(_bannerNotice))
-        {
-            <div class="jc-converter-banner jc-converter-banner-info" role="status" aria-live="polite">
-                <span>@_bannerNotice</span>
-                <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissBanners">Dismiss</button>
-            </div>
-        }
-
-        @if (_mergedPdfOutput is not null)
-        {
-            <div class="jc-converter-banner jc-converter-banner-info" role="status" aria-live="polite">
-                <div>
-                    <strong>Combined PDF ready: @_mergedPdfOutput.FileName</strong>
-                    <div class="jc-mono">
-                        @(_mergedPdfOutput.PageCount ?? 0) pages · @DisplayFormatters.FormatBytes(_mergedPdfOutput.SizeBytes)
-                        @if (!string.IsNullOrWhiteSpace(DisplayFormatters.FormatDuration(_mergedPdfOutput.DurationMs)))
-                        {
-                            <span> · @DisplayFormatters.FormatDuration(_mergedPdfOutput.DurationMs)</span>
-                        }
+            <div class="jc-converter-banners">
+                @if (_pendingCategorySwitchId is not null)
+                {
+                    var nextCategory = _capabilities.GetCategory(_pendingCategorySwitchId);
+                    <div class="jc-converter-banner jc-converter-banner-warn" role="alertdialog" aria-label="Confirm category switch">
+                        <div>
+                            <strong>Switch to @(nextCategory?.Name ?? _pendingCategorySwitchId)?</strong>
+                            <div>Switching categories will clear @_queue.Count queued @(_queue.Count == 1 ? "file" : "files") and discard un-downloaded outputs.</div>
+                        </div>
+                        <div class="jc-confirm-actions">
+                            <button type="button" class="jc-btn-secondary jc-btn-sm" @onclick="ConfirmCategorySwitchAsync">
+                                Switch &amp; clear queue
+                            </button>
+                            <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="CancelPendingPrompts">
+                                Keep queue
+                            </button>
+                        </div>
                     </div>
-                </div>
-                <div class="jc-confirm-actions">
-                    <button type="button" class="jc-btn-primary jc-btn-sm" @onclick="DownloadMergedPdfAsync">
-                        Download PDF
-                    </button>
-                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissMergedPdfAsync">
-                        Dismiss
-                    </button>
-                </div>
+                }
+                else if (_pendingClearConfirm)
+                {
+                    <div class="jc-converter-banner jc-converter-banner-warn" role="alertdialog" aria-label="Confirm clear queue">
+                        <div>
+                            <strong>Clear @_queue.Count queued @(_queue.Count == 1 ? "file" : "files")?</strong>
+                            <div>This releases staged files and discards any un-downloaded converted outputs.</div>
+                        </div>
+                        <div class="jc-confirm-actions">
+                            <button type="button" class="jc-btn-danger-solid jc-btn-sm" @onclick="ClearQueueAsync">
+                                Clear queue
+                            </button>
+                            <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="CancelPendingPrompts">
+                                Keep files
+                            </button>
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(_bannerError))
+                {
+                    <div class="jc-converter-banner jc-converter-banner-danger" role="alert">
+                        <div>
+                            <strong>@_bannerError</strong>
+                            @if (!string.IsNullOrWhiteSpace(_bannerErrorHint))
+                            {
+                                <div>@_bannerErrorHint</div>
+                            }
+                        </div>
+                        <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissBanners">Dismiss</button>
+                    </div>
+                }
+                else if (!string.IsNullOrWhiteSpace(_bannerNotice))
+                {
+                    <div class="jc-converter-banner jc-converter-banner-info" role="status" aria-live="polite">
+                        <span>@_bannerNotice</span>
+                        <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissBanners">Dismiss</button>
+                    </div>
+                }
+
+                @if (_mergedPdfOutput is not null)
+                {
+                    <div class="jc-converter-banner jc-converter-banner-info" role="status" aria-live="polite">
+                        <div>
+                            <strong>Combined PDF ready: @_mergedPdfOutput.FileName</strong>
+                            <div class="jc-mono">
+                                @(_mergedPdfOutput.PageCount ?? 0) pages · @DisplayFormatters.FormatBytes(_mergedPdfOutput.SizeBytes)
+                                @if (!string.IsNullOrWhiteSpace(DisplayFormatters.FormatDuration(_mergedPdfOutput.DurationMs)))
+                                {
+                                    <span> · @DisplayFormatters.FormatDuration(_mergedPdfOutput.DurationMs)</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="jc-confirm-actions">
+                            <button type="button" class="jc-btn-primary jc-btn-sm" @onclick="DownloadMergedPdfAsync">
+                                Download PDF
+                            </button>
+                            <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissMergedPdfAsync">
+                                Dismiss
+                            </button>
+                        </div>
+                    </div>
+                }
             </div>
         }
 
         <div class="jc-workbench" id="jc-workspace-panel" role="tabpanel" aria-labelledby="@($"jc-tab-{_activeCategory.Id}")">
-            <div class="jc-min-w-0" style="display: flex; flex-direction: column; gap: 14px;">
+            <div class="jc-workbench-stage jc-min-w-0">
                 <FileDropZone Category="_activeCategory"
                               Limits="_limits"
                               IsBusy="IsBusy"
@@ -232,34 +244,45 @@
                                 HasPdfToImages="HasPdfToImages"
                                 HasDocumentImages="HasDocumentImages"
                                 SavedDefaultsNotice="@_savedDefaultsNotice"
+                                HasPreferredTarget="@(_preferredTarget is not null)"
+                                RetryFileName="@_retryFileName"
+                                TotalCount="_queue.Count"
+                                ReadyCount="ReadyCount"
+                                ConvertingCount="ConvertingCount"
+                                CompletedCount="CompletedCount"
+                                FailedCount="FailedCount"
+                                CancelledCount="CancelledCount"
+                                TotalCompletedOutputsCount="TotalCompletedOutputsCount"
+                                TotalSourceBytes="TotalSourceBytes"
+                                CompletedSourceBytes="CompletedSourceBytes"
+                                CompletedOutputBytes="CompletedOutputBytes"
+                                TotalCompletedDurationMs="TotalCompletedDurationMs"
+                                IsInspecting="_isInspecting"
+                                InspectingIndex="_inspectingIndex"
+                                InspectingTotal="_inspectingTotal"
+                                IsPackagingZip="_isPackagingZip"
+                                ConvertingIndex="_convertingIndex"
+                                ConvertingTotal="_convertingTotal"
+                                CanConvertAll="CanConvertAll"
+                                CanMergeImagesToPdf="CanMergeImagesToPdf"
+                                MergeableImageCount="MergeableImageItems.Count"
+                                SingleCompletedOutputFileName="@SingleCompletedOutputFileName"
+                                FirstFailedItemSummary="@FirstFailedItemSummary"
+                                HistoryWarningSummary="@HistoryWarningSummary"
                                 OnTargetSelected="HandleGlobalTargetSelected"
                                 OnApplyToAllCompatible="ApplyGlobalTargetToAllCompatible"
                                 OnOptimizeInPlaceSelected="HandleOptimizeSingleInPlace"
                                 OnOptionsChanged="HandleOptionsChanged"
                                 OnSaveAsDefault="SaveOptionsAsDefaultAsync"
                                 OnResetOptions="ResetOptionsToDefaults"
-                                OnSheetChanged="HandleSourceSheetChangedAsync" />
+                                OnSheetChanged="HandleSourceSheetChangedAsync"
+                                OnConvertAll="ConvertAllAsync"
+                                OnCancelBatch="CancelBatch"
+                                OnDownloadSingleCompleted="DownloadPrimarySingleCompletedAsync"
+                                OnDownloadAllZip="DownloadAllZipAsync"
+                                OnMergeImagesToPdf="MergeImagesToPdfAsync"
+                                OnClearRequested="RequestClearQueueAsync" />
         </div>
-
-        <BatchSummaryBar TotalCount="_queue.Count"
-                         ReadyCount="ReadyCount"
-                         ConvertingCount="ConvertingCount"
-                         CompletedCount="CompletedCount"
-                         FailedCount="FailedCount"
-                         CancelledCount="CancelledCount"
-                         TotalCompletedOutputsCount="TotalCompletedOutputsCount"
-                         TotalSourceBytes="TotalSourceBytes"
-                         CompletedOutputBytes="CompletedOutputBytes"
-                         IsBusy="IsBusy"
-                         IsPackagingZip="_isPackagingZip"
-                         CanConvertAll="CanConvertAll"
-                         CanMergeImagesToPdf="CanMergeImagesToPdf"
-                         MergeableImageCount="MergeableImageItems.Count"
-                         OnConvertAll="ConvertAllAsync"
-                         OnCancelBatch="CancelBatch"
-                         OnDownloadAllZip="DownloadAllZipAsync"
-                         OnMergeImagesToPdf="MergeImagesToPdfAsync"
-                         OnClearQueue="RequestClearQueueAsync" />
     }
 </section>
 
@@ -297,6 +320,8 @@
     private int _inspectingIndex;
     private int _inspectingTotal;
     private bool _isBatchConverting;
+    private int _convertingIndex;
+    private int _convertingTotal;
     private bool _isPackagingZip;
     private CancellationTokenSource? _batchCts;
     private bool _disposed;
@@ -314,6 +339,26 @@
     private long TotalSourceBytes => _queue.Sum(i => i.SizeBytes);
     private long CompletedSourceBytes => _queue.Where(i => i.Status == QueueItemStatus.Completed).Sum(i => i.SizeBytes);
     private long CompletedOutputBytes => _queue.Where(i => i.Status == QueueItemStatus.Completed).Sum(i => i.TotalOutputBytes);
+    private double TotalCompletedDurationMs => _queue
+        .Where(i => i.Status == QueueItemStatus.Completed && i.Output is { DurationMs: > 0 })
+        .Sum(i => i.Output!.DurationMs);
+
+    private string? SingleCompletedOutputFileName => _queue
+        .FirstOrDefault(i => i.Status == QueueItemStatus.Completed && i.Output is not null)
+        ?.Output?.FileName;
+
+    private string? FirstFailedItemSummary
+    {
+        get
+        {
+            var first = _queue.FirstOrDefault(i => i.Status == QueueItemStatus.Failed && !string.IsNullOrWhiteSpace(i.ErrorMessage));
+            return first is null ? null : $"{first.FileName}: {first.ErrorMessage}";
+        }
+    }
+
+    private string? HistoryWarningSummary => _queue
+        .Select(i => i.HistoryWarning)
+        .FirstOrDefault(w => !string.IsNullOrWhiteSpace(w));
 
     private SizeDelta? CompletedDelta => CompletedCount > 0
         ? DisplayFormatters.ComputeSizeDelta(CompletedSourceBytes, CompletedOutputBytes)
@@ -511,7 +556,7 @@
 
             await TryApplyRetryFragmentAsync();
 
-            _selectedTarget = SelectInitialGlobalTarget();
+            _selectedTarget = _preferredTarget;
             _initialized = true;
         }
         catch (Exception ex)
@@ -1022,6 +1067,8 @@
         CancelPendingPrompts();
 
         _isBatchConverting = true;
+        _convertingIndex = 0;
+        _convertingTotal = itemsToRun.Count;
         _batchCts?.Cancel();
         _batchCts?.Dispose();
         _batchCts = new CancellationTokenSource();
@@ -1029,8 +1076,9 @@
 
         try
         {
-            foreach (var item in itemsToRun)
+            for (var i = 0; i < itemsToRun.Count; i++)
             {
+                var item = itemsToRun[i];
                 if (batchToken.IsCancellationRequested || _disposed)
                 {
                     if (item.Status == QueueItemStatus.Queued)
@@ -1041,12 +1089,16 @@
                     continue;
                 }
 
+                _convertingIndex = i + 1;
+                StateHasChanged();
                 await ExecuteConversionForItemAsync(item, batchToken);
             }
         }
         finally
         {
             _isBatchConverting = false;
+            _convertingIndex = 0;
+            _convertingTotal = 0;
             _batchCts?.Dispose();
             _batchCts = null;
             StateHasChanged();
@@ -1206,6 +1258,15 @@
         {
             _bannerError = result.Error?.Message ?? "Could not start file download.";
             _bannerErrorHint = result.Error?.Hint;
+        }
+    }
+
+    private async Task DownloadPrimarySingleCompletedAsync()
+    {
+        var completed = _queue.FirstOrDefault(i => i.Status == QueueItemStatus.Completed && i.Output is not null);
+        if (completed is not null)
+        {
+            await DownloadItemAsync(completed.Id);
         }
     }
 
@@ -1645,9 +1706,10 @@
         _pendingClearConfirm = false;
         _pendingCategorySwitchId = null;
         _savedDefaultsNotice = null;
+        _preferredTarget = null;
         DismissBanners();
         _options.Reset(_defaults, null);
-        _selectedTarget = SelectInitialGlobalTarget();
+        _selectedTarget = null;
     }
 
     private async Task RequestCategorySwitchAsync(string categoryId)
@@ -1705,7 +1767,7 @@
             _preferredTarget = null;
         }
 
-        _selectedTarget = SelectInitialGlobalTarget();
+        _selectedTarget = _preferredTarget;
     }
 
     private async Task HandleCategoryTabsKeyDown(KeyboardEventArgs args)

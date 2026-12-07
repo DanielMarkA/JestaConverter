@@ -7,6 +7,11 @@ namespace JestaConverter.Client.Services;
 /// </summary>
 public interface IBrowserHistoryService
 {
+    /// <summary>
+    /// Raised whenever local conversion history entries are added, removed, or cleared.
+    /// </summary>
+    event Action? Changed;
+
     Task<ClientServiceResult<IReadOnlyList<ClientHistoryEntry>>> ListAsync(
         CancellationToken cancellationToken = default);
 

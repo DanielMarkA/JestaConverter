@@ -1,4 +1,5 @@
 @page "/settings"
+@layout WorkbenchLayout
 @using System.ComponentModel.DataAnnotations
 @inject IAppSettingsService AppSettingsService
 @inject IBrowserHistoryService HistoryService
@@ -9,14 +10,19 @@
     <meta name="description" content="Configure JestaConverter appearance, default conversion options, and local browser storage." />
 </HeadContent>
 
-<section class="jc-settings-wrap" aria-labelledby="jc-settings-title">
-    <header class="jc-settings-header">
-        <div>
-            <h1 id="jc-settings-title" class="jc-prose-title">Settings</h1>
-            <p class="jc-prose-meta">Preferences and conversion defaults are stored locally in this browser.</p>
+<section class="jc-page" aria-labelledby="jc-settings-title">
+    <header class="jc-page-header">
+        <div class="jc-min-w-0">
+            <h1 id="jc-settings-title" class="jc-page-title">Settings</h1>
+            <p class="jc-page-subtitle">Preferences and conversion defaults are stored locally in this browser.</p>
         </div>
-        <NavLink href="/converter" class="jc-btn-secondary jc-btn-sm">Back to Converter</NavLink>
+        <div class="jc-header-pills">
+            <NavLink href="/converter" class="jc-btn-secondary jc-btn-sm">Back to Converter</NavLink>
+        </div>
     </header>
+
+    <div class="jc-content">
+        <div class="jc-settings-wrap">
 
     @if (!string.IsNullOrWhiteSpace(_noticeMessage))
     {
@@ -288,6 +294,8 @@
             </button>
         </div>
     </section>
+        </div>
+    </div>
 </section>
 
 @code {

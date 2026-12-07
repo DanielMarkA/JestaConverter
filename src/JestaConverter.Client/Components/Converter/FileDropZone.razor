@@ -1,7 +1,7 @@
 @inject IBrowserConversionService ConversionService
 @implements IAsyncDisposable
 
-<div class="jc-light-table jc-light-table-queue">
+<div class="jc-light-table jc-light-table-queue @(HasQueuedFiles ? string.Empty : "jc-light-table-idle")">
     <div class="jc-well-header">
         <div class="jc-converter-title-group">
             <h2 class="jc-well-title">@HeaderTitle</h2>

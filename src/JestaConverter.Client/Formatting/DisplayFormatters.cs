@@ -111,9 +111,43 @@ public static class DisplayFormatters
 
         return new SizeDelta("Same size", "jc-size-delta-same");
     }
+
+    /// <summary>
+    /// Computes byte-delta meter fill percentage, direction flags, and descriptive detail text for the inspector footer.
+    /// </summary>
+    public static InspectorMeterInfo? ComputeInspectorMeter(long? sourceBytes, long? outputBytes)
+    {
+        if (sourceBytes is null or <= 0 || outputBytes is null or < 0)
+        {
+            return null;
+        }
+
+        long diff = outputBytes.Value - sourceBytes.Value;
+        int pct = (int)Math.Round((Math.Abs(diff) / (double)sourceBytes.Value) * 100.0);
+        bool isReduction = diff < 0;
+        bool isIncrease = diff > 0;
+        int barPercent = Math.Clamp((int)Math.Round((outputBytes.Value / (double)sourceBytes.Value) * 100.0), 4, 100);
+
+        string detailText = isReduction
+            ? $"Saved {FormatBytes(Math.Abs(diff))} (-{pct}%)"
+            : isIncrease
+                ? $"Larger by {FormatBytes(diff)} (+{pct}%)"
+                : "Output matches source size";
+
+        return new InspectorMeterInfo(barPercent, isReduction, isIncrease, detailText);
+    }
 }
 
 /// <summary>
 /// Represents a formatted size comparison label and its associated CSS modifier class.
 /// </summary>
 public sealed record SizeDelta(string Label, string CssClass);
+
+/// <summary>
+/// Represents byte-delta meter progress and descriptive text for the converter inspector.
+/// </summary>
+public sealed record InspectorMeterInfo(
+    int BarPercent,
+    bool IsReduction,
+    bool IsIncrease,
+    string DetailText);

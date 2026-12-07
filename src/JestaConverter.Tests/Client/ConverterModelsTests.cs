@@ -1,3 +1,4 @@
+using JestaConverter.Client.Formatting;
 using JestaConverter.Client.Models;
 using JestaConverter.Core.Enums;
 
@@ -164,5 +165,25 @@ public class ConverterModelsTests
         Assert.Equal(QueueItemStatus.Queued, item.Status);
         Assert.Null(item.Output);
         Assert.Equal(0, item.OutputCount);
+    }
+
+    [Fact]
+    public void DisplayFormatters_ComputeInspectorMeter_HandlesReductionAndIncrease()
+    {
+        var reduced = DisplayFormatters.ComputeInspectorMeter(1000, 400);
+        Assert.NotNull(reduced);
+        Assert.True(reduced!.IsReduction);
+        Assert.False(reduced.IsIncrease);
+        Assert.Equal(40, reduced.BarPercent);
+        Assert.Contains("-60%", reduced.DetailText, StringComparison.Ordinal);
+
+        var larger = DisplayFormatters.ComputeInspectorMeter(1000, 1500);
+        Assert.NotNull(larger);
+        Assert.False(larger!.IsReduction);
+        Assert.True(larger.IsIncrease);
+        Assert.Equal(100, larger.BarPercent);
+        Assert.Contains("+50%", larger.DetailText, StringComparison.Ordinal);
+
+        Assert.Null(DisplayFormatters.ComputeInspectorMeter(0, 100));
     }
 }

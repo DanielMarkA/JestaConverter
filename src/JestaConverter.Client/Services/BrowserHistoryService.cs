@@ -10,6 +10,8 @@ public sealed class BrowserHistoryService : IBrowserHistoryService
 {
     private readonly BlazorBridgeClient _bridge;
 
+    public event Action? Changed;
+
     public BrowserHistoryService(BlazorBridgeClient bridge)
     {
         _bridge = bridge ?? throw new ArgumentNullException(nameof(bridge));
@@ -95,28 +97,46 @@ public sealed class BrowserHistoryService : IBrowserHistoryService
             return ClientServiceResult<ClientHistoryEntry>.Failure(result.Error!);
         }
 
-        return ClientServiceResult<ClientHistoryEntry>.Success(JsContractMapper.ToHistoryEntry(result.Value));
+        var entry = JsContractMapper.ToHistoryEntry(result.Value);
+        Changed?.Invoke();
+        return ClientServiceResult<ClientHistoryEntry>.Success(entry);
     }
 
-    public Task<ClientServiceResult<int>> DeleteAsync(
+    public async Task<ClientServiceResult<int>> DeleteAsync(
         string entryId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
-        return _bridge.InvokeEnvelopeAsync<int>(
+        var result = await _bridge.InvokeEnvelopeAsync<int>(
             "deleteHistoryEntry",
             cancellationToken,
             ConversionErrorCode.StorageUnavailable,
             "Could not remove history entry.",
             entryId);
+
+        if (result.IsSuccess)
+        {
+            Changed?.Invoke();
+        }
+
+        return result;
     }
 
-    public Task<ClientServiceResult> ClearAsync(CancellationToken cancellationToken = default) =>
-        _bridge.InvokeVoidEnvelopeAsync(
+    public async Task<ClientServiceResult> ClearAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await _bridge.InvokeVoidEnvelopeAsync(
             "clearHistory",
             cancellationToken,
             ConversionErrorCode.StorageUnavailable,
             "Could not clear local history.");
+
+        if (result.IsSuccess)
+        {
+            Changed?.Invoke();
+        }
+
+        return result;
+    }
 
     public Task<ClientServiceResult<bool>> DownloadOutputAsync(
         string entryId,

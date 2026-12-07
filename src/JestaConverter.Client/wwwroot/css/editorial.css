@@ -9,6 +9,10 @@
     display: none !important;
 }
 
+h1[tabindex="-1"]:focus:not(:focus-visible) {
+    outline: none;
+}
+
 .jc-ed-shell {
     min-height: 100vh;
     display: flex;
