@@ -58,10 +58,10 @@ export function createConverterQueue(render, resetPicker) {
         var nextQueueId = 1;
 
         var state = {
-            category: "image", // "image" | "spreadsheet" | "document" | "audio"
+            category: "image",
             preferredTarget: null,
             retryFileName: null,
-            queue: [], // image, spreadsheet, document, or audio items
+            queue: [],
             compatibleTargets: [],
             selectedTarget: null,
             utilities: {
@@ -83,19 +83,6 @@ export function createConverterQueue(render, resetPicker) {
                 pageSize: "a4",
                 pdfScale: 2
             },
-            audioOptions: {
-                bitrateKbps: 192,
-                sampleRate: ""
-            },
-            videoOptions: {
-                crf: 24,
-                maxHeight: "",
-                muteAudio: false,
-                gifFps: 12,
-                gifWidth: 480
-            },
-            mediaProgress: null,
-            mediaEngineStatus: "idle",
             isValidating: false,
             validatingIndex: 0,
             validatingTotal: 0,
@@ -132,18 +119,6 @@ export function createConverterQueue(render, resetPicker) {
 
         function isDocumentCategory() {
             return state.category === "document";
-        }
-
-        function isAudioCategory() {
-            return state.category === "audio";
-        }
-
-        function isVideoCategory() {
-            return state.category === "video";
-        }
-
-        function isMediaCategory() {
-            return state.category === "audio" || state.category === "video";
         }
 
         function isAllStagedDocImages() {
@@ -214,15 +189,9 @@ export function createConverterQueue(render, resetPicker) {
             }
             var ext = fileName.slice(dot).toLowerCase();
             // Respect the user's currently selected workbench when it already accepts this extension
-            // (for example, PNG/JPEG scans dropped onto Documents or MP4 dropped onto Audio).
+            // (for example, PNG/JPEG scans dropped onto Documents).
             if (EXT_SETS_BY_CATEGORY[state.category] && EXT_SETS_BY_CATEGORY[state.category][ext]) {
                 return state.category;
-            }
-            if (EXT_SETS_BY_CATEGORY.video && EXT_SETS_BY_CATEGORY.video[ext]) {
-                return "video";
-            }
-            if (EXT_SETS_BY_CATEGORY.audio && EXT_SETS_BY_CATEGORY.audio[ext]) {
-                return "audio";
             }
             if (EXT_SETS_BY_CATEGORY.spreadsheet && EXT_SETS_BY_CATEGORY.spreadsheet[ext]) {
                 return "spreadsheet";
@@ -427,14 +396,6 @@ export function createConverterQueue(render, resetPicker) {
             state.spreadsheetOptions.outputSheetName = "";
             state.documentOptions.pageSize = (single && (single.format.id === "png" || single.format.id === "jpeg")) ? "fit" : "a4";
             state.documentOptions.pdfScale = 2;
-            state.audioOptions.bitrateKbps = 192;
-            state.audioOptions.sampleRate = "";
-            state.videoOptions.crf = 24;
-            state.videoOptions.maxHeight = "";
-            state.videoOptions.muteAudio = false;
-            state.videoOptions.gifFps = 12;
-            state.videoOptions.gifWidth = 480;
-            state.mediaProgress = null;
         }
 
         function saveImageDefaults() {
@@ -450,7 +411,7 @@ export function createConverterQueue(render, resetPicker) {
         }
 
         function shouldIncludeSourceFormat() {
-            if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
+            if (isSpreadsheetCategory() || isDocumentCategory()) {
                 return isBatchMode();
             }
             return Boolean(
@@ -532,7 +493,7 @@ export function createConverterQueue(render, resetPicker) {
         }
 
         function getResizeValidationError() {
-            if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
+            if (isSpreadsheetCategory() || isDocumentCategory() || !state.utilities.resizeEnabled || !hasStagedFiles()) {
                 return null;
             }
             var rawW = String(state.utilities.resizeWidth || "").trim();
@@ -595,14 +556,14 @@ export function createConverterQueue(render, resetPicker) {
         }
 
         function hasActiveTransformForItem(item, target) {
-            if (!item || !target || isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
+            if (!item || !target || isSpreadsheetCategory() || isDocumentCategory()) {
                 return false;
             }
             return isLossyFormat(target) || hasResizeChangeForItem(item) || state.utilities.stripMetadata;
         }
 
         function hasCustomUtilities() {
-            if (isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory()) {
+            if (isSpreadsheetCategory() || isDocumentCategory()) {
                 return false;
             }
             var defaults = readWorkbenchDefaults();
@@ -613,25 +574,6 @@ export function createConverterQueue(render, resetPicker) {
         }
 
         function buildConvertOptionsForItem(item, target) {
-            if (isVideoCategory()) {
-                var vidOpts = {
-                    crf: state.videoOptions.crf,
-                    muteAudio: state.videoOptions.muteAudio,
-                    gifFps: state.videoOptions.gifFps,
-                    gifWidth: state.videoOptions.gifWidth
-                };
-                if (state.videoOptions.maxHeight) {
-                    vidOpts.maxHeight = Number(state.videoOptions.maxHeight);
-                }
-                return vidOpts;
-            }
-            if (isAudioCategory()) {
-                var audioOpts = { bitrateKbps: state.audioOptions.bitrateKbps };
-                if (state.audioOptions.sampleRate) {
-                    audioOpts.sampleRate = Number(state.audioOptions.sampleRate);
-                }
-                return audioOpts;
-            }
             if (isDocumentCategory()) {
                 return {
                     pageSize: state.documentOptions.pageSize,
@@ -701,84 +643,6 @@ export function createConverterQueue(render, resetPicker) {
             }
 
             var engine = window.JestaConverterEngine;
-
-            if (isVideoCategory()) {
-                if (!engine || typeof engine.inspect !== "function") {
-                    return Promise.reject({
-                        userMessage: "Local media engine is unavailable.",
-                        userHint: "Reload the page and try again."
-                    });
-                }
-                return engine.inspect(file, signal, "video").then(function (info) {
-                    var detected = info && info.formatId ? findSourceFormatById("video", info.formatId) : null;
-                    if (!detected) {
-                        throw {
-                            userMessage: "Unsupported or unrecognized video format.",
-                            userHint: "Choose a valid MP4, WebM, MKV, or MOV video file."
-                        };
-                    }
-                    return {
-                        id: "q-" + (nextQueueId++),
-                        file: file,
-                        name: file.name,
-                        size: file.size,
-                        format: detected,
-                        mediaKind: "video",
-                        mediaDurationSec: null,
-                        width: null,
-                        height: null,
-                        previewUrl: URL.createObjectURL(file),
-                        status: "ready",
-                        outputBlob: null,
-                        outputUrl: null,
-                        outputFileName: null,
-                        outputSizeBytes: null,
-                        outputWidth: null,
-                        outputHeight: null,
-                        durationMs: null,
-                        errorMessage: null
-                    };
-                });
-            }
-
-            if (isAudioCategory()) {
-                if (!engine || typeof engine.inspect !== "function") {
-                    return Promise.reject({
-                        userMessage: "Local media engine is unavailable.",
-                        userHint: "Reload the page and try again."
-                    });
-                }
-                return engine.inspect(file, signal, "audio").then(function (info) {
-                    var detected = info && info.formatId ? findSourceFormatById("audio", info.formatId) : null;
-                    if (!detected) {
-                        throw {
-                            userMessage: "Unsupported or unrecognized audio/video format.",
-                            userHint: "Choose a valid MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MKV, or MOV file."
-                        };
-                    }
-                    return {
-                        id: "q-" + (nextQueueId++),
-                        file: file,
-                        name: file.name,
-                        size: file.size,
-                        format: detected,
-                        mediaKind: detected.kind,
-                        mediaDurationSec: null,
-                        width: null,
-                        height: null,
-                        previewUrl: URL.createObjectURL(file),
-                        status: "ready",
-                        outputBlob: null,
-                        outputUrl: null,
-                        outputFileName: null,
-                        outputSizeBytes: null,
-                        outputWidth: null,
-                        outputHeight: null,
-                        durationMs: null,
-                        errorMessage: null
-                    };
-                });
-            }
 
             if (isDocumentCategory()) {
                 if (!engine || typeof engine.inspect !== "function") {
@@ -1320,9 +1184,6 @@ export function createConverterQueue(render, resetPicker) {
             getCategoryConfig,
             isSpreadsheetCategory,
             isDocumentCategory,
-            isAudioCategory,
-            isVideoCategory,
-            isMediaCategory,
             isAllStagedDocImages,
             findFormatById,
             findFormatAcrossAllCategories,

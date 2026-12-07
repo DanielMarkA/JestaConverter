@@ -153,8 +153,6 @@ export function createFormatPicker(queue, renderApp) {
             if (cfg.id === "document") {
                 if (format.id === "png") return "Page PNG";
                 if (format.id === "jpeg") return "Page JPG";
-            } else if (cfg.id === "video" && format.id === "gif") {
-                return "Animated";
             }
             if (COMPACT_FORMAT_DESCS[format.id]) {
                 return COMPACT_FORMAT_DESCS[format.id];

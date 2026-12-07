@@ -4,8 +4,7 @@
     var WORKER_URLS = {
         image: "/js/converter.worker.js",
         spreadsheet: "/js/spreadsheet.worker.js",
-        document: "/js/document.worker.js",
-        media: "/js/media.worker.js"
+        document: "/js/document.worker.js"
     };
     var PDFJS_MODULE_URL = "/js/vendor/pdf.min.mjs";
     var PDFJS_WORKER_URL = "/js/vendor/pdf.worker.min.mjs";
@@ -13,8 +12,6 @@
     var limits = globalThis.jestaBrowserContracts.limits;
     var pdfJsModulePromise = null;
     var DEFAULT_TIMEOUT_MS = 60000; // 60 s mirroring Phase 5 ConversionTimeout
-    var MEDIA_TIMEOUT_MS = 180000; // 180 s for local FFmpeg audio transcoding
-    var VIDEO_TIMEOUT_MS = 300000; // 300 s for local FFmpeg video transcoding
 
     var { createWorkerChannel, createAbortError, createTimeoutError } = window.JestaWorkerTransport;
 
@@ -43,14 +40,10 @@
     var channels = {
         image: createWorkerChannel(WORKER_URLS.image, window.jestaOfflineReady),
         spreadsheet: createWorkerChannel(WORKER_URLS.spreadsheet),
-        document: createWorkerChannel(WORKER_URLS.document),
-        media: createWorkerChannel(WORKER_URLS.media, window.jestaOfflineReady)
+        document: createWorkerChannel(WORKER_URLS.document)
     };
 
     function getChannel(category) {
-        if (category === "audio" || category === "video") {
-            return channels.media;
-        }
         return channels[category] || channels.image;
     }
 
@@ -82,15 +75,12 @@
         });
     }
 
-    function convert(stagedFile, targetFormat, signal, options, category, onProgress) {
+    function convert(stagedFile, targetFormat, signal, options, category) {
         if (signal && signal.aborted) {
             return Promise.reject(createAbortError());
         }
 
         var channel = getChannel(category);
-        var timeoutMs = category === "video"
-            ? VIDEO_TIMEOUT_MS
-            : (category === "audio" ? MEDIA_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
         return readFileBuffer(stagedFile.file).then(function (buffer) {
             if (signal && signal.aborted) {
                 throw createAbortError();
@@ -101,13 +91,11 @@
                     bytes: buffer,
                     fileName: stagedFile.name || "",
                     targetFormatId: targetFormat.id,
-                    mediaMode: category,
                     options: options || null
                 },
                 [buffer],
                 signal,
-                timeoutMs,
-                onProgress
+                DEFAULT_TIMEOUT_MS
             );
         }).then(function (result) {
             var blob = new Blob([result.bytes], { type: result.mimeType || targetFormat.mimeType });

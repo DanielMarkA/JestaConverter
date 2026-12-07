@@ -35,19 +35,6 @@ export function createOptionsPanel(queue, renderApp) {
         docPageSize: document.getElementById("jc-doc-page-size"),
         pdfScaleGroup: document.getElementById("jc-pdf-scale-group"),
         pdfScale: document.getElementById("jc-pdf-scale"),
-        audioOptions: document.getElementById("jc-audio-options"),
-        audioBitrateGroup: document.getElementById("jc-audio-bitrate-group"),
-        audioBitrateNote: document.getElementById("jc-audio-bitrate-note"),
-        audioBitrate: document.getElementById("jc-audio-bitrate"),
-        audioSampleRate: document.getElementById("jc-audio-samplerate"),
-        videoOptions: document.getElementById("jc-video-options"),
-        videoEncodeGroup: document.getElementById("jc-video-encode-group"),
-        videoCrf: document.getElementById("jc-video-crf"),
-        videoResolution: document.getElementById("jc-video-resolution"),
-        videoMute: document.getElementById("jc-video-mute"),
-        videoGifGroup: document.getElementById("jc-video-gif-group"),
-        gifFps: document.getElementById("jc-gif-fps"),
-        gifWidth: document.getElementById("jc-gif-width")
     };
 
     const {
@@ -56,9 +43,6 @@ export function createOptionsPanel(queue, renderApp) {
         state,
         isSpreadsheetCategory,
         isDocumentCategory,
-        isAudioCategory,
-        isVideoCategory,
-        isMediaCategory,
         isBatchMode,
         getSingleItem,
         hasStagedFiles,
@@ -83,7 +67,7 @@ export function createOptionsPanel(queue, renderApp) {
         const batch = isBatchMode();
         const busy = isBusy();
 
-        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory() || isMediaCategory();
+        els.utilitiesSection.hidden = !staged || isSpreadsheetCategory() || isDocumentCategory();
         if (els.utilitiesSection.hidden) {
             return;
         }
@@ -289,82 +273,6 @@ export function createOptionsPanel(queue, renderApp) {
         }
     }
 
-    function renderAudioOptions() {
-        if (!els.audioOptions) {
-            return;
-        }
-        const staged = hasStagedFiles();
-        const busy = isBusy();
-
-        if (!staged || !isAudioCategory() || !state.selectedTarget) {
-            els.audioOptions.hidden = true;
-            return;
-        }
-
-        els.audioOptions.hidden = false;
-        const isLossyAudio = Boolean(state.selectedTarget && state.selectedTarget.lossy);
-        if (els.audioBitrateGroup && els.audioBitrate) {
-            els.audioBitrateGroup.hidden = !isLossyAudio;
-            if (isLossyAudio) {
-                els.audioBitrate.value = String(state.audioOptions.bitrateKbps);
-                els.audioBitrate.disabled = busy;
-            }
-        }
-        if (els.audioBitrateNote) {
-            els.audioBitrateNote.hidden = isLossyAudio || !state.selectedTarget;
-        }
-        if (els.audioSampleRate) {
-            els.audioSampleRate.value = state.audioOptions.sampleRate || "";
-            els.audioSampleRate.disabled = busy;
-        }
-    }
-
-    function renderVideoOptions() {
-        if (!els.videoOptions) {
-            return;
-        }
-        const staged = hasStagedFiles();
-        const busy = isBusy();
-
-        if (!staged || !isVideoCategory() || !state.selectedTarget) {
-            els.videoOptions.hidden = true;
-            return;
-        }
-
-        els.videoOptions.hidden = false;
-        const isGifTarget = state.selectedTarget.id === "gif";
-        if (els.videoEncodeGroup) {
-            els.videoEncodeGroup.hidden = isGifTarget;
-            if (!isGifTarget) {
-                if (els.videoCrf) {
-                    els.videoCrf.value = String(state.videoOptions.crf);
-                    els.videoCrf.disabled = busy;
-                }
-                if (els.videoResolution) {
-                    els.videoResolution.value = state.videoOptions.maxHeight || "";
-                    els.videoResolution.disabled = busy;
-                }
-                if (els.videoMute) {
-                    els.videoMute.checked = state.videoOptions.muteAudio;
-                    els.videoMute.disabled = busy;
-                }
-            }
-        }
-        if (els.videoGifGroup) {
-            els.videoGifGroup.hidden = !isGifTarget;
-            if (isGifTarget) {
-                if (els.gifFps) {
-                    els.gifFps.value = String(state.videoOptions.gifFps);
-                    els.gifFps.disabled = busy;
-                }
-                if (els.gifWidth) {
-                    els.gifWidth.value = String(state.videoOptions.gifWidth);
-                    els.gifWidth.disabled = busy;
-                }
-            }
-        }
-    }
-
     function countActiveOptions(hasVisibleOptions) {
         if (!hasVisibleOptions) {
             return 0;
@@ -385,19 +293,6 @@ export function createOptionsPanel(queue, renderApp) {
         } else if (els.documentOptions && !els.documentOptions.hidden) {
             if (els.docPageSizeGroup && !els.docPageSizeGroup.hidden && state.documentOptions.pageSize !== "a4") count++;
             if (els.pdfScaleGroup && !els.pdfScaleGroup.hidden && Number(state.documentOptions.pdfScale) !== 2) count++;
-        } else if (els.audioOptions && !els.audioOptions.hidden) {
-            if (els.audioBitrateGroup && !els.audioBitrateGroup.hidden && Number(state.audioOptions.bitrateKbps) !== 192) count++;
-            if (state.audioOptions.sampleRate) count++;
-        } else if (els.videoOptions && !els.videoOptions.hidden) {
-            if (els.videoEncodeGroup && !els.videoEncodeGroup.hidden) {
-                if (Number(state.videoOptions.crf) !== 24) count++;
-                if (state.videoOptions.maxHeight) count++;
-                if (state.videoOptions.muteAudio) count++;
-            }
-            if (els.videoGifGroup && !els.videoGifGroup.hidden) {
-                if (Number(state.videoOptions.gifFps) !== 12) count++;
-                if (Number(state.videoOptions.gifWidth) !== 480) count++;
-            }
         }
         return count;
     }
@@ -406,9 +301,7 @@ export function createOptionsPanel(queue, renderApp) {
         const sections = [
             els.utilitiesSection,
             els.spreadsheetOptions,
-            els.documentOptions,
-            els.audioOptions,
-            els.videoOptions
+            els.documentOptions
         ];
         const hasVisibleOptions = sections.some((section) => Boolean(section) && !section.hidden);
         if (els.optionsTargetBar && els.optionsTargetPill) {
@@ -426,8 +319,6 @@ export function createOptionsPanel(queue, renderApp) {
         renderUtilities();
         renderSpreadsheetOptions();
         renderDocumentOptions();
-        renderAudioOptions();
-        renderVideoOptions();
         return renderOptionsEmptyState();
     }
 
@@ -584,73 +475,6 @@ export function createOptionsPanel(queue, renderApp) {
                     els.imageDefaultsStatus.textContent = "";
                 }
                 syncTargetsForUtilities();
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.videoCrf) {
-            els.videoCrf.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                const val = parseInt(event.target.value, 10);
-                state.videoOptions.crf = isFinite(val) ? val : 24;
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.videoResolution) {
-            els.videoResolution.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                state.videoOptions.maxHeight = event.target.value || "";
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.videoMute) {
-            els.videoMute.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                state.videoOptions.muteAudio = Boolean(event.target.checked);
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.gifFps) {
-            els.gifFps.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                const val = parseInt(event.target.value, 10);
-                state.videoOptions.gifFps = isFinite(val) ? val : 12;
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.gifWidth) {
-            els.gifWidth.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                const val = parseInt(event.target.value, 10);
-                state.videoOptions.gifWidth = isFinite(val) ? val : 480;
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.audioBitrate) {
-            els.audioBitrate.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                const val = parseInt(event.target.value, 10);
-                state.audioOptions.bitrateKbps = isFinite(val) ? val : 192;
-                clearLastResultOnOptionChange();
-                renderApp();
-            });
-        }
-
-        if (els.audioSampleRate) {
-            els.audioSampleRate.addEventListener("change", (event) => {
-                if (isBusy()) return;
-                state.audioOptions.sampleRate = event.target.value || "";
                 clearLastResultOnOptionChange();
                 renderApp();
             });

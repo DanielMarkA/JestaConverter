@@ -18,27 +18,16 @@
 
     if (tilesEl) {
         tilesEl.innerHTML = caps.getCategories().map(function (cat) {
-            var metaText;
-            if (cat.id === "audio") {
-                var audioNames = cat.targetFormats.map(function (f) { return f.displayName; }).join(", ");
-                var hasVideoSource = cat.sourceFormats.some(function (f) {
-                    return cat.targetFormats.every(function (t) { return t.id !== f.id; });
-                });
-                metaText = hasVideoSource
-                    ? audioNames + " · From video"
-                    : audioNames;
-            } else {
-                var seen = {};
-                metaText = cat.sourceFormats.concat(cat.targetFormats).filter(function (f) {
-                    if (seen[f.id]) {
-                        return false;
-                    }
-                    seen[f.id] = true;
-                    return true;
-                }).map(function (f) {
-                    return f.displayName;
-                }).join(", ");
-            }
+            var seen = {};
+            var metaText = cat.sourceFormats.concat(cat.targetFormats).filter(function (f) {
+                if (seen[f.id]) {
+                    return false;
+                }
+                seen[f.id] = true;
+                return true;
+            }).map(function (f) {
+                return f.displayName;
+            }).join(", ");
 
             return (
                 '<a href="/converter?category=' + encodeURIComponent(cat.id) + '" class="jc-land-tile">' +

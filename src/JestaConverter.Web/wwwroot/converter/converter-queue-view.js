@@ -37,8 +37,6 @@ export function createQueueView(queue, orchestrator) {
         getCategoryConfig,
         isSpreadsheetCategory,
         isDocumentCategory,
-        isAudioCategory,
-        isVideoCategory,
         isBatchMode,
         getSingleItem,
         hasStagedFiles,
@@ -240,8 +238,6 @@ export function createQueueView(queue, orchestrator) {
         const cfg = getCategoryConfig();
         const isSheet = isSpreadsheetCategory();
         const isDoc = isDocumentCategory();
-        const isAudio = isAudioCategory();
-        const isVideo = isVideoCategory();
         const single = getSingleItem();
         const batch = isBatchMode();
         const staged = hasStagedFiles();
@@ -287,19 +283,19 @@ export function createQueueView(queue, orchestrator) {
 
         els.wellValidating.hidden = !state.isValidating;
         if (state.isValidating && els.validatingHeading && els.validatingSub) {
-            if (!isSheet && !isDoc && !isAudio && !isVideo && state.engineStatus === "loading") {
+            if (!isSheet && !isDoc && state.engineStatus === "loading") {
                 els.validatingHeading.textContent = "Preparing local engine…";
                 els.validatingSub.textContent = "Loading the WebAssembly image codec (cached locally after first load).";
             } else if (state.validatingTotal > 1) {
                 els.validatingHeading.textContent = "Inspecting " + cfg.singular + " " + state.validatingIndex + " of " + state.validatingTotal + "…";
-                els.validatingSub.textContent = (isSheet || isDoc || isAudio || isVideo)
+                els.validatingSub.textContent = (isSheet || isDoc)
                     ? "Verifying file signature and metadata locally."
                     : "Verifying file signatures and dimensions locally.";
             } else {
                 els.validatingHeading.textContent = "Inspecting file bytes…";
                 els.validatingSub.textContent = isSheet
                     ? "Checking file size and parsing spreadsheet structure locally."
-                    : (isDoc ? "Checking file signature and reading document locally." : ((isAudio || isVideo) ? "Checking media signature locally." : "Checking file size and verifying image signature locally."));
+                    : (isDoc ? "Checking file signature and reading document locally." : "Checking file size and verifying image signature locally.");
             }
         }
 
@@ -325,9 +321,7 @@ export function createQueueView(queue, orchestrator) {
                 : (state.retryFileName ? "Choose the original file to retry" : (touchOnly ? "Choose files to convert" : "Drag & drop files")));
 
         if (els.idleTypePill) {
-            const typeLabel = cfg.id === "audio"
-                ? "Audio"
-                : (cfg.singular ? cfg.singular.charAt(0).toUpperCase() + cfg.singular.slice(1) : cfg.label);
+            const typeLabel = cfg.singular ? cfg.singular.charAt(0).toUpperCase() + cfg.singular.slice(1) : cfg.label;
             els.idleTypePill.textContent = typeLabel;
         }
         if (els.idleLimitPill) {

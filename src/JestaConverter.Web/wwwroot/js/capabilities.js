@@ -51,47 +51,6 @@
         { id: "jpeg", displayName: "JPEG", extension: ".jpg", mimeType: "image/jpeg", detail: ".jpg · PDF pages as images", lossy: true }
     ];
 
-    var AUDIO_TARGET_FORMATS = [
-        { id: "mp3", displayName: "MP3", extension: ".mp3", mimeType: "audio/mpeg", detail: ".mp3 · Universal lossy", lossy: true },
-        { id: "wav", displayName: "WAV", extension: ".wav", mimeType: "audio/wav", detail: ".wav · Uncompressed PCM" },
-        { id: "ogg", displayName: "OGG", extension: ".ogg", mimeType: "audio/ogg", detail: ".ogg · Vorbis audio", lossy: true },
-        { id: "flac", displayName: "FLAC", extension: ".flac", mimeType: "audio/flac", detail: ".flac · Lossless" },
-        { id: "m4a", displayName: "M4A", extension: ".m4a", mimeType: "audio/mp4", detail: ".m4a · AAC audio", lossy: true }
-    ];
-
-    var AUDIO_SOURCE_FORMATS = AUDIO_TARGET_FORMATS.map(function (f) {
-        return { id: f.id, displayName: f.displayName, extension: f.extension, mimeType: f.mimeType, detail: f.detail, kind: "audio" };
-    }).concat([
-        { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", detail: ".mp4 · Extract audio", kind: "video" },
-        { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", detail: ".webm · Extract audio", kind: "video" },
-        { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", detail: ".mkv · Extract audio", kind: "video" },
-        { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", detail: ".mov · Extract audio", kind: "video" }
-    ]);
-
-    var AUDIO_COMPATIBLE_TARGETS = allExceptSelf(["mp3", "wav", "ogg", "flac", "m4a"]);
-    AUDIO_COMPATIBLE_TARGETS.mp4 = ["mp3", "wav", "ogg", "flac", "m4a"];
-    AUDIO_COMPATIBLE_TARGETS.webm = ["mp3", "wav", "ogg", "flac", "m4a"];
-    AUDIO_COMPATIBLE_TARGETS.mkv = ["mp3", "wav", "ogg", "flac", "m4a"];
-    AUDIO_COMPATIBLE_TARGETS.mov = ["mp3", "wav", "ogg", "flac", "m4a"];
-
-    var VIDEO_SOURCE_FORMATS = [
-        { id: "mp4", displayName: "MP4", extension: ".mp4", mimeType: "video/mp4", detail: ".mp4 · H.264 universal", kind: "video" },
-        { id: "webm", displayName: "WebM", extension: ".webm", mimeType: "video/webm", detail: ".webm · VP8 web video", kind: "video" },
-        { id: "mkv", displayName: "MKV", extension: ".mkv", mimeType: "video/x-matroska", detail: ".mkv · Matroska container", kind: "video" },
-        { id: "mov", displayName: "MOV", extension: ".mov", mimeType: "video/quicktime", detail: ".mov · QuickTime H.264", kind: "video" }
-    ];
-
-    var VIDEO_TARGET_FORMATS = VIDEO_SOURCE_FORMATS.concat([
-        { id: "gif", displayName: "GIF", extension: ".gif", mimeType: "image/gif", detail: ".gif · Animated clip" }
-    ]);
-
-    var VIDEO_COMPATIBLE_TARGETS = {
-        mp4: ["webm", "mkv", "mov", "gif"],
-        webm: ["mp4", "mkv", "mov", "gif"],
-        mkv: ["mp4", "webm", "mov", "gif"],
-        mov: ["mp4", "webm", "mkv", "gif"]
-    };
-
     var CATEGORIES = [
         {
             id: "image",
@@ -143,40 +102,6 @@
             targetFormats: DOCUMENT_TARGET_FORMATS,
             compatibleTargets: globalThis.jestaBrowserContracts.documentPairs,
             utilities: ["PDF to PNG/JPEG", "DOCX/MD to PDF", "Multi-page ZIP"]
-        },
-        {
-            id: "audio",
-            name: "Audio",
-            title: "Audio Converter",
-            tagline: "Transcode between MP3, WAV, OGG, FLAC, and M4A — or extract audio tracks from video files.",
-            engine: "FFmpeg WASM (lazy-loaded)",
-            sourceLabel: "Source audio or video",
-            singular: "audio file",
-            plural: "audio files",
-            maxFileSizeBytes: LIMITS.maxMediaFileSizeBytes,
-            maxFileSizeLabel: LIMITS.maxMediaFileSizeLabel,
-            accept: ".mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mkv,.mov,audio/*,video/mp4,video/webm,video/quicktime",
-            sourceFormats: AUDIO_SOURCE_FORMATS,
-            targetFormats: AUDIO_TARGET_FORMATS,
-            compatibleTargets: AUDIO_COMPATIBLE_TARGETS,
-            utilities: ["Bitrate control", "Extract from video", "Audio preview"]
-        },
-        {
-            id: "video",
-            name: "Video",
-            title: "Video Converter",
-            tagline: "Transcode MP4, WebM, MKV, and MOV containers or export animated GIF clips locally.",
-            engine: "FFmpeg WASM (lazy-loaded)",
-            sourceLabel: "Source video",
-            singular: "video",
-            plural: "videos",
-            maxFileSizeBytes: LIMITS.maxMediaFileSizeBytes,
-            maxFileSizeLabel: LIMITS.maxMediaFileSizeLabel,
-            accept: ".mp4,.webm,.mkv,.mov,video/mp4,video/webm,video/quicktime,video/x-matroska",
-            sourceFormats: VIDEO_SOURCE_FORMATS,
-            targetFormats: VIDEO_TARGET_FORMATS,
-            compatibleTargets: VIDEO_COMPATIBLE_TARGETS,
-            utilities: ["CRF quality", "Resolution cap", "Mute audio", "Animated GIF"]
         }
     ];
 

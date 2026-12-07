@@ -1,6 +1,6 @@
 /**
  * @typedef {{id: number, type: "inspect" | "convert", bytes: ArrayBuffer,
- *   fileName: string, targetFormatId?: string, options?: object, mediaMode?: "audio" | "video"}} FileRequest
+ *   fileName: string, targetFormatId?: string, options?: object}} FileRequest
  * @typedef {{id: number, ok: true, result: object} |
  *   {id: number, ok: false, error: {code: string, userMessage: string, userHint: string | null}}} WorkerResponse
  */

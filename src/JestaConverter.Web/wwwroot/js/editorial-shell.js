@@ -39,9 +39,7 @@
     var CATEGORIES = [
         { id: "image", label: "Images", hint: "PNG · WebP" },
         { id: "spreadsheet", label: "Spreadsheets", hint: "XLSX · CSV" },
-        { id: "document", label: "Documents", hint: "PDF · DOCX" },
-        { id: "audio", label: "Audio", hint: "MP3 · WAV" },
-        { id: "video", label: "Video", hint: "MP4 · GIF" }
+        { id: "document", label: "Documents", hint: "PDF · DOCX" }
     ];
 
     function currentTheme() {

@@ -32,7 +32,6 @@ export function createStatusView(queue, orchestrator) {
         state,
         getCategoryConfig,
         isDocumentCategory,
-        isMediaCategory,
         isAllStagedDocImages,
         isBatchMode,
         getSingleItem,
@@ -104,28 +103,14 @@ export function createStatusView(queue, orchestrator) {
             els.meterDetail.textContent = resizedPrefix + delta.detailText + (dur ? " · Converted in " + dur : "");
         } else if (state.isConverting) {
             els.meterDetail.hidden = false;
-            if (isMediaCategory() && state.mediaEngineStatus === "loading") {
-                els.meterFill.style.width = "0%";
-                els.meterDetail.textContent = "Loading local FFmpeg engine (~31 MB, cached offline after first load)…";
-            } else if (isMediaCategory() && typeof state.mediaProgress === "number" && state.mediaProgress > 0) {
-                els.meterFill.style.width = state.mediaProgress + "%";
-                els.meterFill.style.backgroundColor = "var(--jc-cobalt)";
-                els.meterDetail.textContent = (batch ? ("Transcoding " + state.convertingIndex + " of " + state.convertingTotal + " · ") : "Transcoding locally · ") + state.mediaProgress + "%";
-            } else {
-                els.meterFill.style.width = "0%";
-                els.meterDetail.textContent = batch
-                    ? "Converting " + state.convertingIndex + " of " + state.convertingTotal + " locally…"
-                    : "Encoding output file locally…";
-            }
+            els.meterFill.style.width = "0%";
+            els.meterDetail.textContent = batch
+                ? "Converting " + state.convertingIndex + " of " + state.convertingTotal + " locally…"
+                : "Encoding output file locally…";
         } else if (staged) {
             els.meterFill.style.width = "0%";
-            if (isMediaCategory() && state.mediaEngineStatus === "idle") {
-                els.meterDetail.hidden = false;
-                els.meterDetail.textContent = "First Audio/Video run downloads the ~31 MB local engine (cached offline afterward).";
-            } else {
-                els.meterDetail.hidden = true;
-                els.meterDetail.textContent = "";
-            }
+            els.meterDetail.hidden = true;
+            els.meterDetail.textContent = "";
         } else {
             els.meterFill.style.width = "0%";
             els.meterDetail.hidden = false;

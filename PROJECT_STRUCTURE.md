@@ -64,10 +64,8 @@ JestaConverter/
     │   │   └── TemporaryStorageLifecycleHostedService.cs
     │   ├── scripts/
     │   │   ├── sync-wasm.js
-    │   │   ├── verify-audio-matrix.mjs
     │   │   ├── verify-document-matrix.mjs
     │   │   ├── verify-spreadsheet-matrix.mjs
-    │   │   ├── verify-video-matrix.mjs
     │   │   └── verify-wasm-matrix.mjs
     │   ├── wwwroot/
     │   │   ├── about/
@@ -77,7 +75,7 @@ JestaConverter/
     │   │   ├── history/
     │   │   ├── js/
     │   │   │   ├── vendor/          # Synced ESM bundles (fflate, pdf-lib, pdfjs-dist)
-    │   │   │   ├── wasm/            # Synced WASM binaries (magick-wasm, ffmpeg-core)
+    │   │   │   ├── wasm/            # Versioned ImageMagick WASM bundle
     │   │   │   └── *.js / *.mjs     # Workers, cores, capabilities, history store, shell
     │   │   ├── landing/
     │   │   ├── privacy/

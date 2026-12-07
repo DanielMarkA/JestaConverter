@@ -5,7 +5,7 @@ import "../wwwroot/js/wasm-bundles.js";
 
 const origin = "https://local.test";
 const sw = readFileSync(new URL("../wwwroot/sw.js", import.meta.url), "utf8");
-const { magick, ffmpeg } = globalThis.jestaWasmBundles;
+const { magick } = globalThis.jestaWasmBundles;
 const keyFor = (request) => new URL(request.url ?? request, origin).href;
 const response = (body) => ({ body, ok: true, type: "basic", clone: () => response(body) });
 const httpRequests = [];
@@ -78,11 +78,11 @@ function loadServiceWorker(source) {
 
 const unversioned = await caches.open("jestaconverter-static-v17");
 await unversioned.put("/js/wasm/magick.wasm", response("unversioned Magick WASM"));
-await unversioned.put("/js/wasm/ffmpeg-core.wasm", response("unversioned FFmpeg WASM"));
 const previous = await caches.open("jestaconverter-static-v18-previous");
 const oldMagickBinary = "/js/wasm/000000000000000000000000/magick.wasm";
 await previous.put(oldMagickBinary, response("older Magick WASM"));
-await previous.put(ffmpeg.binary, response("previously downloaded current FFmpeg WASM"));
+const retiredBinary = "/js/wasm/cb749d5f3471e9fedb43e26b/ffmpeg-core.wasm";
+await previous.put(retiredBinary, response("previously downloaded FFmpeg WASM"));
 
 const updatedWorker = loadServiceWorker(sw);
 await updatedWorker("install");
@@ -91,10 +91,10 @@ assert.equal((await caches.keys()).length, 1);
 assert.ok(!httpRequests.some((path) => path.endsWith(".wasm")), "Installation must not download binaries");
 
 online = false;
-for (const path of ["/js/wasm-bundles.js", magick.loader, ffmpeg.loader]) {
+for (const path of ["/js/wasm-bundles.js", magick.loader]) {
     assert.equal(await updatedWorker("fetch", path), path, `Must serve ${path} offline`);
 }
-assert.equal(await updatedWorker("fetch", ffmpeg.binary), "previously downloaded current FFmpeg WASM");
+await assert.rejects(updatedWorker("fetch", retiredBinary), /Offline/, "Retired engines must not be reused");
 await assert.rejects(updatedWorker("fetch", oldMagickBinary), /Offline/);
 await assert.rejects(updatedWorker("fetch", magick.binary), /Offline/, "An outdated binary must not be reused");
 
@@ -112,7 +112,6 @@ await shellUpdate("install");
 await shellUpdate("activate");
 online = false;
 assert.equal(await shellUpdate("fetch", magick.binary), magick.binary);
-assert.equal(await shellUpdate("fetch", ffmpeg.binary), "previously downloaded current FFmpeg WASM");
 assert.ok(!httpRequests.some((path) => path.endsWith(".wasm")), "Unchanged binaries must stay cached");
 
 const serviceWorker = new EventTarget();

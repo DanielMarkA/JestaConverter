@@ -13,9 +13,7 @@ const els = {
     workspacePanel: document.getElementById("jc-workspace-panel"),
     tabImage: document.getElementById("jc-tab-image"),
     tabSpreadsheet: document.getElementById("jc-tab-spreadsheet"),
-    tabDocument: document.getElementById("jc-tab-document"),
-    tabAudio: document.getElementById("jc-tab-audio"),
-    tabVideo: document.getElementById("jc-tab-video")
+    tabDocument: document.getElementById("jc-tab-document")
 };
 
 let queueView;
@@ -33,7 +31,6 @@ const {
     caps,
     state,
     getCategoryConfig,
-    isMediaCategory,
     findFormatById,
     findFormatAcrossAllCategories,
     revokeAllQueueUrls,
@@ -45,11 +42,6 @@ const {
 const orchestrator = createConverterOrchestrator(
     queue,
     render,
-    () => {
-        if (statusView) {
-            statusView.renderComparisonAndStatus(getBatchStats(), null);
-        }
-    },
     recordHistoryEntry,
     () => statusView.renderHistoryNotice()
 );
@@ -68,9 +60,7 @@ function renderCategoryHeader() {
     const categoryTabs = [
         { el: els.tabImage, category: "image" },
         { el: els.tabSpreadsheet, category: "spreadsheet" },
-        { el: els.tabDocument, category: "document" },
-        { el: els.tabAudio, category: "audio" },
-        { el: els.tabVideo, category: "video" }
+        { el: els.tabDocument, category: "document" }
     ];
     let activeTab = null;
     categoryTabs.forEach((entry) => {
@@ -149,6 +139,10 @@ async function initFromLocation() {
     const category = caps.getCategory(entry.category) || caps.getCategories().find((candidate) =>
         candidate.compatibleTargets[entry.sourceFormatId]?.includes(entry.targetFormatId)
     );
+    if (!category && entry.category) {
+        state.infoNotice = "This conversion category is no longer available. Choose an image, spreadsheet, or document to start again.";
+        return;
+    }
     if (category) {
         state.category = category.id;
         state.preferredTarget = findFormatById(entry.targetFormatId, category.id);
@@ -248,8 +242,8 @@ function bindTabControls() {
         });
     }
 
-    const categoryOrder = ["image", "spreadsheet", "document", "audio", "video"];
-    const categoryTabEls = [els.tabImage, els.tabSpreadsheet, els.tabDocument, els.tabAudio, els.tabVideo];
+    const categoryOrder = ["image", "spreadsheet", "document"];
+    const categoryTabEls = [els.tabImage, els.tabSpreadsheet, els.tabDocument];
     if (els.categoryTabs) {
         els.categoryTabs.addEventListener("keydown", (event) => {
             const currentEl = event.target && event.target.getAttribute ? event.target : null;
@@ -326,10 +320,6 @@ if (window.JestaConverterEngine && typeof window.JestaConverterEngine.onStatusCh
         state.engineStatus = status;
         if (isBusy()) render();
     }, "image");
-    window.JestaConverterEngine.onStatusChange((status) => {
-        state.mediaEngineStatus = status;
-        if (isBusy() && isMediaCategory()) render();
-    }, "media");
 }
 
 if (window.JestaLocalHistory) {

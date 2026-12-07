@@ -1,9 +1,8 @@
-export function createConverterOrchestrator(queue, render, renderProgress, recordHistoryEntry, renderHistoryNotice) {
+export function createConverterOrchestrator(queue, render, recordHistoryEntry, renderHistoryNotice) {
         var {
             state,
             getCategoryConfig,
             isDocumentCategory,
-            isMediaCategory,
             isAllStagedDocImages,
             isBatchMode,
             getSingleItem,
@@ -231,16 +230,7 @@ export function createConverterOrchestrator(queue, render, renderProgress, recor
                                 };
                             });
                         }
-                        var onProgress = isMediaCategory()
-                            ? function (ratio) {
-                                state.mediaProgress = Math.round(ratio * 100);
-                                if (state.isConverting) {
-                                    renderProgress();
-                                }
-                            }
-                            : null;
-                        state.mediaProgress = isMediaCategory() ? 0 : null;
-                        return engine.convert(item, currentTarget, signal, convertOptions, state.category, onProgress);
+                        return engine.convert(item, currentTarget, signal, convertOptions, state.category);
                     })
                     .then(function (result) {
                         if (!result || !result.blob) {

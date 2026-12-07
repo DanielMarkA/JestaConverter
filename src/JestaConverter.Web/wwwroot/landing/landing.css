@@ -51,7 +51,7 @@
 .jc-land-tiles {
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--jc-space-3);
     padding-top: var(--jc-space-6);
     border-top: 1px solid var(--jc-border-subtle);

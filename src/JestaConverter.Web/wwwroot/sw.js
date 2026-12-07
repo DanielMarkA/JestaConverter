@@ -44,8 +44,6 @@ const PRECACHE_URLS = [
     "/js/spreadsheet-core.mjs",
     "/js/document.worker.js",
     "/js/document-core.mjs",
-    "/js/media.worker.js",
-    "/js/media-core.mjs",
     "/js/worker-response.mjs",
     "/js/vendor/fflate.mjs",
     "/js/vendor/pdf-lib.mjs",

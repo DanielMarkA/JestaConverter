@@ -3,15 +3,11 @@
 
     var megabyte = 1024 * 1024;
     var maxFileMegabytes = 50;
-    var maxMediaMegabytes = 100;
     root.jestaBrowserContracts = Object.freeze({
         limits: Object.freeze({
             maxFileSizeBytes: maxFileMegabytes * megabyte,
             maxFileSizeLabel: maxFileMegabytes + " MB",
-            maxMediaFileSizeBytes: maxMediaMegabytes * megabyte,
-            maxMediaFileSizeLabel: maxMediaMegabytes + " MB",
             maxOutputBytes: 100 * megabyte,
-            maxMediaOutputBytes: 150 * megabyte,
             maxImageDimension: 16384,
             maxImagePixels: 100000000,
             maxBatchFiles: 50,

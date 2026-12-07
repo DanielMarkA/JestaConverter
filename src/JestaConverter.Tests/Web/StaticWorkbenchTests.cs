@@ -331,11 +331,11 @@ public class StaticWorkbenchTests
         string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
         string converterJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter.js"));
 
-        // Both tablists expose five category tabs plus two inspector tabs.
-        Assert.Equal(7, CountOccurrences(html, "role=\"tab\""));
+        // Both tablists expose three category tabs plus two inspector tabs.
+        Assert.Equal(5, CountOccurrences(html, "role=\"tab\""));
 
         // Category tablist: every tab points at the shared workspace panel.
-        Assert.Equal(5, CountOccurrences(html, "aria-controls=\"jc-workspace-panel\""));
+        Assert.Equal(3, CountOccurrences(html, "aria-controls=\"jc-workspace-panel\""));
         Assert.Contains("id=\"jc-workspace-panel\"", html, StringComparison.Ordinal);
         Assert.Contains("role=\"tabpanel\"", html, StringComparison.Ordinal);
         Assert.Contains("aria-labelledby=\"jc-tab-image\"", html, StringComparison.Ordinal);
@@ -350,7 +350,7 @@ public class StaticWorkbenchTests
 
         // Roving tabindex: one selected tab per tablist is tabbable, all others are skipped.
         Assert.Equal(2, CountOccurrences(html, "tabindex=\"0\""));
-        Assert.Equal(5, CountOccurrences(html, "tabindex=\"-1\""));
+        Assert.Equal(3, CountOccurrences(html, "tabindex=\"-1\""));
 
         // Keyboard activation: Arrow keys wrap, Home/End jump, and selection follows focus.
         Assert.Contains("event.key === \"ArrowRight\"", converterJs, StringComparison.Ordinal);
@@ -545,72 +545,19 @@ public class StaticWorkbenchTests
     }
 
     [Fact]
-    public void AudioConverterAssets_AreWiredAndLazyLoadFfmpegWasm()
+    public void BrowserWorkbench_DoesNotAdvertiseOrLoadRetiredMediaEngines()
     {
         string repoRoot = FindRepoRoot();
         string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
 
-        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string capabilitiesJs = File.ReadAllText(Path.Combine(wwwroot, "js", "capabilities.js"));
-        string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
-        string workerPath = Path.Combine(wwwroot, "js", "media.worker.js");
-        string corePath = Path.Combine(wwwroot, "js", "media-core.mjs");
-        string wasmDirectory = Path.Combine(wwwroot, "js", "wasm");
-        string ffmpegJsPath = Directory.EnumerateFiles(wasmDirectory, "ffmpeg-core.mjs", SearchOption.AllDirectories).Single();
-        string ffmpegWasmPath = Directory.EnumerateFiles(wasmDirectory, "ffmpeg-core.wasm", SearchOption.AllDirectories).Single();
-        string swJs = File.ReadAllText(Path.Combine(wwwroot, "sw.js"));
-
-        foreach (string assetPath in new[] { workerPath, corePath, ffmpegJsPath, ffmpegWasmPath })
+        foreach (string path in new[] { "index.html", "about/index.html", "converter/index.html",
+            "converter/converter-engine.js", "js/editorial-shell.js", "js/wasm-bundles.js", "sw.js" })
         {
-            Assert.True(File.Exists(assetPath), $"Expected media asset at {assetPath}");
-            Assert.True(new FileInfo(assetPath).Length > 0, $"Expected non-empty asset at {assetPath}");
-        }
-
-        string workerJs = File.ReadAllText(workerPath);
-        Assert.DoesNotContain("http://", workerJs, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("https://", workerJs, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("jestaWasmBundles.ffmpeg", workerJs, StringComparison.Ordinal);
-
-        Assert.Contains("id=\"jc-tab-audio\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-audio-options\"", html, StringComparison.Ordinal);
-
-        Assert.Contains("/js/media.worker.js", engineJs, StringComparison.Ordinal);
-        foreach (string ext in new[] { ".mp3", ".wav", ".ogg", ".flac", ".m4a" })
-        {
-            Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
-        }
-
-        // Lightweight media worker scripts are precached, while heavy 32 MB ffmpeg-core.wasm is excluded from PRECACHE_URLS
-        int precacheStart = swJs.IndexOf("const PRECACHE_URLS", StringComparison.Ordinal);
-        int precacheEnd = swJs.IndexOf("];", precacheStart, StringComparison.Ordinal);
-        string precacheBlock = swJs.Substring(precacheStart, precacheEnd - precacheStart);
-        Assert.Contains("\"/js/media.worker.js\"", precacheBlock, StringComparison.Ordinal);
-        Assert.Contains("\"/js/media-core.mjs\"", precacheBlock, StringComparison.Ordinal);
-        Assert.DoesNotContain(".wasm\"", precacheBlock, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void VideoConverterAssets_AreWiredAcrossStaticUiAndMediaWorker()
-    {
-        string repoRoot = FindRepoRoot();
-        string wwwroot = Path.Combine(repoRoot, "src", "JestaConverter.Web", "wwwroot");
-
-        string html = File.ReadAllText(Path.Combine(wwwroot, "converter", "index.html"));
-        string capabilitiesJs = File.ReadAllText(Path.Combine(wwwroot, "js", "capabilities.js"));
-        string engineJs = File.ReadAllText(Path.Combine(wwwroot, "converter", "converter-engine.js"));
-        string workerJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media.worker.js"));
-        string coreJs = File.ReadAllText(Path.Combine(wwwroot, "js", "media-core.mjs"));
-
-        Assert.Contains("id=\"jc-tab-video\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"jc-video-options\"", html, StringComparison.Ordinal);
-
-        Assert.Contains("VIDEO_TIMEOUT_MS", engineJs, StringComparison.Ordinal);
-        Assert.Contains("convertVideoWithCore", workerJs, StringComparison.Ordinal);
-        Assert.Contains("palettegen", coreJs, StringComparison.Ordinal);
-
-        foreach (string ext in new[] { ".mp4", ".webm", ".mkv", ".mov", ".gif" })
-        {
-            Assert.Contains(ext, capabilitiesJs, StringComparison.Ordinal);
+            string content = File.ReadAllText(Path.Combine(wwwroot, path));
+            Assert.DoesNotContain("category=audio", content, StringComparison.Ordinal);
+            Assert.DoesNotContain("category=video", content, StringComparison.Ordinal);
+            Assert.DoesNotContain("media.worker.js", content, StringComparison.Ordinal);
+            Assert.DoesNotContain("ffmpeg", content, StringComparison.OrdinalIgnoreCase);
         }
     }
 

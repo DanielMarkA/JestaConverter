@@ -9,7 +9,6 @@ import {
     DOCUMENT_COMPATIBLE_TARGETS, DOCUMENT_SOURCE_FORMATS, DOCUMENT_TARGET_FORMATS, MAX_DOC_INPUT_BYTES
 } from "../wwwroot/js/document-core.mjs";
 import { SPREADSHEET_FORMATS, MAX_INPUT_BYTES as spreadsheetLimit } from "../wwwroot/js/spreadsheet-core.mjs";
-import { AUDIO_TARGET_FORMATS, VIDEO_TARGET_FORMATS, MEDIA_SOURCE_FORMATS, MAX_MEDIA_INPUT_BYTES } from "../wwwroot/js/media-core.mjs";
 import zipBuilder from "../wwwroot/js/zip-builder.js";
 import "../wwwroot/js/wasm-bundles.js";
 
@@ -80,10 +79,10 @@ const imageFormats = runInContext(imageWorker + "\nTARGET_FORMAT_MAP", createCon
 const routes = {
     image: { worker: "/js/converter.worker.js", sources: imageFormats, targets: imageFormats, limit: caps.LIMITS.maxFileSizeBytes },
     spreadsheet: { worker: "/js/spreadsheet.worker.js", sources: SPREADSHEET_FORMATS, targets: SPREADSHEET_FORMATS, limit: spreadsheetLimit },
-    document: { worker: "/js/document.worker.js", sources: DOCUMENT_SOURCE_FORMATS, targets: DOCUMENT_TARGET_FORMATS, limit: MAX_DOC_INPUT_BYTES },
-    audio: { worker: "/js/media.worker.js", sources: MEDIA_SOURCE_FORMATS, targets: AUDIO_TARGET_FORMATS, limit: MAX_MEDIA_INPUT_BYTES },
-    video: { worker: "/js/media.worker.js", sources: MEDIA_SOURCE_FORMATS, targets: VIDEO_TARGET_FORMATS, limit: MAX_MEDIA_INPUT_BYTES }
+    document: { worker: "/js/document.worker.js", sources: DOCUMENT_SOURCE_FORMATS, targets: DOCUMENT_TARGET_FORMATS, limit: MAX_DOC_INPUT_BYTES }
 };
+
+assert.deepEqual(Array.from(caps.getCategories(), ({ id }) => id), Object.keys(routes));
 
 let pairCount = 0;
 for (const category of caps.getCategories()) {
@@ -103,7 +102,6 @@ for (const category of caps.getCategories()) {
         assert.ok(Object.hasOwn(route.targets, target.id), `${label}: unsupported target`);
         assert.equal(target.mimeType, route.targets[target.id].mimeType, `${label}: MIME type drift`);
         assert.equal(target.extension, route.targets[target.id].extension, `${label}: extension drift`);
-        if (category.id === "video") assert.equal(route.sources[source.id].kind, "video", label);
         if (category.id === "document") assert.ok(DOCUMENT_COMPATIBLE_TARGETS[source.id].includes(target.id), label);
 
         const pdfImageExport = category.id === "document" && source.id === "pdf";
@@ -113,9 +111,6 @@ for (const category of caps.getCategories()) {
             await engine.convert({ name, file: new Blob(["fixture"]) }, target, undefined, null, category.id);
             assert.equal(lastConversion.url, route.worker, `${label}: worker routing`);
             assert.equal(lastConversion.request.targetFormatId, target.id, label);
-            if (category.id === "audio" || category.id === "video") {
-                assert.equal(lastConversion.request.mediaMode, category.id, label);
-            }
         }
         pairCount++;
     }
@@ -127,14 +122,14 @@ browser.setTimeout = (callback, delay) => {
     deadline = delay;
     return setTimeout(callback, 0);
 };
-for (const [category, seconds] of [["image", 60], ["audio", 180], ["video", 300]]) {
+for (const category of Object.keys(routes)) {
     engine.terminate(category);
     const target = caps.getCategory(category).targetFormats[0];
     await assert.rejects(
         engine.convert({ name: "test", file: new Blob(["fixture"]) }, target, undefined, null, category),
-        { code: "Timeout", userMessage: `Conversion timed out after ${seconds} seconds.` }
+        { code: "Timeout", userMessage: "Conversion timed out after 60 seconds." }
     );
-    assert.equal(deadline, seconds * 1000);
+    assert.equal(deadline, 60_000);
 }
 
 const sw = createContext({

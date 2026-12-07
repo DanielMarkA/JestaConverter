@@ -2,16 +2,16 @@
 
 **Convert files in your browser. Keep them on your device.**
 
-JestaConverter is a local-first workbench for images, spreadsheets, documents, audio, and video. Drop in a file or a batch, choose an output format, and save the results. There are no accounts or file uploads.
+JestaConverter is a local-first workbench for images, spreadsheets, and documents. Drop in a file or a batch, choose an output format, and save the results. There are no accounts or file uploads.
 
-[Run locally](#run-locally) · [Supported formats](#supported-formats) · [Screenshots](#screenshots) · [Self-host](#self-host)
+[Run locally](#run-locally) · [Supported formats](#supported-formats) · [Screenshots](#screenshots) · [Deploy](#deploy)
 
 ![JestaConverter workbench after converting two CSV files to Excel, with individual save buttons and a batch ZIP download](docs/screenshots/converter.png)
 
 ## Features
 
 - **Batch conversion:** Queue up to 50 files. Save results individually or download the batch as a ZIP.
-- **Format-specific controls:** Resize images, adjust quality, strip metadata, choose spreadsheet sheets, or extract audio from video.
+- **Format-specific controls:** Resize images, adjust quality, strip metadata, choose spreadsheet sheets, or set the render resolution for PDF pages.
 - **Local session history:** Find past conversions and re-download results that are still stored in the browser.
 - **Offline use:** After the app and the engines you need are cached, convert files without a connection.
 
@@ -22,10 +22,8 @@ JestaConverter is a local-first workbench for images, spreadsheets, documents, a
 | Images | PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF |
 | Spreadsheets | XLSX, CSV, TSV, JSON |
 | Documents | PDF, DOCX, Markdown, TXT, HTML; images to PDF and PDF pages to images |
-| Audio | MP3, WAV, OGG, FLAC, M4A; audio extraction from video |
-| Video | MP4, WebM, MKV, MOV; video to GIF |
 
-The workbench shows the outputs available for each input. Images, spreadsheets, and documents are limited to 50 MB per file; audio and video are limited to 100 MB per file. Output size, image dimensions, PDF page count, and available browser memory can also limit a conversion.
+The workbench shows the outputs available for each input. Files are limited to 50 MB each. Output size, image dimensions, PDF page count, and available browser memory can also limit a conversion.
 
 ## Run locally
 
@@ -37,7 +35,7 @@ dotnet run --project src/JestaConverter.Web --launch-profile http
 
 Open [localhost:5003/converter](http://localhost:5003/converter). The browser libraries and WASM binaries are included in the repository, so no npm install is needed. The optional `https` launch profile also serves [localhost:7114](https://localhost:7114).
 
-**Going offline?** Use each engine you need while the host is reachable. ImageMagick and FFmpeg download on first use, including after engine updates. Reopen the same URL in the same browser profile while the cache is still retained.
+**Going offline?** Open the app while the host is reachable. Run an image conversion if you’ll need ImageMagick offline: the browser downloads it on first use and after engine updates. Reopen the same URL in the same browser profile while the cache is still retained.
 
 **Clearing local data?** Use **History → Clear History** to remove saved conversion history. Clear the site’s data in your browser to also remove the offline cache and downloaded engines. Files you’ve already saved to your device stay there.
 
@@ -45,24 +43,29 @@ Open [localhost:5003/converter](http://localhost:5003/converter). The browser li
 
 ### Home
 
-![JestaConverter home page with an Open Converter button and cards for all five conversion categories](docs/screenshots/home.png)
+![JestaConverter home page with an Open Converter button and cards for images, spreadsheets, and documents](docs/screenshots/home.png)
 
 ### Session history
 
 ![Session History showing two completed CSV-to-XLSX conversions and their download actions](docs/screenshots/history.png)
 
-## Self-host
+## Deploy
 
-Prepare the FFmpeg source download before publishing. This step requires [Node.js](https://nodejs.org/), `curl`, and `tar`; it does not require an npm install.
+### Vercel Hobby
+
+Import the repository into Vercel on the Hobby plan and leave the project root at the repository root. [`vercel.json`](vercel.json) publishes the checked-in browser assets directly, with no build, package install, or server. Use the included HTTPS `vercel.app` address and verify a conversion and an offline reload in a real browser.
+
+### ASP.NET Core or Docker
+
+Publish the app with the .NET 10 SDK:
 
 ```bash
-npm --prefix src/JestaConverter.Web run ffmpeg:source
 dotnet publish src/JestaConverter.Web -c Release
 ```
 
-Deploy the full publish output to an HTTPS site at the domain root. Leave `ServerConversion:Enabled` set to `false` for browser-only use. The host needs to serve the roughly **104 MiB source archive** and **31 MiB FFmpeg WASM binary**.
+Deploy the full publish output to an HTTPS site at the domain root. Leave `ServerConversion:Enabled` set to `false` for browser-only use. The host needs to serve the roughly 15 MiB ImageMagick WASM binary.
 
-The app distributes `@ffmpeg/core` 0.12.10 under GPL-2.0-or-later. The About page links to the source archive, build scripts, and license texts on the same host. Verify the source download and a real-browser conversion after deployment. If you host `wwwroot` directly, prepare the archive first and serve it with the rest of the app.
+Use the [Dockerfile](Dockerfile) for container hosts that expect an HTTP service on port `10000`.
 
 ## Development
 
@@ -77,8 +80,8 @@ dotnet test JestaConverter.slnx
 npm --prefix src/JestaConverter.Web run verify
 ```
 
-To run one matrix, use the `wasm:verify`, `spreadsheet:verify`, `document:verify`, `audio:verify`, or `video:verify` script in [`src/JestaConverter.Web`](src/JestaConverter.Web).
+To run one matrix, use the `wasm:verify`, `spreadsheet:verify`, or `document:verify` script in [`src/JestaConverter.Web`](src/JestaConverter.Web).
 
 ### Refresh vendored assets
 
-From `src/JestaConverter.Web`, run `npm install` after updating the dependencies, then `npm run wasm:sync` to refresh the browser bundles. When updating FFmpeg, review the upstream source revisions, bundle checksums, and About page notice together.
+From `src/JestaConverter.Web`, run `npm install` after updating the dependencies, then `npm run wasm:sync` to refresh the browser bundles.

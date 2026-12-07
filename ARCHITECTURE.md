@@ -17,7 +17,7 @@ JestaConverter is a local-first file conversion workbench with two clearly separ
 flowchart TD
     U[User / Local Browser]
     H[JestaConverter.Web<br/>StaticWorkbenchEndpoints + wwwroot]
-    W[Browser Web Workers<br/>converter / spreadsheet / document / media]
+    W[Browser Web Workers<br/>converter / spreadsheet / document]
     IDB[(Browser IndexedDB<br/>jestaconverter-local)]
 
     G{ServerConversion:Enabled?}
@@ -108,7 +108,6 @@ JestaConverter.Tests
    - `wwwroot/js/converter.worker.js` → versioned `@imagemagick/magick-wasm` loader and binary in `/js/wasm/`
    - `wwwroot/js/spreadsheet.worker.js` → `wwwroot/js/spreadsheet-core.mjs` + `/js/vendor/fflate.mjs`
    - `wwwroot/js/document.worker.js` → `wwwroot/js/document-core.mjs` + `/js/vendor/pdf-lib.mjs` (plus `/js/vendor/pdf.min.mjs` for PDF page rendering)
-   - `wwwroot/js/media.worker.js` → `wwwroot/js/media-core.mjs` + versioned FFmpeg loader and binary in `/js/wasm/`
 5. **Local history & offline cache**: `wwwroot/js/local-history-store.js` stores conversion records and output blobs in IndexedDB (`jestaconverter-local`), scoped by a session cookie (`jc_browser_session`) that browsers may restore. `wwwroot/sw.js` precaches core shell, worker, and vendor assets and caches WASM binaries on first use. The versioned engine URLs keep each loader paired with its matching binary across updates.
 
 ---

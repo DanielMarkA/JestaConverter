@@ -4,10 +4,5 @@ globalThis.jestaWasmBundles = {
         "version": "36a390fcbb03e3ed402faa24",
         "loader": "/js/wasm/36a390fcbb03e3ed402faa24/magick-wasm.mjs",
         "binary": "/js/wasm/36a390fcbb03e3ed402faa24/magick.wasm"
-    },
-    "ffmpeg": {
-        "version": "cb749d5f3471e9fedb43e26b",
-        "loader": "/js/wasm/cb749d5f3471e9fedb43e26b/ffmpeg-core.mjs",
-        "binary": "/js/wasm/cb749d5f3471e9fedb43e26b/ffmpeg-core.wasm"
     }
 };
