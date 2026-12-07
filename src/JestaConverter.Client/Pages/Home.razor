@@ -1,0 +1,80 @@
+@page "/"
+@inject IClientCapabilityService CapabilityService
+
+<PageTitle>JestaConverter — File conversion, kept close to home.</PageTitle>
+<HeadContent>
+    <meta name="description" content="Convert images, spreadsheets, and documents locally in your browser. Zero uploads, no accounts, and offline use after the first conversion." />
+</HeadContent>
+
+<div class="jc-land-main">
+    <section class="jc-land-sheet" aria-labelledby="jc-land-title">
+        <h1 id="jc-land-title" class="jc-land-title">File conversion, kept close to home.</h1>
+        <p class="jc-land-lead">
+            Convert files directly in your browser with zero uploads and no accounts. The app is cached on your first visit. The image engine downloads on first use and is then available offline.
+        </p>
+        <NavLink href="/converter" class="jc-btn-primary jc-land-cta">Open Converter</NavLink>
+
+        <nav class="jc-land-tiles" id="jc-land-tiles" aria-label="Start by file type">
+            @foreach (var tile in _tiles)
+            {
+                <NavLink href="@($"/converter?category={Uri.EscapeDataString(tile.Id)}")" class="jc-land-tile">
+                    <span class="jc-land-tile-title">@tile.Title</span>
+                    <span class="jc-land-tile-meta jc-mono">@tile.FormatsText</span>
+                </NavLink>
+            }
+        </nav>
+    </section>
+
+    <div class="jc-land-trust">
+        <span><i class="jc-land-trust-dot" aria-hidden="true"></i>Zero uploads</span>
+        <span><i class="jc-land-trust-dot" aria-hidden="true"></i>Offline conversion</span>
+        <span><i class="jc-land-trust-dot" aria-hidden="true"></i>Local history</span>
+    </div>
+</div>
+
+@code {
+    private sealed record CategoryTile(string Id, string Title, string FormatsText);
+
+    private static readonly CategoryTile[] FallbackTiles =
+    [
+        new("image", "Images", "PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF"),
+        new("spreadsheet", "Spreadsheets", "XLSX, CSV, TSV, JSON"),
+        new("document", "Documents", "PDF, DOCX, Markdown, TXT, HTML")
+    ];
+
+    private IReadOnlyList<CategoryTile> _tiles = FallbackTiles;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await CapabilityService.GetCapabilitiesAsync();
+            if (result.IsSuccess && result.Value is { Categories.Count: > 0 } snapshot)
+            {
+                _tiles = snapshot.Categories
+                    .Select(cat => new CategoryTile(cat.Id, cat.Name, BuildFormatSummary(cat)))
+                    .ToList();
+            }
+        }
+        catch
+        {
+            // Keep graceful fallback tiles if browser capability bridge is unavailable.
+        }
+    }
+
+    private static string BuildFormatSummary(ClientCategoryDescriptor category)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names = new List<string>();
+
+        foreach (var format in category.SourceFormats.Concat(category.TargetFormats))
+        {
+            if (seen.Add(format.Id) && !string.IsNullOrWhiteSpace(format.DisplayName))
+            {
+                names.Add(format.DisplayName);
+            }
+        }
+
+        return names.Count > 0 ? string.Join(", ", names) : category.Tagline;
+    }
+}

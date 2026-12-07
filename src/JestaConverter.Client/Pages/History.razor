@@ -1,0 +1,501 @@
+@page "/history"
+@layout WorkbenchLayout
+@inject IBrowserHistoryService HistoryService
+
+<PageTitle>History — JestaConverter</PageTitle>
+<HeadContent>
+    <meta name="description" content="Browser-session conversion history stored locally on your device with zero uploads." />
+</HeadContent>
+
+<section class="jc-page" aria-labelledby="jc-history-title" @onkeydown="HandleKeyDown">
+    <header class="jc-page-header">
+        <div class="jc-min-w-0">
+            <h1 id="jc-history-title" class="jc-page-title">Session History</h1>
+        </div>
+
+        <div class="jc-header-pills">
+            <span class="jc-pill jc-pill-neutral jc-mono">@_entries.Count @(_entries.Count == 1 ? "entry" : "entries")</span>
+            @if (DownloadableCount > 0)
+            {
+                <span class="jc-pill jc-pill-emerald jc-mono">@DownloadableCount downloadable</span>
+            }
+            @if (_entries.Count > 0)
+            {
+                <button type="button"
+                        class="jc-btn-danger-outline"
+                        disabled="@_isClearing"
+                        @onclick="PromptClearAll">
+                    Clear History
+                </button>
+            }
+        </div>
+    </header>
+
+    <div class="jc-content jc-history-content">
+        @if (_confirmClear)
+        {
+            <div class="jc-confirm-banner" role="alertdialog" aria-labelledby="jc-confirm-title">
+                <div class="jc-confirm-text">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <div>
+                        <div id="jc-confirm-title" class="jc-confirm-title">
+                            Clear all @_entries.Count session history @(_entries.Count == 1 ? "entry" : "entries")?
+                        </div>
+                        <p class="jc-confirm-sub">Removes all history entries and their stored outputs from this browser. Files you already downloaded will stay on your device.</p>
+                    </div>
+                </div>
+                <div class="jc-confirm-actions">
+                    <button type="button" class="jc-btn-secondary" disabled="@_isClearing" @onclick="CancelClearAll">Cancel</button>
+                    <button type="button" class="jc-btn-danger-solid" disabled="@_isClearing" @onclick="ConfirmClearAllAsync">
+                        @(_isClearing ? "Clearing…" : "Clear History")
+                    </button>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_noticeMessage))
+        {
+            <div class="jc-notice-banner" role="status" aria-live="polite">
+                <div class="jc-notice-left">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                        <polyline points="22 4 12 14.01 9 11.01" />
+                    </svg>
+                    <span>@_noticeMessage</span>
+                </div>
+                <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissNotice">Dismiss</button>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            <div class="jc-error-banner" role="alert">
+                <span>@_errorMessage</span>
+                <div class="jc-confirm-actions">
+                    <button type="button" class="jc-btn-secondary jc-btn-sm" @onclick="LoadHistoryAsync">Retry</button>
+                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissError">Dismiss</button>
+                </div>
+            </div>
+        }
+
+        @if (_isLoading)
+        {
+            <div class="jc-panel jc-empty-state" role="status" aria-live="polite">
+                <h2 class="jc-empty-title">Loading session history…</h2>
+                <p class="jc-empty-body">Reading saved entries from browser IndexedDB.</p>
+            </div>
+        }
+        else if (_entries.Count == 0)
+        {
+            <div class="jc-panel jc-empty-state">
+                <h2 class="jc-empty-title">No saved conversions</h2>
+                <p class="jc-empty-body">Results saved to History will appear here.</p>
+                <div class="jc-empty-cta">
+                    <NavLink href="/converter" class="jc-btn-primary">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M7 16V4m0 0L3 8m4-4l4 4" />
+                            <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                        </svg>
+                        <span>Open Converter</span>
+                    </NavLink>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="jc-panel jc-history-panel">
+                <div class="jc-history-toolbar">
+                    <div class="jc-filter-group" role="group" aria-label="Filter by status">
+                        @foreach (var filter in StatusFilters)
+                        {
+                            var isActive = _statusFilter == filter.Id;
+                            <button type="button"
+                                    class="jc-filter-btn @(isActive ? "jc-filter-active" : string.Empty)"
+                                    aria-pressed="@(isActive ? "true" : "false")"
+                                    @onclick="() => SetStatusFilter(filter.Id)">
+                                <span>@filter.Label</span>
+                                <span class="jc-mono jc-filter-count">@CountByStatus(filter.Status)</span>
+                            </button>
+                        }
+                    </div>
+
+                    <div class="jc-search-wrap">
+                        <svg class="jc-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input type="search"
+                               class="jc-search-input"
+                               placeholder="Filter by file or format…"
+                               aria-label="Filter history by file or format"
+                               @bind="_searchQuery"
+                               @bind:event="oninput" />
+                    </div>
+                </div>
+
+                @if (FilteredEntries.Count == 0)
+                {
+                    <div class="jc-no-matches">
+                        <p>No conversions match your filter.</p>
+                        <button type="button" class="jc-btn-secondary" @onclick="ResetFilters">Reset filters</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="jc-table-wrap">
+                        <table class="jc-history-table" role="table" aria-label="Conversion history">
+                            <thead role="rowgroup">
+                                <tr role="row">
+                                    <th scope="col" role="columnheader">File</th>
+                                    <th scope="col" role="columnheader">Conversion</th>
+                                    <th scope="col" role="columnheader">Size</th>
+                                    <th scope="col" role="columnheader">Status</th>
+                                    <th scope="col" role="columnheader">Time</th>
+                                    <th scope="col" role="columnheader" class="jc-col-action">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody role="rowgroup">
+                                @foreach (var entry in FilteredEntries)
+                                {
+                                    var isDownloading = _downloadingIds.Contains(entry.Id);
+                                    var isDeleting = _deletingIds.Contains(entry.Id);
+                                    var delta = DisplayFormatters.ComputeSizeDelta(entry.SourceSizeBytes, entry.OutputSizeBytes);
+                                    var durationText = DisplayFormatters.FormatDuration(entry.DurationMs);
+
+                                    <tr role="row" @key="entry.Id">
+                                        <td role="cell" class="jc-file-cell">
+                                            <div class="jc-file-primary jc-truncate jc-mono" title="@entry.SourceFileName">
+                                                @entry.SourceFileName
+                                            </div>
+                                            @if (entry.Status == ConversionStatus.Completed && !string.IsNullOrWhiteSpace(entry.OutputFileName))
+                                            {
+                                                <div class="jc-file-sub jc-truncate jc-mono" title="@entry.OutputFileName">
+                                                    → @entry.OutputFileName
+                                                </div>
+                                            }
+                                            else if (!string.IsNullOrWhiteSpace(entry.ErrorMessage))
+                                            {
+                                                <div class="jc-file-error">@entry.ErrorMessage</div>
+                                            }
+                                        </td>
+
+                                        <td role="cell" class="jc-conversion-cell">
+                                            <span class="jc-pill jc-pill-neutral jc-mono">
+                                                @(string.IsNullOrWhiteSpace(entry.SourceFormatName) ? "?" : entry.SourceFormatName) → @(string.IsNullOrWhiteSpace(entry.TargetFormatName) ? "?" : entry.TargetFormatName)
+                                            </span>
+                                        </td>
+
+                                        <td role="cell" class="jc-size-cell jc-mono">
+                                            @if (entry.SourceSizeBytes is not null && entry.OutputSizeBytes is not null)
+                                            {
+                                                <div>@DisplayFormatters.FormatBytes(entry.SourceSizeBytes) → @DisplayFormatters.FormatBytes(entry.OutputSizeBytes)</div>
+                                                @if (delta is not null)
+                                                {
+                                                    <div class="jc-size-delta @delta.CssClass">@delta.Label</div>
+                                                }
+                                            }
+                                            else if (entry.SourceSizeBytes is not null)
+                                            {
+                                                @DisplayFormatters.FormatBytes(entry.SourceSizeBytes)
+                                            }
+                                            else
+                                            {
+                                                <span>—</span>
+                                            }
+                                        </td>
+
+                                        <td role="cell" class="jc-status-cell">
+                                            <span class="jc-pill @GetStatusPillClass(entry.Status)">@GetStatusLabel(entry.Status)</span>
+                                        </td>
+
+                                        <td role="cell" class="jc-time-cell">
+                                            <div class="jc-time-primary jc-mono">@DisplayFormatters.FormatTimestamp(entry.CreatedAtMs)</div>
+                                            @if (!string.IsNullOrWhiteSpace(durationText))
+                                            {
+                                                <div class="jc-time-sub jc-mono">@durationText</div>
+                                            }
+                                        </td>
+
+                                        <td role="cell" class="jc-col-action">
+                                            <div class="jc-row-actions">
+                                                @if (entry.Status == ConversionStatus.Completed && entry.HasOutputBlob)
+                                                {
+                                                    <button type="button"
+                                                            class="jc-btn-secondary jc-btn-sm"
+                                                            disabled="@(isDownloading || isDeleting || _isClearing)"
+                                                            @onclick="() => DownloadEntryAsync(entry)">
+                                                        @(isDownloading ? "Downloading…" : "Download")
+                                                    </button>
+                                                }
+                                                else if (entry.Status == ConversionStatus.Completed)
+                                                {
+                                                    <span class="jc-mono jc-meta-muted">Unavailable</span>
+                                                }
+                                                else
+                                                {
+                                                    <a href="@($"/converter#retry={Uri.EscapeDataString(entry.Id)}")" class="jc-btn-secondary jc-btn-sm">Retry</a>
+                                                }
+
+                                                <button type="button"
+                                                        class="jc-btn-ghost jc-btn-sm jc-history-remove-btn"
+                                                        disabled="@(isDeleting || isDownloading || _isClearing)"
+                                                        aria-label="@($"Remove {entry.SourceFileName} from history")"
+                                                        @onclick="() => DeleteEntryAsync(entry)">
+                                                    @(isDeleting ? "Removing…" : "Remove")
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private sealed record StatusFilterOption(string Id, string Label, ConversionStatus? Status);
+
+    private static readonly StatusFilterOption[] StatusFilters =
+    [
+        new("all", "All", null),
+        new("completed", "Completed", ConversionStatus.Completed),
+        new("failed", "Failed", ConversionStatus.Failed),
+        new("cancelled", "Cancelled", ConversionStatus.Cancelled)
+    ];
+
+    private List<ClientHistoryEntry> _entries = [];
+    private readonly HashSet<string> _downloadingIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _deletingIds = new(StringComparer.Ordinal);
+    private string _statusFilter = "all";
+    private string _searchQuery = string.Empty;
+    private bool _isLoading = true;
+    private bool _confirmClear;
+    private bool _isClearing;
+    private string? _noticeMessage;
+    private string? _errorMessage;
+
+    private int DownloadableCount =>
+        _entries.Count(e => e.Status == ConversionStatus.Completed && e.HasOutputBlob);
+
+    private IReadOnlyList<ClientHistoryEntry> FilteredEntries
+    {
+        get
+        {
+            var selectedStatus = StatusFilters.FirstOrDefault(f => f.Id == _statusFilter)?.Status;
+            var query = _searchQuery.Trim();
+
+            return _entries.Where(entry =>
+            {
+                if (selectedStatus is not null && entry.Status != selectedStatus.Value)
+                {
+                    return false;
+                }
+
+                if (string.IsNullOrEmpty(query))
+                {
+                    return true;
+                }
+
+                return ContainsIgnoreCase(entry.SourceFileName, query)
+                    || ContainsIgnoreCase(entry.OutputFileName, query)
+                    || ContainsIgnoreCase(entry.SourceFormatName, query)
+                    || ContainsIgnoreCase(entry.TargetFormatName, query);
+            }).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadHistoryAsync();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        try
+        {
+            var result = await HistoryService.ListAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _entries = result.Value.ToList();
+            }
+            else
+            {
+                _entries = [];
+                _errorMessage = result.Error?.Message ?? "Could not load local conversion history.";
+            }
+        }
+        catch
+        {
+            _entries = [];
+            _errorMessage = "Could not load local conversion history.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task DownloadEntryAsync(ClientHistoryEntry entry)
+    {
+        if (!_downloadingIds.Add(entry.Id))
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        try
+        {
+            var result = await HistoryService.DownloadOutputAsync(entry.Id);
+            if (!result.IsSuccess || !result.Value)
+            {
+                _errorMessage = result.Error?.Message ?? $"Could not download {entry.OutputFileName ?? entry.SourceFileName}.";
+            }
+        }
+        catch
+        {
+            _errorMessage = $"Could not download {entry.OutputFileName ?? entry.SourceFileName}.";
+        }
+        finally
+        {
+            _downloadingIds.Remove(entry.Id);
+        }
+    }
+
+    private async Task DeleteEntryAsync(ClientHistoryEntry entry)
+    {
+        if (!_deletingIds.Add(entry.Id))
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        _noticeMessage = null;
+
+        try
+        {
+            var result = await HistoryService.DeleteAsync(entry.Id);
+            if (result.IsSuccess)
+            {
+                _entries.RemoveAll(item => item.Id == entry.Id);
+                _noticeMessage = $"Removed {entry.SourceFileName} from session history.";
+            }
+            else
+            {
+                _errorMessage = result.Error?.Message ?? $"Could not remove {entry.SourceFileName} from history.";
+            }
+        }
+        catch
+        {
+            _errorMessage = $"Could not remove {entry.SourceFileName} from history.";
+        }
+        finally
+        {
+            _deletingIds.Remove(entry.Id);
+        }
+    }
+
+    private void PromptClearAll()
+    {
+        _noticeMessage = null;
+        _errorMessage = null;
+        _confirmClear = true;
+    }
+
+    private void CancelClearAll()
+    {
+        if (!_isClearing)
+        {
+            _confirmClear = false;
+        }
+    }
+
+    private async Task ConfirmClearAllAsync()
+    {
+        if (_isClearing)
+        {
+            return;
+        }
+
+        _isClearing = true;
+        _errorMessage = null;
+        _noticeMessage = null;
+
+        try
+        {
+            var result = await HistoryService.ClearAsync();
+            if (result.IsSuccess)
+            {
+                _entries.Clear();
+                _confirmClear = false;
+                _statusFilter = "all";
+                _searchQuery = string.Empty;
+                _noticeMessage = "History and its stored outputs were cleared.";
+            }
+            else
+            {
+                _errorMessage = result.Error?.Message ?? "Failed to clear session history.";
+            }
+        }
+        catch
+        {
+            _errorMessage = "Failed to clear session history.";
+        }
+        finally
+        {
+            _isClearing = false;
+        }
+    }
+
+    private void SetStatusFilter(string filterId)
+    {
+        _statusFilter = filterId;
+    }
+
+    private void ResetFilters()
+    {
+        _statusFilter = "all";
+        _searchQuery = string.Empty;
+    }
+
+    private int CountByStatus(ConversionStatus? status) =>
+        status is null ? _entries.Count : _entries.Count(e => e.Status == status.Value);
+
+    private void HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape" && _confirmClear && !_isClearing)
+        {
+            _confirmClear = false;
+        }
+    }
+
+    private void DismissNotice() => _noticeMessage = null;
+    private void DismissError() => _errorMessage = null;
+
+    private static bool ContainsIgnoreCase(string? source, string value) =>
+        !string.IsNullOrEmpty(source) && source.Contains(value, StringComparison.OrdinalIgnoreCase);
+
+    private static string GetStatusPillClass(ConversionStatus status) => status switch
+    {
+        ConversionStatus.Completed => "jc-pill-emerald",
+        ConversionStatus.Cancelled => "jc-pill-amber",
+        _ => "jc-pill-danger"
+    };
+
+    private static string GetStatusLabel(ConversionStatus status) => status switch
+    {
+        ConversionStatus.Completed => "Completed",
+        ConversionStatus.Cancelled => "Cancelled",
+        _ => "Failed"
+    };
+}

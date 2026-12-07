@@ -1,0 +1,337 @@
+<article class="jc-queue-card @CardStatusClass" aria-label="@($"Queued file {Item.FileName}")">
+    <div class="jc-queue-card-main">
+        <div class="jc-queue-thumb @(!string.IsNullOrWhiteSpace(Item.PreviewUrl) ? "jc-checkerboard" : string.Empty)">
+            @if (!string.IsNullOrWhiteSpace(Item.PreviewUrl))
+            {
+                <img src="@Item.PreviewUrl" alt="@($"Preview of {Item.FileName}")" />
+            }
+            else
+            {
+                <span class="jc-queue-thumb-ext">@Item.FileExtensionLabel</span>
+            }
+        </div>
+
+        <div class="jc-queue-info">
+            <div class="jc-queue-filename-row">
+                <span class="jc-queue-filename" title="@Item.FileName">@Item.FileName</span>
+            </div>
+
+            <div class="jc-queue-meta-row">
+                <span class="jc-mono">@(string.IsNullOrWhiteSpace(Item.SourceFormatDisplayName) ? "Detecting…" : Item.SourceFormatDisplayName)</span>
+                <span class="jc-mono">@DisplayFormatters.FormatBytes(Item.SizeBytes)</span>
+                @if (!string.IsNullOrWhiteSpace(Item.InspectionSummary))
+                {
+                    <span class="jc-mono jc-meta-muted">@Item.InspectionSummary</span>
+                }
+
+                @if (SelectableTargets.Count > 0)
+                {
+                    <span class="jc-queue-target-wrap">
+                        <span class="jc-queue-target-arrow" aria-hidden="true">→</span>
+                        <select class="jc-queue-target-select"
+                                aria-label="@($"Target format for {Item.FileName}")"
+                                disabled="@(Item.IsBusy || IsBatchBusy)"
+                                value="@(Item.TargetFormat?.Id ?? string.Empty)"
+                                @onchange="HandleTargetChangedAsync">
+                            @foreach (var target in SelectableTargets)
+                            {
+                                var isSame = string.Equals(target.Id, Item.SourceFormatId, StringComparison.OrdinalIgnoreCase);
+                                <option value="@target.Id">
+                                    @(isSame ? $"{target.DisplayName} (Optimize)" : target.DisplayName)
+                                </option>
+                            }
+                        </select>
+                    </span>
+                }
+            </div>
+        </div>
+
+        <div class="jc-queue-status-col">
+            <span class="jc-pill jc-mono @StatusPillClass">@StatusLabel</span>
+        </div>
+    </div>
+
+    @if (Item.Status is QueueItemStatus.Inspecting or QueueItemStatus.Converting)
+    {
+        <div class="jc-queue-progress-wrap" role="status" aria-live="polite">
+            <div class="jc-queue-progress-label">
+                @(Item.Status == QueueItemStatus.Inspecting
+                    ? "Inspecting file locally…"
+                    : $"Converting to {Item.TargetFormat?.DisplayName ?? "output"}…")
+            </div>
+            <div class="jc-progress-bar" aria-hidden="true"></div>
+        </div>
+    }
+
+    @if (Item.Status == QueueItemStatus.Failed && !string.IsNullOrWhiteSpace(Item.ErrorMessage))
+    {
+        <div class="jc-queue-error-box" role="alert">
+            <div>@Item.ErrorMessage</div>
+            @if (!string.IsNullOrWhiteSpace(Item.ErrorHint))
+            {
+                <div class="jc-queue-error-hint">@Item.ErrorHint</div>
+            }
+        </div>
+    }
+    else if (Item.Status == QueueItemStatus.Cancelled)
+    {
+        <div class="jc-utility-hint" role="status">
+            @(Item.ErrorMessage ?? "Conversion cancelled. You can retry whenever ready.")
+        </div>
+    }
+
+    @if (Item.Status == QueueItemStatus.Completed && Item.Output is not null)
+    {
+        var delta = DisplayFormatters.ComputeSizeDelta(Item.SizeBytes, Item.TotalOutputBytes);
+        var duration = DisplayFormatters.FormatDuration(Item.Output.DurationMs);
+
+        <div class="jc-queue-card-footer">
+            <div class="jc-queue-output-meta jc-mono">
+                <span>→ @Item.Output.FileName</span>
+                <span>@DisplayFormatters.FormatBytes(Item.TotalOutputBytes)</span>
+                @if (delta is not null)
+                {
+                    <span class="@delta.CssClass">@delta.Label</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(duration))
+                {
+                    <span class="jc-meta-muted">@duration</span>
+                }
+                @if (Item.OutputCount > 1)
+                {
+                    <span class="jc-pill jc-pill-cobalt">@Item.OutputCount outputs</span>
+                }
+            </div>
+
+            <div class="jc-queue-cell-actions">
+                @if (Item.Output.ExtraOutputs.Count > 0)
+                {
+                    <button type="button"
+                            class="jc-queue-action-btn jc-queue-action-download"
+                            disabled="@IsBatchBusy"
+                            @onclick="DownloadItemZipAsync">
+                        Download ZIP (@Item.OutputCount)
+                    </button>
+                }
+                <button type="button"
+                        class="jc-queue-action-btn jc-queue-action-download"
+                        disabled="@IsBatchBusy"
+                        @onclick="DownloadItemAsync">
+                    @(Item.Output.ExtraOutputs.Count > 0 ? "Save page 1" : "Download")
+                </button>
+                <button type="button"
+                        class="jc-queue-action-btn"
+                        disabled="@(IsBatchBusy || HasValidationErrors)"
+                        @onclick="ConvertItemAsync">
+                    Re-convert
+                </button>
+                <button type="button"
+                        class="jc-queue-action-btn"
+                        disabled="@IsBatchBusy"
+                        aria-label="@($"Remove {Item.FileName} from queue")"
+                        @onclick="RemoveItemAsync">
+                    Remove
+                </button>
+            </div>
+        </div>
+
+        @if (Item.Output.ExtraOutputs.Count > 0)
+        {
+            <div class="jc-queue-extra-outputs">
+                <button type="button"
+                        class="jc-btn-secondary jc-btn-sm"
+                        disabled="@IsBatchBusy"
+                        @onclick="DownloadItemAsync">
+                    @Item.Output.FileName
+                </button>
+                @foreach (var extra in Item.Output.ExtraOutputs)
+                {
+                    <button type="button"
+                            class="jc-btn-secondary jc-btn-sm"
+                            disabled="@IsBatchBusy"
+                            @onclick="() => DownloadExtraAsync(extra)">
+                        @extra.FileName
+                    </button>
+                }
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Item.Output.PackagingNotice))
+        {
+            <div class="jc-utility-hint">@Item.Output.PackagingNotice</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Item.HistoryWarning))
+        {
+            <div class="jc-utility-hint">@Item.HistoryWarning</div>
+        }
+    }
+    else
+    {
+        <div class="jc-queue-card-footer">
+            <div class="jc-queue-output-meta">
+                @if (Item.Status == QueueItemStatus.Queued && Item.TargetFormat is null)
+                {
+                    <span class="jc-utility-hint">No compatible target format selected.</span>
+                }
+                else if (Item.Status == QueueItemStatus.Queued && Item.IsSameFormatTarget && !CanOptimizeInPlace)
+                {
+                    <span class="jc-utility-hint">Enable Resize, Quality (lossy), or Strip EXIF to optimize in place.</span>
+                }
+                else if (Item.Status == QueueItemStatus.Queued && Item.TargetFormat is not null)
+                {
+                    <span class="jc-utility-hint">Ready to convert to @Item.TargetFormat.DisplayName</span>
+                }
+            </div>
+
+            <div class="jc-queue-cell-actions">
+                @if (Item.IsBusy)
+                {
+                    <button type="button"
+                            class="jc-queue-action-btn jc-queue-action-danger"
+                            aria-label="@($"Cancel {Item.FileName}")"
+                            @onclick="CancelItemAsync">
+                        Cancel
+                    </button>
+                }
+                else if (Item.Status is QueueItemStatus.Failed or QueueItemStatus.Cancelled)
+                {
+                    <button type="button"
+                            class="jc-queue-action-btn"
+                            disabled="@(IsBatchBusy || HasValidationErrors || Item.TargetFormat is null)"
+                            @onclick="RetryItemAsync">
+                        Retry
+                    </button>
+                    <button type="button"
+                            class="jc-queue-action-btn"
+                            disabled="@IsBatchBusy"
+                            aria-label="@($"Remove {Item.FileName} from queue")"
+                            @onclick="RemoveItemAsync">
+                        Remove
+                    </button>
+                }
+                else
+                {
+                    <button type="button"
+                            class="jc-queue-action-btn"
+                            disabled="@(IsBatchBusy || HasValidationErrors || Item.TargetFormat is null || (Item.IsSameFormatTarget && !CanOptimizeInPlace))"
+                            @onclick="ConvertItemAsync">
+                        @(Item.IsSameFormatTarget ? "Optimize" : "Convert")
+                    </button>
+                    <button type="button"
+                            class="jc-queue-action-btn"
+                            disabled="@IsBatchBusy"
+                            aria-label="@($"Remove {Item.FileName} from queue")"
+                            @onclick="RemoveItemAsync">
+                        Remove
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public ConverterQueueItemModel Item { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<ClientFormatDescriptor> CategoryFormats { get; set; } = [];
+
+    [Parameter]
+    public bool IsBatchBusy { get; set; }
+
+    [Parameter]
+    public bool HasValidationErrors { get; set; }
+
+    [Parameter]
+    public bool CanOptimizeInPlace { get; set; }
+
+    [Parameter]
+    public EventCallback<(Guid ItemId, string TargetId)> OnItemTargetChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnConvertItem { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnCancelItem { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnDownloadItem { get; set; }
+
+    [Parameter]
+    public EventCallback<(string OutputId, string FileName)> OnDownloadExtraOutput { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnDownloadItemOutputsZip { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnRetryItem { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnRemoveItem { get; set; }
+
+    private IReadOnlyList<ClientFormatDescriptor> SelectableTargets
+    {
+        get
+        {
+            if (Item.Category == ConversionCategory.Image && CanOptimizeInPlace)
+            {
+                var self = CategoryFormats.FirstOrDefault(f =>
+                    string.Equals(f.Id, Item.SourceFormatId, StringComparison.OrdinalIgnoreCase));
+                if (self is not null && !Item.CompatibleTargets.Any(f => string.Equals(f.Id, self.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return Item.CompatibleTargets.Append(self).ToList();
+                }
+            }
+
+            return Item.CompatibleTargets;
+        }
+    }
+
+    private string CardStatusClass => Item.Status switch
+    {
+        QueueItemStatus.Converting or QueueItemStatus.Inspecting => "jc-queue-card-converting",
+        QueueItemStatus.Completed => "jc-queue-card-completed",
+        QueueItemStatus.Failed => "jc-queue-card-failed",
+        _ => string.Empty
+    };
+
+    private string StatusPillClass => Item.Status switch
+    {
+        QueueItemStatus.Inspecting or QueueItemStatus.Converting => "jc-pill-cobalt",
+        QueueItemStatus.Completed => "jc-pill-emerald",
+        QueueItemStatus.Cancelled => "jc-pill-amber",
+        QueueItemStatus.Failed => "jc-pill-danger",
+        _ => "jc-pill-neutral"
+    };
+
+    private string StatusLabel => Item.Status switch
+    {
+        QueueItemStatus.Inspecting => "Inspecting",
+        QueueItemStatus.Queued => "Queued",
+        QueueItemStatus.Converting => "Converting",
+        QueueItemStatus.Completed => "Completed",
+        QueueItemStatus.Failed => "Failed",
+        QueueItemStatus.Cancelled => "Cancelled",
+        _ => "Queued"
+    };
+
+    private Task HandleTargetChangedAsync(ChangeEventArgs args)
+    {
+        var targetId = Convert.ToString(args.Value);
+        if (!string.IsNullOrWhiteSpace(targetId) && OnItemTargetChanged.HasDelegate)
+        {
+            return OnItemTargetChanged.InvokeAsync((Item.Id, targetId));
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task ConvertItemAsync() => OnConvertItem.HasDelegate ? OnConvertItem.InvokeAsync(Item.Id) : Task.CompletedTask;
+    private Task CancelItemAsync() => OnCancelItem.HasDelegate ? OnCancelItem.InvokeAsync(Item.Id) : Task.CompletedTask;
+    private Task DownloadItemAsync() => OnDownloadItem.HasDelegate ? OnDownloadItem.InvokeAsync(Item.Id) : Task.CompletedTask;
+    private Task DownloadExtraAsync(ClientExtraOutput extra) =>
+        OnDownloadExtraOutput.HasDelegate ? OnDownloadExtraOutput.InvokeAsync((extra.OutputId, extra.FileName)) : Task.CompletedTask;
+    private Task DownloadItemZipAsync() => OnDownloadItemOutputsZip.HasDelegate ? OnDownloadItemOutputsZip.InvokeAsync(Item.Id) : Task.CompletedTask;
+    private Task RetryItemAsync() => OnRetryItem.HasDelegate ? OnRetryItem.InvokeAsync(Item.Id) : Task.CompletedTask;
+    private Task RemoveItemAsync() => OnRemoveItem.HasDelegate ? OnRemoveItem.InvokeAsync(Item.Id) : Task.CompletedTask;
+}

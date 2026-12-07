@@ -1,0 +1,29 @@
+<footer class="jc-ed-footer">
+    <div class="jc-ed-footer-inner">
+        <div class="jc-ed-footer-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            <span>All conversions run locally in your browser. Files never leave your device.</span>
+        </div>
+        <nav class="jc-ed-footer-links" aria-label="Footer">
+            @foreach (var link in FooterLinks)
+            {
+                <NavLink href="@link.Href" Match="NavLinkMatch.All">@link.Label</NavLink>
+            }
+        </nav>
+    </div>
+</footer>
+
+@code {
+    private sealed record FooterLink(string Href, string Label);
+
+    private static readonly FooterLink[] FooterLinks =
+    [
+        new("/converter", "Converter"),
+        new("/history", "History"),
+        new("/about", "About"),
+        new("/privacy", "Privacy Policy"),
+        new("/terms", "Terms of Service")
+    ];
+}

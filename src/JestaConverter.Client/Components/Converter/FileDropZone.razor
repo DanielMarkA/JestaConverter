@@ -1,0 +1,292 @@
+@inject IBrowserConversionService ConversionService
+@implements IAsyncDisposable
+
+<div class="jc-light-table jc-light-table-queue @(HasQueuedFiles ? string.Empty : "jc-light-table-idle")">
+    <div class="jc-well-header">
+        <div class="jc-converter-title-group">
+            <h2 class="jc-well-title">@HeaderTitle</h2>
+        </div>
+        <div class="jc-well-actions">
+            @if (HasQueuedFiles)
+            {
+                @if (IsBusy)
+                {
+                    <button type="button" class="jc-link-action" disabled aria-disabled="true">Add files</button>
+                }
+                else
+                {
+                    <label for="@_fileInputId" class="jc-link-action" role="button">Add more</label>
+                }
+                <button type="button"
+                        class="jc-clear-action"
+                        disabled="@IsBusy"
+                        @onclick="RequestClearAsync">
+                    Clear
+                </button>
+            }
+        </div>
+    </div>
+
+    <div @ref="_dropZoneRef"
+         class="jc-well jc-well-compact jc-drop-surface jc-checkerboard-subtle @(HasQueuedFiles ? string.Empty : "jc-well-idle") @(_isDragging && !IsBusy ? "jc-drag-active" : string.Empty)">
+        <input @ref="_fileInputRef"
+               id="@_fileInputId"
+               type="file"
+               class="jc-file-overlay"
+               multiple
+               accept="@Category.Accept"
+               disabled="@IsBusy"
+               aria-label="Choose or drop one or more files to convert"
+               @onchange="HandleFileInputChangedAsync" />
+
+        @if (IsInspecting || _isStaging)
+        {
+            <div class="jc-well-empty jc-well-empty-compact" role="status" aria-live="polite">
+                <div class="jc-spinner" aria-hidden="true"></div>
+                <p class="jc-drop-heading">@InspectingHeading</p>
+                <p class="jc-drop-sub">Verifying file size and inspecting format locally in your browser.</p>
+            </div>
+        }
+        else
+        {
+            <div class="jc-well-empty jc-well-empty-compact">
+                <p class="jc-drop-heading">@DropHeading</p>
+                @if (!HasQueuedFiles)
+                {
+                    <p class="jc-drop-sub">Click anywhere here to browse from your device</p>
+                    <div class="jc-drop-hints">
+                        <div class="jc-drop-cta-wrap">
+                            <span class="jc-info-pill">@CategoryLabel</span>
+                            <span class="jc-info-pill jc-info-pill-size">Max @MaxFileSizeLabel</span>
+                            <span class="jc-info-pill jc-info-pill-size">Up to @MaxBatchFiles files</span>
+                        </div>
+                        <span class="jc-drop-formats-hint">@AcceptedFormatsSummary</span>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (HasQueuedFiles && _isDragging && !IsBusy)
+        {
+            <div class="jc-drop-scrim" aria-hidden="true">
+                <span>Drop @Category.Plural to add to queue</span>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public ClientCategoryDescriptor Category { get; set; } = default!;
+
+    [Parameter]
+    public ClientLimits? Limits { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public bool IsInspecting { get; set; }
+
+    [Parameter]
+    public int InspectingIndex { get; set; }
+
+    [Parameter]
+    public int InspectingTotal { get; set; }
+
+    [Parameter]
+    public int QueuedCount { get; set; }
+
+    [Parameter]
+    public string? RetryFileName { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<ClientStagedFile>> OnFilesStaged { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnError { get; set; }
+
+    [Parameter]
+    public EventCallback OnClearRequested { get; set; }
+
+    private readonly string _fileInputId = $"jc-file-input-{Guid.NewGuid():N}";
+    private ElementReference _dropZoneRef;
+    private ElementReference _fileInputRef;
+    private IAsyncDisposable? _dropZoneRegistration;
+    private bool _isDragging;
+    private bool _isStaging;
+    private bool _disposed;
+
+    private bool HasQueuedFiles => QueuedCount > 0;
+
+    private string MaxFileSizeLabel =>
+        !string.IsNullOrWhiteSpace(Limits?.MaxFileSizeLabel)
+            ? Limits.MaxFileSizeLabel
+            : Category.MaxFileSizeLabel;
+
+    private int MaxBatchFiles => Limits?.MaxBatchFiles > 0 ? Limits.MaxBatchFiles : 50;
+
+    private string CategoryLabel =>
+        string.IsNullOrWhiteSpace(Category.Singular)
+            ? Category.Name
+            : char.ToUpperInvariant(Category.Singular[0]) + Category.Singular[1..];
+
+    private string HeaderTitle => HasQueuedFiles
+        ? $"{QueuedCount} {(QueuedCount == 1 ? Category.Singular : Category.Plural)} queued"
+        : Category.Name;
+
+    private string InspectingHeading => InspectingTotal > 1
+        ? $"Inspecting {Category.Singular} {Math.Max(1, InspectingIndex)} of {InspectingTotal}…"
+        : "Inspecting file bytes…";
+
+    private string DropHeading
+    {
+        get
+        {
+            if (_isDragging && !IsBusy)
+            {
+                return "Release to add files to queue";
+            }
+
+            if (HasQueuedFiles)
+            {
+                return $"Drop more {Category.Plural} or click to browse";
+            }
+
+            if (!string.IsNullOrWhiteSpace(RetryFileName))
+            {
+                return $"Select {RetryFileName} to retry";
+            }
+
+            return $"Drop {Category.Plural} here to queue";
+        }
+    }
+
+    private string AcceptedFormatsSummary
+    {
+        get
+        {
+            var names = Category.SourceFormats
+                .Select(f => f.DisplayName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            return string.Join(", ", names);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        var attachResult = await ConversionService.AttachDropZoneAsync(
+            _dropZoneRef,
+            HandleFilesDroppedAsync,
+            HandleDragStateChangedAsync);
+
+        if (_disposed)
+        {
+            if (attachResult.IsSuccess && attachResult.Value is not null)
+            {
+                await attachResult.Value.DisposeAsync();
+            }
+            return;
+        }
+
+        if (attachResult.IsSuccess)
+        {
+            _dropZoneRegistration = attachResult.Value;
+        }
+        else if (attachResult.Error is not null && OnError.HasDelegate)
+        {
+            await OnError.InvokeAsync(attachResult.Error.Message);
+        }
+    }
+
+    private async Task HandleFileInputChangedAsync()
+    {
+        if (IsBusy || _isStaging)
+        {
+            return;
+        }
+
+        _isDragging = false;
+        _isStaging = true;
+        try
+        {
+            var stageResult = await ConversionService.StageFilesFromInputAsync(_fileInputRef);
+            if (!stageResult.IsSuccess)
+            {
+                if (OnError.HasDelegate)
+                {
+                    await OnError.InvokeAsync(stageResult.Error?.Message ?? "Could not read selected files.");
+                }
+                return;
+            }
+
+            if (stageResult.Value is { Count: > 0 } files && OnFilesStaged.HasDelegate)
+            {
+                await OnFilesStaged.InvokeAsync(files);
+            }
+        }
+        finally
+        {
+            _isStaging = false;
+        }
+    }
+
+    private async Task HandleFilesDroppedAsync(IReadOnlyList<ClientStagedFile> files)
+    {
+        _isDragging = false;
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        if (IsBusy || _isStaging)
+        {
+            foreach (var file in files)
+            {
+                await ConversionService.ReleaseStagedFileAsync(file.HandleId);
+            }
+            return;
+        }
+
+        if (OnFilesStaged.HasDelegate)
+        {
+            await OnFilesStaged.InvokeAsync(files);
+        }
+    }
+
+    private Task HandleDragStateChangedAsync(bool isDragging)
+    {
+        var next = isDragging && !IsBusy;
+        if (_isDragging != next)
+        {
+            _isDragging = next;
+            return InvokeAsync(StateHasChanged);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task RequestClearAsync() =>
+        OnClearRequested.HasDelegate ? OnClearRequested.InvokeAsync() : Task.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_dropZoneRegistration is not null)
+        {
+            await _dropZoneRegistration.DisposeAsync();
+            _dropZoneRegistration = null;
+        }
+    }
+}

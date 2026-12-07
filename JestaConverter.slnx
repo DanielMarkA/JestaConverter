@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/JestaConverter.Client/JestaConverter.Client.csproj" />
     <Project Path="src/JestaConverter.Core/JestaConverter.Core.csproj" />
     <Project Path="src/JestaConverter.Infrastructure/JestaConverter.Infrastructure.csproj" />
     <Project Path="src/JestaConverter.Tests/JestaConverter.Tests.csproj" />
