@@ -5,10 +5,6 @@
     <div class="jc-well-header">
         <div class="jc-converter-title-group">
             <h2 class="jc-well-title">@HeaderTitle</h2>
-            @if (!string.IsNullOrWhiteSpace(Category.Engine))
-            {
-                <span class="jc-converter-engine-badge jc-mono">@Category.Engine</span>
-            }
         </div>
         <div class="jc-well-actions">
             @if (HasQueuedFiles)
