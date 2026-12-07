@@ -1,4 +1,5 @@
-@inject IJSRuntime JS
+@inject IAppSettingsService AppSettings
+@implements IDisposable
 
 <header class="jc-ed-header">
     <div class="jc-ed-header-inner">
@@ -27,7 +28,7 @@
                     @onclick="ToggleThemeAsync"
                     aria-label="@ThemeAriaLabel"
                     title="@ThemeTitle">
-                @if (_isDark)
+                @if (IsDark)
                 {
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="4" />
@@ -84,16 +85,22 @@
         new("document", "Documents", "PDF · DOCX")
     ];
 
-    private bool _isDark;
     private bool _mobileMenuOpen;
 
-    private string ThemeAriaLabel => _isDark
+    private bool IsDark => AppSettings.Current.IsDarkTheme;
+
+    private string ThemeAriaLabel => IsDark
         ? "Switch to Daylight Workbench (light theme)"
         : "Switch to Darkroom Slate (dark theme)";
 
-    private string ThemeTitle => _isDark
+    private string ThemeTitle => IsDark
         ? "Switch to light theme"
         : "Switch to dark theme";
+
+    protected override void OnInitialized()
+    {
+        AppSettings.Changed += HandleSettingsChanged;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -102,20 +109,22 @@
             return;
         }
 
-        var theme = await JS.InvokeAsync<string>("jestaTheme.get");
-        var isDark = string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase);
-        if (isDark != _isDark)
-        {
-            _isDark = isDark;
-            StateHasChanged();
-        }
+        await AppSettings.InitializeAsync();
     }
 
     private async Task ToggleThemeAsync()
     {
-        var next = _isDark ? "light" : "dark";
-        await JS.InvokeVoidAsync("jestaTheme.set", next);
-        _isDark = !_isDark;
+        await AppSettings.ToggleThemeAsync();
+    }
+
+    private void HandleSettingsChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        AppSettings.Changed -= HandleSettingsChanged;
     }
 
     private void ToggleMobileMenu()
