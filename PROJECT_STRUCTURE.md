@@ -1,11 +1,13 @@
 # JestaConverter — Project Structure
 
-This document describes the current repository layout, project responsibilities, and conventions.
+`JestaConverter.Client` is the app you run locally and deploy to Vercel. The other projects provide .NET contracts, a separate .NET conversion library, and tests.
 
 ## 1. Repository tree
 
 ```text
 JestaConverter/
+├── docs/
+│   └── screenshots/
 ├── scripts/
 │   └── vercel-build.sh
 ├── ARCHITECTURE.md
@@ -32,7 +34,7 @@ JestaConverter/
     │   │   │   └── *.js / *.mjs     # Bridge, workers, cores, capabilities, history store
     │   │   ├── favicon.png
     │   │   ├── index.html
-    │   │   └── sw.js
+    │   │   └── sw.js               # Clears caches from the previous site
     │   ├── App.razor
     │   ├── Program.cs
     │   ├── _Imports.razor
@@ -68,7 +70,7 @@ JestaConverter/
 ### `JestaConverter.Client`
 
 - Blazor WebAssembly SPA (`Pages/`, `Components/`, `Layout/`, `Services/`, `Models/`, `Formatting/`).
-- Browser Web Workers, vendored ESM/WASM engines, and offline service worker under `wwwroot/`.
+- Browser Web Workers, vendored ESM/WASM engines, and browser history storage under `wwwroot/`.
 - Client entry point and DI setup (`Program.cs`, `Services/ServiceCollectionExtensions.cs`).
 
 ### `JestaConverter.Core`
@@ -77,7 +79,7 @@ JestaConverter/
 
 ### `JestaConverter.Infrastructure`
 
-- Concrete .NET implementations (`Magick.NET-Q8-AnyCPU` image converter and format detector, `ConversionService`, `ConversionWorkflowService`, `ConversionHistoryService`, `TemporaryFileManager`, and DI registration).
+- Concrete .NET implementations (`Magick.NET-Q8-AnyCPU` image converter and format detector, conversion workflow, in-memory history, and temporary files). This library is outside the Blazor deployment.
 
 ### `JestaConverter.Tests`
 

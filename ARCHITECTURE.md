@@ -2,12 +2,9 @@
 
 ## 1. Architectural overview
 
-JestaConverter is a local-first file conversion workbench structured around two layers:
+JestaConverter is a standalone Blazor WebAssembly application. Vercel serves static files; conversion, ZIP packaging, and session history all stay in the browser. The deployed app does not need an ASP.NET Core host, a backend database, or API keys.
 
-1. **Browser-Local Workbench (`JestaConverter.Client` Blazor WebAssembly + `wwwroot/`)**:
-   A standalone Blazor WebAssembly SPA that renders the UI, manages queue/settings/history state, and delegates file parsing, conversion, batch ZIP packaging, and IndexedDB persistence to browser Web Workers and ES modules via `js/blazor-bridge.js`.
-2. **Retained .NET Engine (`JestaConverter.Core` + `JestaConverter.Infrastructure`)**:
-   A layered .NET conversion and temporary-storage library (`Magick.NET-Q8-AnyCPU` image conversion, workflow orchestration, in-memory history, and temporary file lifecycle).
+`JestaConverter.Client` contains the UI and browser conversion engines. `JestaConverter.Core` contains .NET models and contracts, and `JestaConverter.Infrastructure` retains the Magick.NET conversion and temporary-storage implementations. The browser app does not reference or run `JestaConverter.Infrastructure`.
 
 ---
 
@@ -42,9 +39,9 @@ flowchart TD
 
 Responsibilities:
 
-- Render the Blazor WebAssembly UI (`Pages/`, `Components/`, `Layout/`) with client-side routing (`/`, `/converter`, `/history`, `/about`, `/privacy`, `/terms`, `/not-found`).
-- Manage queue state, conversion options, settings, and history via DI services (`Services/`, `Models/`, `Formatting/`).
-- Bridge to browser Web Workers (`wwwroot/js/blazor-bridge.js`, `wwwroot/converter/converter-engine.js`), vendored ESM modules (`wwwroot/js/vendor/`), WASM binaries (`wwwroot/js/wasm/`), and offline Service Worker (`wwwroot/sw.js`).
+- Render the UI (`Pages/`, `Components/`, `Layout/`) for `/`, `/converter`, `/history`, `/about`, `/privacy`, and `/terms`. `App.razor` handles unknown routes.
+- Keep queue and conversion state in Razor components and C# models, with browser operations provided by DI-registered services.
+- Bridge to browser Web Workers through `wwwroot/js/blazor-bridge.js` and `wwwroot/converter/converter-engine.js`. Vendor modules and ImageMagick WASM ship under `wwwroot/js/`.
 
 ### `JestaConverter.Core`
 
@@ -105,13 +102,15 @@ JestaConverter.Tests
    - `wwwroot/js/converter.worker.js` → versioned `@imagemagick/magick-wasm` loader and binary in `/js/wasm/`
    - `wwwroot/js/spreadsheet.worker.js` → `wwwroot/js/spreadsheet-core.mjs` + `/js/vendor/fflate.mjs`
    - `wwwroot/js/document.worker.js` → `wwwroot/js/document-core.mjs` + `/js/vendor/pdf-lib.mjs` (plus `/js/vendor/pdf.min.mjs` for PDF page rendering)
-5. **Local history & offline cache**: `wwwroot/js/local-history-store.js` stores conversion records and output blobs in IndexedDB (`jestaconverter-local`). `wwwroot/sw.js` precaches core shell, worker, and vendor assets and caches WASM binaries on first use.
+5. **Downloads & local history**: `wwwroot/js/zip-builder.js` packages batch downloads. `wwwroot/js/local-history-store.js` stores conversion records and retained output blobs in IndexedDB (`jestaconverter-local`).
 
 ---
 
-## 6. Security and resource guardrails
+## 6. Static hosting and resource guardrails
 
+- Vercel publishes `dist/blazor/wwwroot` and falls back to `/index.html` for client routes.
+- `wwwroot/sw.js` clears caches from the previous site for browsers that still have its service worker registered. The Blazor app does not precache assets for offline use.
 - Same-origin static assets only (no external CDN dependencies).
 - Immutable cache headers (`Cache-Control: public, max-age=31536000, immutable`) on `/_framework/`, `/js/wasm/`, `/js/vendor/`, and `/fonts/` in `vercel.json`, with `must-revalidate` on `/index.html` and `/sw.js`.
-- Upload size, output size, image dimension/pixel limits, and conversion timeouts enforced in both browser workers and `.NET` `ConversionWorkflowOptions`.
+- The browser workbench checks file and output sizes, image dimensions, and conversion timeouts. The separate .NET workflow has its own limits in `ConversionWorkflowOptions`.
 - Path-traversal protection and application-owned temp directories in `TemporaryFileManager` and `ConversionWorkflowService`.
