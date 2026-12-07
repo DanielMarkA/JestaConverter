@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <g id="arrow">
+      <path d="M-5.8-16A17 17 0 0 1 15.4-7.2" stroke="#3b7ae8" stroke-width="4.8" stroke-linecap="round"/>
+      <path d="m18.2-1.2 1.2-9.6-9.6 4.5Z" fill="#3b7ae8"/>
+    </g>
+  </defs>
+  <g fill="#4cc38a">
+    <path d="M18.2 21.8 11.4 7C19.2 7 26.2 10.3 32 16.4 37.8 10.3 44.8 7 52.6 7l-6.8 14.8c-9-2-18.6-2-27.6 0Z"/>
+    <circle cx="9.8" cy="5.2" r="3.4"/>
+    <circle cx="54.2" cy="5.2" r="3.4"/>
+  </g>
+  <g transform="translate(32 42.5)">
+    <use href="#arrow"/>
+    <use href="#arrow" transform="rotate(120)"/>
+    <use href="#arrow" transform="rotate(240)"/>
+  </g>
+</svg>
