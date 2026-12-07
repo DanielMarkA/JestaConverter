@@ -1,10 +1,1837 @@
 @page "/converter"
+@using System.Globalization
+@inject IClientCapabilityService CapabilityService
+@inject IBrowserConversionService ConversionService
+@inject IBrowserHistoryService HistoryService
+@inject IAppSettingsService AppSettingsService
+@inject NavigationManager Navigation
+@implements IAsyncDisposable
 
-<PageTitle>Converter — JestaConverter</PageTitle>
+<PageTitle>@PageTitleText</PageTitle>
+<HeadContent>
+    <meta name="description" content="Convert images, spreadsheets, and documents locally in your browser with zero uploads." />
+</HeadContent>
 
-<section class="jc-prose-wrap">
-    <div class="jc-prose-card">
-        <h1 class="jc-prose-title">Converter</h1>
-        <p>Local browser conversion workbench.</p>
-    </div>
+<section class="jc-page jc-converter-page" aria-labelledby="jc-converter-page-title">
+    @if (_isLoading)
+    {
+        <header class="jc-page-header jc-converter-header">
+            <h1 id="jc-converter-page-title" class="jc-sr-only">Converter Workbench</h1>
+            <div class="jc-category-tabs" aria-hidden="true">
+                <span class="jc-category-tab jc-category-tab-active">Images</span>
+                <span class="jc-category-tab">Spreadsheets</span>
+                <span class="jc-category-tab">Documents</span>
+            </div>
+        </header>
+
+        <div class="jc-workbench-loading" role="status" aria-live="polite" aria-label="Loading conversion workbench">
+            <div class="jc-skeleton-panel">
+                <div class="jc-skeleton-bar" style="width: 38%;"></div>
+                <div class="jc-skeleton-bar jc-skeleton-bar-lg"></div>
+                <div class="jc-skeleton-bar" style="width: 65%;"></div>
+            </div>
+            <div class="jc-skeleton-panel">
+                <div class="jc-skeleton-bar" style="width: 50%;"></div>
+                <div class="jc-skeleton-bar" style="height: 84px;"></div>
+                <div class="jc-skeleton-bar" style="width: 75%;"></div>
+            </div>
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_initError) || _capabilities is null || _activeCategory is null)
+    {
+        <header class="jc-page-header jc-converter-header">
+            <h1 id="jc-converter-page-title" class="jc-page-title">Converter</h1>
+        </header>
+
+        <div class="jc-panel">
+            <div class="jc-converter-banner jc-converter-banner-danger" role="alert">
+                <div>
+                    <strong>Unable to initialize the local converter workbench.</strong>
+                    <div>@(_initError ?? "Browser conversion capabilities could not be loaded.")</div>
+                </div>
+                <button type="button" class="jc-btn-secondary jc-btn-sm" @onclick="InitializeWorkbenchAsync">
+                    Retry
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <header class="jc-page-header jc-converter-header">
+            <h1 id="jc-converter-page-title" class="jc-sr-only">@_activeCategory.Title</h1>
+
+            <div class="jc-category-tabs" role="tablist" aria-label="Converter category" @onkeydown="HandleCategoryTabsKeyDown">
+                @foreach (var cat in _capabilities.Categories)
+                {
+                    var isActive = string.Equals(cat.Id, _activeCategory.Id, StringComparison.OrdinalIgnoreCase);
+                    <button type="button"
+                            id="@($"jc-tab-{cat.Id}")"
+                            class="jc-category-tab @(isActive ? "jc-category-tab-active" : string.Empty)"
+                            role="tab"
+                            aria-selected="@(isActive ? "true" : "false")"
+                            aria-controls="jc-workspace-panel"
+                            tabindex="@(isActive ? 0 : -1)"
+                            disabled="@IsBusy"
+                            @onclick="() => RequestCategorySwitchAsync(cat.Id)">
+                        @cat.Name
+                    </button>
+                }
+            </div>
+
+            <div class="jc-header-pills">
+                @if (CompletedDelta is not null)
+                {
+                    <span class="jc-pill jc-mono @(CompletedOutputBytes < CompletedSourceBytes ? "jc-pill-emerald" : "jc-pill-neutral")">
+                        @CompletedDelta.Label
+                    </span>
+                }
+                else
+                {
+                    <span class="jc-pill jc-pill-neutral jc-mono">Local · Zero uploads</span>
+                }
+            </div>
+        </header>
+
+        @if (_pendingCategorySwitchId is not null)
+        {
+            var nextCategory = _capabilities.GetCategory(_pendingCategorySwitchId);
+            <div class="jc-converter-banner jc-converter-banner-warn" role="alertdialog" aria-label="Confirm category switch">
+                <div>
+                    <strong>Switch to @(nextCategory?.Name ?? _pendingCategorySwitchId)?</strong>
+                    <div>Switching categories will clear @_queue.Count queued @(_queue.Count == 1 ? "file" : "files") and discard un-downloaded outputs.</div>
+                </div>
+                <div class="jc-confirm-actions">
+                    <button type="button" class="jc-btn-secondary jc-btn-sm" @onclick="ConfirmCategorySwitchAsync">
+                        Switch &amp; clear queue
+                    </button>
+                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="CancelPendingPrompts">
+                        Keep queue
+                    </button>
+                </div>
+            </div>
+        }
+        else if (_pendingClearConfirm)
+        {
+            <div class="jc-converter-banner jc-converter-banner-warn" role="alertdialog" aria-label="Confirm clear queue">
+                <div>
+                    <strong>Clear @_queue.Count queued @(_queue.Count == 1 ? "file" : "files")?</strong>
+                    <div>This releases staged files and discards any un-downloaded converted outputs.</div>
+                </div>
+                <div class="jc-confirm-actions">
+                    <button type="button" class="jc-btn-danger-solid jc-btn-sm" @onclick="ClearQueueAsync">
+                        Clear queue
+                    </button>
+                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="CancelPendingPrompts">
+                        Keep files
+                    </button>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_bannerError))
+        {
+            <div class="jc-converter-banner jc-converter-banner-danger" role="alert">
+                <div>
+                    <strong>@_bannerError</strong>
+                    @if (!string.IsNullOrWhiteSpace(_bannerErrorHint))
+                    {
+                        <div>@_bannerErrorHint</div>
+                    }
+                </div>
+                <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissBanners">Dismiss</button>
+            </div>
+        }
+        else if (!string.IsNullOrWhiteSpace(_bannerNotice))
+        {
+            <div class="jc-converter-banner jc-converter-banner-info" role="status" aria-live="polite">
+                <span>@_bannerNotice</span>
+                <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissBanners">Dismiss</button>
+            </div>
+        }
+
+        @if (_mergedPdfOutput is not null)
+        {
+            <div class="jc-converter-banner jc-converter-banner-info" role="status" aria-live="polite">
+                <div>
+                    <strong>Combined PDF ready: @_mergedPdfOutput.FileName</strong>
+                    <div class="jc-mono">
+                        @(_mergedPdfOutput.PageCount ?? 0) pages · @DisplayFormatters.FormatBytes(_mergedPdfOutput.SizeBytes)
+                        @if (!string.IsNullOrWhiteSpace(DisplayFormatters.FormatDuration(_mergedPdfOutput.DurationMs)))
+                        {
+                            <span> · @DisplayFormatters.FormatDuration(_mergedPdfOutput.DurationMs)</span>
+                        }
+                    </div>
+                </div>
+                <div class="jc-confirm-actions">
+                    <button type="button" class="jc-btn-primary jc-btn-sm" @onclick="DownloadMergedPdfAsync">
+                        Download PDF
+                    </button>
+                    <button type="button" class="jc-btn-ghost jc-btn-sm" @onclick="DismissMergedPdfAsync">
+                        Dismiss
+                    </button>
+                </div>
+            </div>
+        }
+
+        <div class="jc-workbench" id="jc-workspace-panel" role="tabpanel" aria-labelledby="@($"jc-tab-{_activeCategory.Id}")">
+            <div class="jc-min-w-0" style="display: flex; flex-direction: column; gap: 14px;">
+                <FileDropZone Category="_activeCategory"
+                              Limits="_limits"
+                              IsBusy="IsBusy"
+                              IsInspecting="_isInspecting"
+                              InspectingIndex="_inspectingIndex"
+                              InspectingTotal="_inspectingTotal"
+                              QueuedCount="_queue.Count"
+                              RetryFileName="@_retryFileName"
+                              OnFilesStaged="HandleFilesStagedAsync"
+                              OnError="HandleDropZoneError"
+                              OnClearRequested="RequestClearQueueAsync" />
+
+                @if (_queue.Count > 0)
+                {
+                    <div class="jc-queue-list" role="list" aria-label="Queued conversion files">
+                        @foreach (var item in _queue)
+                        {
+                            <div role="listitem" @key="item.Id">
+                                <ConversionQueueItem Item="item"
+                                                     CategoryFormats="_activeCategory.TargetFormats"
+                                                     IsBatchBusy="IsBusy"
+                                                     HasValidationErrors="HasOptionsValidationErrors"
+                                                     CanOptimizeInPlace="CanItemOptimizeInPlace(item)"
+                                                     OnItemTargetChanged="HandleItemTargetChanged"
+                                                     OnConvertItem="ConvertSingleItemAsync"
+                                                     OnCancelItem="CancelSingleItem"
+                                                     OnDownloadItem="DownloadItemAsync"
+                                                     OnDownloadExtraOutput="DownloadExtraOutputAsync"
+                                                     OnDownloadItemOutputsZip="DownloadItemOutputsZipAsync"
+                                                     OnRetryItem="ConvertSingleItemAsync"
+                                                     OnRemoveItem="RemoveItemAsync" />
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <FormatOptionsPanel Category="_activeCategory"
+                                Limits="_limits"
+                                Options="_options"
+                                Defaults="_defaults"
+                                AvailableTargets="GlobalAvailableTargets"
+                                SelectedTarget="_selectedTarget"
+                                SingleItem="SingleItem"
+                                HasQueuedFiles="@(_queue.Count > 0)"
+                                IsBatchMode="IsBatchMode"
+                                HasMixedTargets="HasMixedTargets"
+                                IsBusy="IsBusy"
+                                CanOptimizeSingleInPlace="CanOptimizeSingleInPlace"
+                                HasLossyImageTarget="HasLossyImageTarget"
+                                HasMultiSheetSource="HasMultiSheetSource"
+                                HasJsonTarget="HasJsonTarget"
+                                HasXlsxTarget="HasXlsxTarget"
+                                HasPdfTarget="HasPdfTarget"
+                                HasPdfToImages="HasPdfToImages"
+                                HasDocumentImages="HasDocumentImages"
+                                SavedDefaultsNotice="@_savedDefaultsNotice"
+                                OnTargetSelected="HandleGlobalTargetSelected"
+                                OnApplyToAllCompatible="ApplyGlobalTargetToAllCompatible"
+                                OnOptimizeInPlaceSelected="HandleOptimizeSingleInPlace"
+                                OnOptionsChanged="HandleOptionsChanged"
+                                OnSaveAsDefault="SaveOptionsAsDefaultAsync"
+                                OnResetOptions="ResetOptionsToDefaults"
+                                OnSheetChanged="HandleSourceSheetChangedAsync" />
+        </div>
+
+        <BatchSummaryBar TotalCount="_queue.Count"
+                         ReadyCount="ReadyCount"
+                         ConvertingCount="ConvertingCount"
+                         CompletedCount="CompletedCount"
+                         FailedCount="FailedCount"
+                         CancelledCount="CancelledCount"
+                         TotalCompletedOutputsCount="TotalCompletedOutputsCount"
+                         TotalSourceBytes="TotalSourceBytes"
+                         CompletedOutputBytes="CompletedOutputBytes"
+                         IsBusy="IsBusy"
+                         IsPackagingZip="_isPackagingZip"
+                         CanConvertAll="CanConvertAll"
+                         CanMergeImagesToPdf="CanMergeImagesToPdf"
+                         MergeableImageCount="MergeableImageItems.Count"
+                         OnConvertAll="ConvertAllAsync"
+                         OnCancelBatch="CancelBatch"
+                         OnDownloadAllZip="DownloadAllZipAsync"
+                         OnMergeImagesToPdf="MergeImagesToPdfAsync"
+                         OnClearQueue="RequestClearQueueAsync" />
+    }
 </section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "category")]
+    public string? Category { get; set; }
+
+    [SupplyParameterFromQuery(Name = "target")]
+    public string? Target { get; set; }
+
+    private ClientCapabilitiesSnapshot? _capabilities;
+    private ClientLimits? _limits;
+    private ClientCategoryDescriptor? _activeCategory;
+    private AppSettings _defaults = new();
+    private readonly ConverterOptionsModel _options = new();
+    private readonly List<ConverterQueueItemModel> _queue = [];
+
+    private ClientFormatDescriptor? _selectedTarget;
+    private ClientFormatDescriptor? _preferredTarget;
+    private ClientConversionOutput? _mergedPdfOutput;
+
+    private bool _isLoading = true;
+    private bool _initialized;
+    private string? _lastAppliedCategoryParam;
+    private string? _initError;
+    private string? _bannerError;
+    private string? _bannerErrorHint;
+    private string? _bannerNotice;
+    private string? _savedDefaultsNotice;
+    private string? _retryFileName;
+    private string? _pendingCategorySwitchId;
+    private bool _pendingClearConfirm;
+
+    private bool _isInspecting;
+    private int _inspectingIndex;
+    private int _inspectingTotal;
+    private bool _isBatchConverting;
+    private bool _isPackagingZip;
+    private CancellationTokenSource? _batchCts;
+    private bool _disposed;
+
+    private bool IsBusy => _isInspecting || _isBatchConverting || _isPackagingZip || _queue.Any(item => item.IsBusy);
+    private bool IsBatchMode => _queue.Count > 1;
+    private ConverterQueueItemModel? SingleItem => _queue.Count == 1 ? _queue[0] : null;
+
+    private int ReadyCount => _queue.Count(i => i.Status == QueueItemStatus.Queued);
+    private int ConvertingCount => _queue.Count(i => i.Status is QueueItemStatus.Inspecting or QueueItemStatus.Converting);
+    private int CompletedCount => _queue.Count(i => i.Status == QueueItemStatus.Completed);
+    private int FailedCount => _queue.Count(i => i.Status == QueueItemStatus.Failed);
+    private int CancelledCount => _queue.Count(i => i.Status == QueueItemStatus.Cancelled);
+
+    private long TotalSourceBytes => _queue.Sum(i => i.SizeBytes);
+    private long CompletedSourceBytes => _queue.Where(i => i.Status == QueueItemStatus.Completed).Sum(i => i.SizeBytes);
+    private long CompletedOutputBytes => _queue.Where(i => i.Status == QueueItemStatus.Completed).Sum(i => i.TotalOutputBytes);
+
+    private SizeDelta? CompletedDelta => CompletedCount > 0
+        ? DisplayFormatters.ComputeSizeDelta(CompletedSourceBytes, CompletedOutputBytes)
+        : null;
+
+    private int TotalCompletedOutputsCount => _queue
+        .Where(i => i.Status == QueueItemStatus.Completed && i.Output is not null)
+        .Sum(i => i.OutputCount);
+
+    private IReadOnlyList<ConverterQueueItemModel> MergeableImageItems => _queue
+        .Where(i => !i.IsBusy &&
+                    !string.IsNullOrWhiteSpace(i.SourceFormatId) &&
+                    (string.Equals(i.SourceFormatId, "png", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(i.SourceFormatId, "jpeg", StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    private bool CanMergeImagesToPdf => MergeableImageItems.Count >= 2 && !IsBusy;
+
+    private string PageTitleText => _activeCategory is not null
+        ? $"{_activeCategory.Title} — JestaConverter"
+        : "Converter — JestaConverter";
+
+    private IReadOnlyList<ClientFormatDescriptor> GlobalAvailableTargets
+    {
+        get
+        {
+            if (_activeCategory is null)
+            {
+                return [];
+            }
+
+            if (_queue.Count == 0)
+            {
+                return _activeCategory.TargetFormats;
+            }
+
+            if (SingleItem is not null)
+            {
+                if (_activeCategory.Category == ConversionCategory.Image &&
+                    (_options.KeepSourceFormat || _options.ResizeEnabled || _options.StripMetadata))
+                {
+                    return _activeCategory.TargetFormats;
+                }
+
+                return SingleItem.CompatibleTargets;
+            }
+
+            var unionIds = _queue
+                .SelectMany(i => i.CompatibleTargets)
+                .Select(t => t.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var filtered = _activeCategory.TargetFormats
+                .Where(t => unionIds.Contains(t.Id))
+                .ToList();
+
+            return filtered.Count > 0 ? filtered : _activeCategory.TargetFormats;
+        }
+    }
+
+    private bool HasMixedTargets
+    {
+        get
+        {
+            var distinctTargets = _queue
+                .Where(i => i.TargetFormat is not null)
+                .Select(i => i.TargetFormat!.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            return distinctTargets > 1;
+        }
+    }
+
+    private bool CanOptimizeSingleInPlace =>
+        _activeCategory?.Category == ConversionCategory.Image &&
+        SingleItem is not null &&
+        !string.IsNullOrWhiteSpace(SingleItem.SourceFormatId) &&
+        !_options.KeepSourceFormat &&
+        (!SingleItem.IsSameFormatTarget) &&
+        (_activeCategory.TargetFormats.FirstOrDefault(f =>
+            string.Equals(f.Id, SingleItem.SourceFormatId, StringComparison.OrdinalIgnoreCase))?.Lossy == true);
+
+    private bool HasLossyImageTarget =>
+        _activeCategory?.Category == ConversionCategory.Image &&
+        ((_selectedTarget?.Lossy ?? false) || _queue.Any(i => i.TargetFormat?.Lossy == true));
+
+    private bool HasMultiSheetSource =>
+        _activeCategory?.Category == ConversionCategory.Spreadsheet &&
+        SingleItem?.Inspection?.Sheets is { Count: > 1 };
+
+    private bool HasJsonTarget =>
+        _activeCategory?.Category == ConversionCategory.Spreadsheet &&
+        (string.Equals(_selectedTarget?.Id, "json", StringComparison.OrdinalIgnoreCase) ||
+         _queue.Any(i => string.Equals(i.TargetFormat?.Id, "json", StringComparison.OrdinalIgnoreCase)));
+
+    private bool HasXlsxTarget =>
+        _activeCategory?.Category == ConversionCategory.Spreadsheet &&
+        (string.Equals(_selectedTarget?.Id, "xlsx", StringComparison.OrdinalIgnoreCase) ||
+         _queue.Any(i => string.Equals(i.TargetFormat?.Id, "xlsx", StringComparison.OrdinalIgnoreCase)));
+
+    private bool HasPdfTarget =>
+        _activeCategory?.Category == ConversionCategory.Document &&
+        (string.Equals(_selectedTarget?.Id, "pdf", StringComparison.OrdinalIgnoreCase) ||
+         _queue.Any(i => string.Equals(i.TargetFormat?.Id, "pdf", StringComparison.OrdinalIgnoreCase)));
+
+    private bool HasDocumentImages =>
+        _activeCategory?.Category == ConversionCategory.Document &&
+        _queue.Any(i => string.Equals(i.SourceFormatId, "png", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(i.SourceFormatId, "jpeg", StringComparison.OrdinalIgnoreCase));
+
+    private bool HasPdfToImages =>
+        _activeCategory?.Category == ConversionCategory.Document &&
+        _queue.Any(i => string.Equals(i.SourceFormatId, "pdf", StringComparison.OrdinalIgnoreCase) &&
+                        i.TargetFormat?.Id is "png" or "jpeg");
+
+    private bool HasOptionsValidationErrors =>
+        _activeCategory is not null &&
+        _options.HasValidationErrors(
+            _limits,
+            _activeCategory.Category,
+            IsBatchMode,
+            HasLossyImageTarget,
+            HasPdfToImages,
+            HasXlsxTarget);
+
+    private bool CanConvertAll =>
+        !IsBusy &&
+        !HasOptionsValidationErrors &&
+        _queue.Any(CanConvertItem);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializeWorkbenchAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_initialized || _capabilities is null || _activeCategory is null)
+        {
+            return;
+        }
+
+        if (!string.Equals(Category, _lastAppliedCategoryParam, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastAppliedCategoryParam = Category;
+            if (!string.IsNullOrWhiteSpace(Category))
+            {
+                var requested = _capabilities.GetCategory(Category.Trim());
+                if (requested is not null &&
+                    !string.Equals(requested.Id, _activeCategory.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    await RequestCategorySwitchAsync(requested.Id);
+                }
+            }
+        }
+    }
+
+    private async Task InitializeWorkbenchAsync()
+    {
+        _isLoading = true;
+        _initError = null;
+
+        try
+        {
+            var capsTask = CapabilityService.GetCapabilitiesAsync();
+            var settingsTask = AppSettingsService.InitializeAsync();
+            await Task.WhenAll(capsTask, settingsTask);
+
+            var capsResult = await capsTask;
+            _defaults = await settingsTask;
+            _options.ApplyDefaults(_defaults);
+
+            if (!capsResult.IsSuccess || capsResult.Value is null || capsResult.Value.Categories.Count == 0)
+            {
+                _initError = capsResult.Error?.Message ?? "Browser conversion capabilities are unavailable.";
+                return;
+            }
+
+            _capabilities = capsResult.Value;
+            _limits = _capabilities.Limits;
+
+            var initialCategory = ResolveInitialCategory();
+            _activeCategory = initialCategory;
+            _lastAppliedCategoryParam = Category;
+
+            if (!string.IsNullOrWhiteSpace(Target))
+            {
+                var matched = FindFormatAcrossCategories(Target);
+                if (matched is not null)
+                {
+                    _activeCategory = matched.Value.Category;
+                    _preferredTarget = matched.Value.Format;
+                }
+            }
+
+            await TryApplyRetryFragmentAsync();
+
+            _selectedTarget = SelectInitialGlobalTarget();
+            _initialized = true;
+        }
+        catch (Exception ex)
+        {
+            _initError = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private ClientCategoryDescriptor ResolveInitialCategory()
+    {
+        if (_capabilities is null)
+        {
+            throw new InvalidOperationException("Capabilities must be loaded.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(Category))
+        {
+            var match = _capabilities.GetCategory(Category.Trim());
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return _capabilities.GetCategory(ConversionCategory.Image) ?? _capabilities.Categories[0];
+    }
+
+    private async Task TryApplyRetryFragmentAsync()
+    {
+        if (_capabilities is null)
+        {
+            return;
+        }
+
+        var fragment = new Uri(Navigation.Uri).Fragment;
+        if (string.IsNullOrWhiteSpace(fragment))
+        {
+            return;
+        }
+
+        var raw = fragment.TrimStart('#');
+        foreach (var part in raw.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Split('=', 2);
+            if (kv.Length == 2 && string.Equals(kv[0], "retry", StringComparison.OrdinalIgnoreCase))
+            {
+                var retryId = Uri.UnescapeDataString(kv[1]);
+                var entryResult = await HistoryService.GetByIdAsync(retryId);
+                if (!entryResult.IsSuccess || entryResult.Value is null || entryResult.Value.Status == ConversionStatus.Completed)
+                {
+                    _bannerNotice = "This conversion is no longer pending in History. Choose the original file to start again.";
+                    return;
+                }
+
+                var entry = entryResult.Value;
+                var category = entry.Category.HasValue ? _capabilities.GetCategory(entry.Category.Value) : null;
+                if (category is null && !string.IsNullOrWhiteSpace(entry.SourceFormatId))
+                {
+                    category = _capabilities.Categories.FirstOrDefault(c =>
+                        c.CompatibleTargets.TryGetValue(entry.SourceFormatId, out var targets) &&
+                        targets.Contains(entry.TargetFormatId, StringComparer.OrdinalIgnoreCase));
+                }
+
+                if (category is not null)
+                {
+                    _activeCategory = category;
+                    _preferredTarget = category.TargetFormats.FirstOrDefault(f =>
+                        string.Equals(f.Id, entry.TargetFormatId, StringComparison.OrdinalIgnoreCase));
+                }
+
+                _retryFileName = entry.SourceFileName;
+                _bannerNotice = $"Select \"{entry.SourceFileName}\" to retry converting{(_preferredTarget is not null ? $" to {_preferredTarget.DisplayName}" : string.Empty)}.";
+                return;
+            }
+        }
+    }
+
+    private (ClientCategoryDescriptor Category, ClientFormatDescriptor Format)? FindFormatAcrossCategories(string? targetId)
+    {
+        if (_capabilities is null || string.IsNullOrWhiteSpace(targetId))
+        {
+            return null;
+        }
+
+        var normalized = NormalizeFormatAlias(targetId);
+        foreach (var cat in _capabilities.Categories)
+        {
+            var fmt = cat.TargetFormats.FirstOrDefault(f => string.Equals(f.Id, normalized, StringComparison.OrdinalIgnoreCase));
+            if (fmt is not null)
+            {
+                return (cat, fmt);
+            }
+        }
+
+        return null;
+    }
+
+    private static string NormalizeFormatAlias(string raw)
+    {
+        var lower = raw.Trim().ToLowerInvariant();
+        return lower switch
+        {
+            "jpg" => "jpeg",
+            "tif" => "tiff",
+            _ => lower
+        };
+    }
+
+    private ClientFormatDescriptor? SelectInitialGlobalTarget()
+    {
+        var targets = GlobalAvailableTargets;
+        if (_preferredTarget is not null)
+        {
+            var matched = targets.FirstOrDefault(t => string.Equals(t.Id, _preferredTarget.Id, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                return matched;
+            }
+        }
+
+        return targets.FirstOrDefault();
+    }
+
+    private async Task HandleFilesStagedAsync(IReadOnlyList<ClientStagedFile> stagedFiles)
+    {
+        if (_capabilities is null || _activeCategory is null || stagedFiles.Count == 0)
+        {
+            return;
+        }
+
+        if (IsBusy)
+        {
+            await ReleaseStagedListAsync(stagedFiles);
+            return;
+        }
+
+        DismissBanners();
+        CancelPendingPrompts();
+
+        var wasEmpty = _queue.Count == 0;
+        var switchedNotice = (string?)null;
+
+        if (wasEmpty && !string.Equals(stagedFiles[0].Name, _retryFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            var inferred = InferCategoryFromFileName(stagedFiles[0].Name);
+            if (inferred is not null && !string.Equals(inferred.Id, _activeCategory.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                _activeCategory = inferred;
+                _preferredTarget = null;
+                _selectedTarget = SelectInitialGlobalTarget();
+                switchedNotice = $"Switched to {inferred.Name} for {stagedFiles[0].Name}.";
+            }
+        }
+
+        var maxBatch = _limits?.MaxBatchFiles > 0 ? _limits.MaxBatchFiles : 50;
+        var remainingSlots = maxBatch - _queue.Count;
+
+        if (remainingSlots <= 0)
+        {
+            await ReleaseStagedListAsync(stagedFiles);
+            _bannerError = $"Batch limit reached ({maxBatch} files maximum).";
+            _bannerErrorHint = "Remove items or clear the queue before adding more files.";
+            return;
+        }
+
+        IReadOnlyList<ClientStagedFile> toQueue = stagedFiles;
+        var truncatedCount = 0;
+        if (stagedFiles.Count > remainingSlots)
+        {
+            truncatedCount = stagedFiles.Count - remainingSlots;
+            toQueue = stagedFiles.Take(remainingSlots).ToList();
+            await ReleaseStagedListAsync(stagedFiles.Skip(remainingSlots));
+        }
+
+        var addedItems = new List<ConverterQueueItemModel>(toQueue.Count);
+        foreach (var staged in toQueue)
+        {
+            var item = new ConverterQueueItemModel(staged, _activeCategory.Category);
+            _queue.Add(item);
+            addedItems.Add(item);
+        }
+
+        _isInspecting = true;
+        _inspectingIndex = 0;
+        _inspectingTotal = addedItems.Count;
+
+        _batchCts?.Cancel();
+        _batchCts?.Dispose();
+        _batchCts = new CancellationTokenSource();
+        var batchToken = _batchCts.Token;
+
+        try
+        {
+            for (var i = 0; i < addedItems.Count; i++)
+            {
+                if (batchToken.IsCancellationRequested || _disposed)
+                {
+                    addedItems[i].Status = QueueItemStatus.Cancelled;
+                    addedItems[i].ErrorMessage = "File inspection cancelled.";
+                    continue;
+                }
+
+                _inspectingIndex = i + 1;
+                StateHasChanged();
+
+                await InspectQueuedItemAsync(addedItems[i], batchToken);
+            }
+
+            if (addedItems.Any(i => i.Status == QueueItemStatus.Queued))
+            {
+                _retryFileName = null;
+                if (wasEmpty && _queue.Count == 1)
+                {
+                    _options.Reset(_defaults, _queue[0]);
+                }
+                else if (_queue.Count > 1)
+                {
+                    _options.KeepSourceFormat = false;
+                }
+
+                SyncGlobalTargetAfterQueueChange();
+            }
+
+            if (truncatedCount > 0)
+            {
+                _bannerNotice = $"Only the first {maxBatch} files were queued ({truncatedCount} skipped).";
+            }
+            else if (!string.IsNullOrWhiteSpace(switchedNotice))
+            {
+                _bannerNotice = switchedNotice;
+            }
+        }
+        finally
+        {
+            _isInspecting = false;
+            _inspectingIndex = 0;
+            _inspectingTotal = 0;
+            _batchCts?.Dispose();
+            _batchCts = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task InspectQueuedItemAsync(ConverterQueueItemModel item, CancellationToken batchToken)
+    {
+        if (_activeCategory is null)
+        {
+            return;
+        }
+
+        using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(batchToken);
+        item.ActiveCts = itemCts;
+
+        try
+        {
+            var maxBytes = _activeCategory.MaxFileSizeBytes > 0
+                ? _activeCategory.MaxFileSizeBytes
+                : (_limits?.MaxFileSizeBytes ?? 50L * 1024 * 1024);
+            var maxLabel = !string.IsNullOrWhiteSpace(_activeCategory.MaxFileSizeLabel)
+                ? _activeCategory.MaxFileSizeLabel
+                : "50 MB";
+
+            if (item.SizeBytes <= 0)
+            {
+                item.Status = QueueItemStatus.Failed;
+                item.ErrorMessage = "The selected file is empty.";
+                item.ErrorHint = $"Choose a non-empty {_activeCategory.Singular} file up to {maxLabel}.";
+                return;
+            }
+
+            if (item.SizeBytes > maxBytes)
+            {
+                item.Status = QueueItemStatus.Failed;
+                item.ErrorMessage = $"The selected file exceeds the {maxLabel} limit.";
+                item.ErrorHint = "Select a smaller file or compress it before staging.";
+                return;
+            }
+
+            var inspectResult = await ConversionService.InspectAsync(item.HandleId, item.Category, cancellationToken: itemCts.Token);
+            if (!inspectResult.IsSuccess || inspectResult.Value is null)
+            {
+                if (inspectResult.Error?.IsCancelled == true)
+                {
+                    item.Status = QueueItemStatus.Cancelled;
+                    item.ErrorMessage = "Inspection cancelled.";
+                }
+                else
+                {
+                    item.Status = QueueItemStatus.Failed;
+                    item.ErrorMessage = inspectResult.Error?.Message ?? "The file could not be inspected.";
+                    item.ErrorHint = inspectResult.Error?.Hint ?? "Verify the file is valid and not corrupted.";
+                }
+                return;
+            }
+
+            var inspection = inspectResult.Value;
+            item.Inspection = inspection;
+            item.SourceFormatId = inspection.FormatId ?? string.Empty;
+
+            var sourceDescriptor = _activeCategory.SourceFormats.FirstOrDefault(f =>
+                string.Equals(f.Id, item.SourceFormatId, StringComparison.OrdinalIgnoreCase));
+
+            if (sourceDescriptor is null || string.IsNullOrWhiteSpace(item.SourceFormatId))
+            {
+                item.Status = QueueItemStatus.Failed;
+                item.ErrorMessage = $"Unsupported or unrecognized {_activeCategory.Singular} format.";
+                item.ErrorHint = "Choose a supported file format for this category.";
+                return;
+            }
+
+            item.SourceFormatDisplayName = !string.IsNullOrWhiteSpace(inspection.DisplayName)
+                ? inspection.DisplayName
+                : sourceDescriptor.DisplayName;
+            item.SourceWidth = inspection.Width;
+            item.SourceHeight = inspection.Height;
+
+            if (item.Category == ConversionCategory.Image && item.SourceWidth is > 0 && item.SourceHeight is > 0)
+            {
+                var maxDim = _limits?.MaxImageDimension > 0 ? _limits.MaxImageDimension : 16384;
+                var maxPixels = _limits?.MaxImagePixels > 0 ? _limits.MaxImagePixels : 100_000_000L;
+
+                if (item.SourceWidth.Value > maxDim || item.SourceHeight.Value > maxDim)
+                {
+                    item.Status = QueueItemStatus.Failed;
+                    item.ErrorMessage = $"Image dimensions exceed the {maxDim:N0} px side limit.";
+                    item.ErrorHint = "Resize the image before staging.";
+                    return;
+                }
+
+                if ((long)item.SourceWidth.Value * item.SourceHeight.Value > maxPixels)
+                {
+                    item.Status = QueueItemStatus.Failed;
+                    item.ErrorMessage = "Image exceeds the 100 megapixel safety limit.";
+                    item.ErrorHint = "Use a smaller image to stay within browser memory limits.";
+                    return;
+                }
+            }
+
+            item.CompatibleTargets = _activeCategory.GetCompatibleTargetFormats(item.SourceFormatId);
+            item.TargetFormat = ResolveInitialItemTarget(item);
+            item.Status = QueueItemStatus.Queued;
+
+            if (item.SupportsImagePreview)
+            {
+                var previewResult = await ConversionService.GetPreviewUrlAsync(item.HandleId, itemCts.Token);
+                if (previewResult.IsSuccess)
+                {
+                    item.PreviewUrl = previewResult.Value;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            item.Status = QueueItemStatus.Cancelled;
+            item.ErrorMessage = "Inspection cancelled.";
+        }
+        finally
+        {
+            item.ActiveCts = null;
+        }
+    }
+
+    private ClientFormatDescriptor? ResolveInitialItemTarget(ConverterQueueItemModel item)
+    {
+        var preferred = _selectedTarget ?? _preferredTarget;
+        if (preferred is not null)
+        {
+            var match = item.CompatibleTargets.FirstOrDefault(t =>
+                string.Equals(t.Id, preferred.Id, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return item.CompatibleTargets.FirstOrDefault();
+    }
+
+    private void SyncGlobalTargetAfterQueueChange()
+    {
+        var available = GlobalAvailableTargets;
+        if (_selectedTarget is not null &&
+            available.Any(t => string.Equals(t.Id, _selectedTarget.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        _selectedTarget = SelectInitialGlobalTarget();
+    }
+
+    private ClientCategoryDescriptor? InferCategoryFromFileName(string fileName)
+    {
+        if (_capabilities is null || _activeCategory is null || string.IsNullOrWhiteSpace(fileName))
+        {
+            return null;
+        }
+
+        var ext = Path.GetExtension(fileName);
+        if (string.IsNullOrWhiteSpace(ext))
+        {
+            return null;
+        }
+
+        if (CategoryAcceptsExtension(_activeCategory, ext))
+        {
+            return _activeCategory;
+        }
+
+        foreach (var cat in _capabilities.Categories)
+        {
+            if (CategoryAcceptsExtension(cat, ext))
+            {
+                return cat;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool CategoryAcceptsExtension(ClientCategoryDescriptor category, string ext)
+    {
+        if (string.IsNullOrWhiteSpace(category.Accept))
+        {
+            return false;
+        }
+
+        foreach (var token in category.Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (token.StartsWith('.') && string.Equals(token, ext, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool CanItemOptimizeInPlace(ConverterQueueItemModel item) =>
+        item.Category == ConversionCategory.Image &&
+        _options.HasActiveImageTransform(item, item.TargetFormat ?? _selectedTarget, _limits, IsBatchMode);
+
+    private bool CanConvertItem(ConverterQueueItemModel item)
+    {
+        if (item.IsBusy || item.TargetFormat is null || string.IsNullOrWhiteSpace(item.SourceFormatId))
+        {
+            return false;
+        }
+
+        if (item.Status is not (QueueItemStatus.Queued or QueueItemStatus.Failed or QueueItemStatus.Cancelled))
+        {
+            return false;
+        }
+
+        if (item.IsSameFormatTarget && !CanItemOptimizeInPlace(item))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private async Task ConvertSingleItemAsync(Guid itemId)
+    {
+        var item = _queue.FirstOrDefault(i => i.Id == itemId);
+        if (item is null || IsBusy || HasOptionsValidationErrors)
+        {
+            return;
+        }
+
+        if (item.TargetFormat is null)
+        {
+            item.Status = QueueItemStatus.Failed;
+            item.ErrorMessage = "Select a target format before converting.";
+            return;
+        }
+
+        if (item.IsSameFormatTarget && !CanItemOptimizeInPlace(item))
+        {
+            item.Status = QueueItemStatus.Failed;
+            item.ErrorMessage = "Source and target formats are the same.";
+            item.ErrorHint = "Enable Resize, choose a lossy format, or enable Strip EXIF to optimize in place.";
+            return;
+        }
+
+        DismissBanners();
+        using var itemCts = new CancellationTokenSource();
+        await ExecuteConversionForItemAsync(item, itemCts.Token);
+    }
+
+    private async Task ConvertAllAsync()
+    {
+        if (IsBusy || HasOptionsValidationErrors)
+        {
+            return;
+        }
+
+        var itemsToRun = _queue.Where(CanConvertItem).ToList();
+        if (itemsToRun.Count == 0)
+        {
+            return;
+        }
+
+        DismissBanners();
+        CancelPendingPrompts();
+
+        _isBatchConverting = true;
+        _batchCts?.Cancel();
+        _batchCts?.Dispose();
+        _batchCts = new CancellationTokenSource();
+        var batchToken = _batchCts.Token;
+
+        try
+        {
+            foreach (var item in itemsToRun)
+            {
+                if (batchToken.IsCancellationRequested || _disposed)
+                {
+                    if (item.Status == QueueItemStatus.Queued)
+                    {
+                        item.Status = QueueItemStatus.Cancelled;
+                        item.ErrorMessage = "Batch cancelled before conversion started.";
+                    }
+                    continue;
+                }
+
+                await ExecuteConversionForItemAsync(item, batchToken);
+            }
+        }
+        finally
+        {
+            _isBatchConverting = false;
+            _batchCts?.Dispose();
+            _batchCts = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ExecuteConversionForItemAsync(ConverterQueueItemModel item, CancellationToken parentToken)
+    {
+        if (item.TargetFormat is null)
+        {
+            return;
+        }
+
+        await ReleaseItemOutputsAsync(item);
+        item.ResetOutputToQueued();
+
+        using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(parentToken);
+        item.ActiveCts = itemCts;
+        item.Status = QueueItemStatus.Converting;
+        StateHasChanged();
+
+        var convertOptions = _options.BuildConversionOptions(item, item.TargetFormat, _limits, IsBatchMode);
+        var startedAt = DateTimeOffset.UtcNow;
+
+        try
+        {
+            var result = await ConversionService.ConvertAsync(
+                item.HandleId,
+                item.Category,
+                item.SourceFormatId,
+                item.TargetFormat,
+                convertOptions,
+                item.SourceWidth,
+                item.SourceHeight,
+                itemCts.Token);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                item.Output = result.Value;
+                item.Status = QueueItemStatus.Completed;
+                await TrySaveHistoryAsync(item, ConversionStatus.Completed, result.Value, null);
+            }
+            else if (result.Error?.IsCancelled == true || itemCts.IsCancellationRequested)
+            {
+                item.Status = QueueItemStatus.Cancelled;
+                item.ErrorMessage = "Conversion was cancelled.";
+                var elapsed = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
+                await TrySaveHistoryAsync(item, ConversionStatus.Cancelled, null, null, elapsed);
+            }
+            else
+            {
+                item.Status = QueueItemStatus.Failed;
+                item.ErrorMessage = result.Error?.Message ?? "The file could not be converted.";
+                item.ErrorHint = result.Error?.Hint ?? "Your original file was not modified. Retry or pick another target format.";
+                var elapsed = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
+                await TrySaveHistoryAsync(item, ConversionStatus.Failed, null, item.ErrorMessage, elapsed);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            item.Status = QueueItemStatus.Cancelled;
+            item.ErrorMessage = "Conversion was cancelled.";
+            var elapsed = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds;
+            await TrySaveHistoryAsync(item, ConversionStatus.Cancelled, null, null, elapsed);
+        }
+        catch (Exception ex)
+        {
+            item.Status = QueueItemStatus.Failed;
+            item.ErrorMessage = ex.Message;
+            item.ErrorHint = "Your original file was not modified. Retry or pick another target format.";
+        }
+        finally
+        {
+            item.ActiveCts = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task TrySaveHistoryAsync(
+        ConverterQueueItemModel item,
+        ConversionStatus status,
+        ClientConversionOutput? output,
+        string? errorMessage,
+        double? fallbackDurationMs = null)
+    {
+        if (!_defaults.AutoSaveHistory || item.TargetFormat is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var request = new ClientSaveHistoryRequest
+            {
+                Category = item.Category,
+                SourceFileName = item.FileName,
+                SourceFormatId = item.SourceFormatId,
+                SourceFormatName = item.SourceFormatDisplayName,
+                TargetFormatId = item.TargetFormat.Id,
+                TargetFormatName = item.TargetFormat.DisplayName,
+                Width = output?.Width ?? item.SourceWidth,
+                Height = output?.Height ?? item.SourceHeight,
+                SourceSizeBytes = item.SizeBytes,
+                OutputSizeBytes = output?.SizeBytes,
+                OutputFileName = output?.FileName,
+                DurationMs = output?.DurationMs ?? fallbackDurationMs,
+                Status = status,
+                ErrorMessage = errorMessage,
+                OutputId = output?.OutputId
+            };
+
+            var saveResult = await HistoryService.SaveAsync(request);
+            if (!saveResult.IsSuccess)
+            {
+                item.HistoryWarning = "Could not save this result to local History. Download it here to keep a copy.";
+            }
+            else
+            {
+                item.HistorySaved = true;
+                if (output is { ExtraOutputs.Count: > 0 })
+                {
+                    item.HistoryWarning = "Only page 1 was saved to History. Use Download ZIP above to save all pages.";
+                }
+            }
+        }
+        catch
+        {
+            item.HistoryWarning = "Could not save this result to local History. Download it here to keep a copy.";
+        }
+    }
+
+    private void CancelSingleItem(Guid itemId)
+    {
+        var item = _queue.FirstOrDefault(i => i.Id == itemId);
+        item?.ActiveCts?.Cancel();
+    }
+
+    private void CancelBatch()
+    {
+        _batchCts?.Cancel();
+        foreach (var item in _queue)
+        {
+            item.ActiveCts?.Cancel();
+        }
+    }
+
+    private async Task DownloadItemAsync(Guid itemId)
+    {
+        var item = _queue.FirstOrDefault(i => i.Id == itemId);
+        if (item?.Output is null)
+        {
+            return;
+        }
+
+        var result = await ConversionService.DownloadOutputAsync(item.Output.OutputId, item.Output.FileName);
+        if (!result.IsSuccess)
+        {
+            _bannerError = result.Error?.Message ?? "Could not start file download.";
+            _bannerErrorHint = result.Error?.Hint;
+        }
+    }
+
+    private async Task DownloadExtraOutputAsync((string OutputId, string FileName) args)
+    {
+        var result = await ConversionService.DownloadOutputAsync(args.OutputId, args.FileName);
+        if (!result.IsSuccess)
+        {
+            _bannerError = result.Error?.Message ?? "Could not start file download.";
+            _bannerErrorHint = result.Error?.Hint;
+        }
+    }
+
+    private async Task DownloadItemOutputsZipAsync(Guid itemId)
+    {
+        var item = _queue.FirstOrDefault(i => i.Id == itemId);
+        if (item?.Output is null)
+        {
+            return;
+        }
+
+        var ids = new List<string> { item.Output.OutputId };
+        ids.AddRange(item.Output.ExtraOutputs.Select(e => e.OutputId));
+        var baseName = Path.GetFileNameWithoutExtension(item.FileName);
+        await PackageAndDownloadZipAsync(ids, $"{baseName}-{ids.Count}-pages.zip");
+    }
+
+    private async Task DownloadAllZipAsync()
+    {
+        var outputIds = new List<string>();
+        foreach (var item in _queue)
+        {
+            if (item.Status == QueueItemStatus.Completed && item.Output is not null)
+            {
+                outputIds.Add(item.Output.OutputId);
+                outputIds.AddRange(item.Output.ExtraOutputs.Select(e => e.OutputId));
+            }
+        }
+
+        if (outputIds.Count < 2)
+        {
+            return;
+        }
+
+        var plural = _activeCategory?.Plural ?? "files";
+        await PackageAndDownloadZipAsync(outputIds, $"jestaconverter-{outputIds.Count}-{plural}.zip");
+    }
+
+    private async Task PackageAndDownloadZipAsync(IReadOnlyList<string> outputIds, string zipName)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        DismissBanners();
+        _isPackagingZip = true;
+        _batchCts?.Cancel();
+        _batchCts?.Dispose();
+        _batchCts = new CancellationTokenSource();
+
+        try
+        {
+            var result = await ConversionService.DownloadBatchZipAsync(outputIds, zipName, _batchCts.Token);
+            if (!result.IsSuccess)
+            {
+                if (result.Error?.IsCancelled != true)
+                {
+                    _bannerError = result.Error?.Message ?? "Could not create ZIP archive.";
+                    _bannerErrorHint = result.Error?.Hint;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(result.Value?.Notice))
+            {
+                _bannerNotice = result.Value.Notice;
+            }
+        }
+        finally
+        {
+            _isPackagingZip = false;
+            _batchCts?.Dispose();
+            _batchCts = null;
+        }
+    }
+
+    private async Task MergeImagesToPdfAsync()
+    {
+        var imageItems = MergeableImageItems;
+        if (imageItems.Count < 2 || IsBusy)
+        {
+            return;
+        }
+
+        DismissBanners();
+        await DismissMergedPdfAsync();
+
+        _isBatchConverting = true;
+        _batchCts?.Cancel();
+        _batchCts?.Dispose();
+        _batchCts = new CancellationTokenSource();
+
+        try
+        {
+            var pdfOptions = new ClientConversionOptions
+            {
+                PageSize = string.IsNullOrWhiteSpace(_options.PageSize) ? "fit" : _options.PageSize
+            };
+
+            var handleIds = imageItems.Select(i => i.HandleId).ToList();
+            var totalSourceBytes = imageItems.Sum(i => i.SizeBytes);
+
+            var mergeResult = await ConversionService.CombineImagesToPdfAsync(handleIds, pdfOptions, _batchCts.Token);
+            if (!mergeResult.IsSuccess || mergeResult.Value is null)
+            {
+                if (mergeResult.Error?.IsCancelled == true)
+                {
+                    _bannerNotice = "PDF merge was cancelled.";
+                }
+                else
+                {
+                    _bannerError = mergeResult.Error?.Message ?? "Could not merge images into PDF.";
+                    _bannerErrorHint = mergeResult.Error?.Hint ?? "Verify all selected images are valid PNG or JPEG files.";
+                }
+                return;
+            }
+
+            _mergedPdfOutput = mergeResult.Value;
+            await ConversionService.DownloadOutputAsync(_mergedPdfOutput.OutputId, _mergedPdfOutput.FileName);
+
+            if (_defaults.AutoSaveHistory)
+            {
+                try
+                {
+                    await HistoryService.SaveAsync(new ClientSaveHistoryRequest
+                    {
+                        Category = ConversionCategory.Document,
+                        SourceFileName = $"{imageItems.Count} images",
+                        SourceFormatId = "images",
+                        SourceFormatName = $"{imageItems.Count} images",
+                        TargetFormatId = "pdf",
+                        TargetFormatName = "PDF",
+                        SourceSizeBytes = totalSourceBytes,
+                        OutputSizeBytes = _mergedPdfOutput.SizeBytes,
+                        OutputFileName = _mergedPdfOutput.FileName,
+                        DurationMs = _mergedPdfOutput.DurationMs,
+                        Status = ConversionStatus.Completed,
+                        OutputId = _mergedPdfOutput.OutputId
+                    });
+                }
+                catch
+                {
+                    // History save failure must not block the generated PDF download.
+                }
+            }
+        }
+        finally
+        {
+            _isBatchConverting = false;
+            _batchCts?.Dispose();
+            _batchCts = null;
+        }
+    }
+
+    private async Task DownloadMergedPdfAsync()
+    {
+        if (_mergedPdfOutput is null)
+        {
+            return;
+        }
+
+        var result = await ConversionService.DownloadOutputAsync(_mergedPdfOutput.OutputId, _mergedPdfOutput.FileName);
+        if (!result.IsSuccess)
+        {
+            _bannerError = result.Error?.Message ?? "Could not download the combined PDF.";
+        }
+    }
+
+    private async Task DismissMergedPdfAsync()
+    {
+        if (_mergedPdfOutput is not null)
+        {
+            var outputId = _mergedPdfOutput.OutputId;
+            _mergedPdfOutput = null;
+            await ConversionService.ReleaseOutputAsync(outputId);
+        }
+    }
+
+    private void HandleGlobalTargetSelected(ClientFormatDescriptor target)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _selectedTarget = target;
+        if (_queue.Count == 0)
+        {
+            _preferredTarget = target;
+            return;
+        }
+
+        _options.KeepSourceFormat = SingleItem is not null &&
+            string.Equals(SingleItem.SourceFormatId, target.Id, StringComparison.OrdinalIgnoreCase);
+
+        ApplyTargetToCompatibleItems(target);
+        ResetCompletedOutputsOnOptionChange();
+    }
+
+    private void ApplyGlobalTargetToAllCompatible()
+    {
+        if (IsBusy || _selectedTarget is null)
+        {
+            return;
+        }
+
+        ApplyTargetToCompatibleItems(_selectedTarget);
+        ResetCompletedOutputsOnOptionChange();
+    }
+
+    private void ApplyTargetToCompatibleItems(ClientFormatDescriptor target)
+    {
+        foreach (var item in _queue)
+        {
+            var compatible = item.CompatibleTargets.FirstOrDefault(t =>
+                string.Equals(t.Id, target.Id, StringComparison.OrdinalIgnoreCase));
+
+            if (compatible is not null)
+            {
+                item.TargetFormat = compatible;
+                item.HasCustomTarget = false;
+            }
+            else if (item.Category == ConversionCategory.Image &&
+                     string.Equals(item.SourceFormatId, target.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                item.TargetFormat = target;
+                item.HasCustomTarget = false;
+            }
+        }
+    }
+
+    private void HandleOptimizeSingleInPlace()
+    {
+        if (IsBusy || SingleItem is null || _activeCategory is null)
+        {
+            return;
+        }
+
+        var selfFormat = _activeCategory.TargetFormats.FirstOrDefault(f =>
+            string.Equals(f.Id, SingleItem.SourceFormatId, StringComparison.OrdinalIgnoreCase));
+        if (selfFormat is null)
+        {
+            return;
+        }
+
+        _options.KeepSourceFormat = true;
+        _selectedTarget = selfFormat;
+        SingleItem.TargetFormat = selfFormat;
+        SingleItem.HasCustomTarget = false;
+        ResetCompletedOutputsOnOptionChange();
+    }
+
+    private void HandleItemTargetChanged((Guid ItemId, string TargetId) args)
+    {
+        if (IsBusy || _activeCategory is null)
+        {
+            return;
+        }
+
+        var item = _queue.FirstOrDefault(i => i.Id == args.ItemId);
+        if (item is null)
+        {
+            return;
+        }
+
+        var nextTarget = item.CompatibleTargets.FirstOrDefault(t =>
+            string.Equals(t.Id, args.TargetId, StringComparison.OrdinalIgnoreCase))
+            ?? _activeCategory.TargetFormats.FirstOrDefault(t =>
+                string.Equals(t.Id, args.TargetId, StringComparison.OrdinalIgnoreCase));
+
+        if (nextTarget is not null)
+        {
+            item.TargetFormat = nextTarget;
+            item.HasCustomTarget = _selectedTarget is null ||
+                !string.Equals(nextTarget.Id, _selectedTarget.Id, StringComparison.OrdinalIgnoreCase);
+
+            if (!IsBatchMode)
+            {
+                _selectedTarget = nextTarget;
+            }
+
+            item.ResetOutputToQueued();
+        }
+    }
+
+    private void HandleOptionsChanged()
+    {
+        _savedDefaultsNotice = null;
+        ResetCompletedOutputsOnOptionChange();
+    }
+
+    private void ResetCompletedOutputsOnOptionChange()
+    {
+        DismissBanners();
+        foreach (var item in _queue)
+        {
+            if (item.Status is QueueItemStatus.Completed or QueueItemStatus.Failed or QueueItemStatus.Cancelled)
+            {
+                item.ResetOutputToQueued();
+            }
+        }
+    }
+
+    private async Task SaveOptionsAsDefaultAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        try
+        {
+            var updated = _defaults with
+            {
+                DefaultQuality = Math.Clamp(_options.Quality, 1, 100),
+                StripMetadataByDefault = _options.StripMetadata,
+                DefaultDocumentPageSize = string.Equals(_options.PageSize, "letter", StringComparison.OrdinalIgnoreCase) ? "letter" : "a4",
+                DefaultPdfScale = Math.Clamp(_options.PdfScale, 1, 3),
+                FirstRowHeadersByDefault = _options.FirstRowHeaders,
+                PrettyJsonByDefault = _options.PrettyJson
+            };
+
+            _defaults = await AppSettingsService.UpdateSettingsAsync(updated);
+            _savedDefaultsNotice = "Saved as browser defaults.";
+        }
+        catch
+        {
+            _savedDefaultsNotice = "Could not save defaults to browser storage.";
+        }
+    }
+
+    private void ResetOptionsToDefaults()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        _options.Reset(_defaults, SingleItem);
+        _savedDefaultsNotice = null;
+        SyncGlobalTargetAfterQueueChange();
+        ResetCompletedOutputsOnOptionChange();
+    }
+
+    private async Task HandleSourceSheetChangedAsync(string sheetName)
+    {
+        if (IsBusy || SingleItem is null || SingleItem.Category != ConversionCategory.Spreadsheet)
+        {
+            return;
+        }
+
+        _options.SheetName = sheetName;
+        ResetCompletedOutputsOnOptionChange();
+
+        var inspectResult = await ConversionService.InspectAsync(
+            SingleItem.HandleId,
+            ConversionCategory.Spreadsheet,
+            new ClientConversionOptions { SheetName = sheetName });
+
+        if (inspectResult.IsSuccess && inspectResult.Value is not null)
+        {
+            SingleItem.Inspection = inspectResult.Value;
+        }
+    }
+
+    private async Task RemoveItemAsync(Guid itemId)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var item = _queue.FirstOrDefault(i => i.Id == itemId);
+        if (item is null)
+        {
+            return;
+        }
+
+        await ReleaseItemHandlesAsync(item);
+        _queue.Remove(item);
+
+        if (_queue.Count == 0)
+        {
+            await ClearQueueAsync();
+            return;
+        }
+
+        if (_queue.Count == 1 && !_options.ResizeEnabled)
+        {
+            _options.Reset(_defaults, _queue[0]);
+        }
+
+        SyncGlobalTargetAfterQueueChange();
+    }
+
+    private Task RequestClearQueueAsync()
+    {
+        if (IsBusy || _queue.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_queue.Count > 1 || _queue.Any(i => i.Status == QueueItemStatus.Completed))
+        {
+            _pendingCategorySwitchId = null;
+            _pendingClearConfirm = true;
+            return Task.CompletedTask;
+        }
+
+        return ClearQueueAsync();
+    }
+
+    private async Task ClearQueueAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        foreach (var item in _queue)
+        {
+            await ReleaseItemHandlesAsync(item);
+        }
+
+        _queue.Clear();
+        await DismissMergedPdfAsync();
+
+        _pendingClearConfirm = false;
+        _pendingCategorySwitchId = null;
+        _savedDefaultsNotice = null;
+        DismissBanners();
+        _options.Reset(_defaults, null);
+        _selectedTarget = SelectInitialGlobalTarget();
+    }
+
+    private async Task RequestCategorySwitchAsync(string categoryId)
+    {
+        if (IsBusy || _capabilities is null || _activeCategory is null)
+        {
+            return;
+        }
+
+        var next = _capabilities.GetCategory(categoryId);
+        if (next is null)
+        {
+            return;
+        }
+
+        if (string.Equals(next.Id, _activeCategory.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _pendingCategorySwitchId = null;
+            return;
+        }
+
+        if (_queue.Count > 0)
+        {
+            _pendingClearConfirm = false;
+            _pendingCategorySwitchId = next.Id;
+            return;
+        }
+
+        await ApplyCategorySwitchAsync(next);
+    }
+
+    private async Task ConfirmCategorySwitchAsync()
+    {
+        if (IsBusy || _capabilities is null || string.IsNullOrWhiteSpace(_pendingCategorySwitchId))
+        {
+            return;
+        }
+
+        var next = _capabilities.GetCategory(_pendingCategorySwitchId);
+        if (next is not null)
+        {
+            await ApplyCategorySwitchAsync(next);
+        }
+    }
+
+    private async Task ApplyCategorySwitchAsync(ClientCategoryDescriptor next)
+    {
+        await ClearQueueAsync();
+        _activeCategory = next;
+        _retryFileName = null;
+
+        if (_preferredTarget is not null &&
+            !next.TargetFormats.Any(f => string.Equals(f.Id, _preferredTarget.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            _preferredTarget = null;
+        }
+
+        _selectedTarget = SelectInitialGlobalTarget();
+    }
+
+    private async Task HandleCategoryTabsKeyDown(KeyboardEventArgs args)
+    {
+        if (_capabilities is null || _activeCategory is null || IsBusy)
+        {
+            return;
+        }
+
+        var categories = _capabilities.Categories;
+        var currentIndex = -1;
+        for (var i = 0; i < categories.Count; i++)
+        {
+            if (string.Equals(categories[i].Id, _activeCategory.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                currentIndex = i;
+                break;
+            }
+        }
+
+        if (currentIndex < 0)
+        {
+            return;
+        }
+
+        var nextIndex = args.Key switch
+        {
+            "ArrowRight" => (currentIndex + 1) % categories.Count,
+            "ArrowLeft" => (currentIndex - 1 + categories.Count) % categories.Count,
+            "Home" => 0,
+            "End" => categories.Count - 1,
+            _ => -1
+        };
+
+        if (nextIndex >= 0)
+        {
+            await RequestCategorySwitchAsync(categories[nextIndex].Id);
+        }
+    }
+
+    private void CancelPendingPrompts()
+    {
+        _pendingCategorySwitchId = null;
+        _pendingClearConfirm = false;
+    }
+
+    private void HandleDropZoneError(string message)
+    {
+        _bannerError = message;
+        _bannerErrorHint = null;
+    }
+
+    private void DismissBanners()
+    {
+        _bannerError = null;
+        _bannerErrorHint = null;
+        _bannerNotice = null;
+    }
+
+    private async Task ReleaseStagedListAsync(IEnumerable<ClientStagedFile> files)
+    {
+        foreach (var file in files)
+        {
+            await ConversionService.ReleaseStagedFileAsync(file.HandleId);
+        }
+    }
+
+    private async Task ReleaseItemOutputsAsync(ConverterQueueItemModel item)
+    {
+        if (item.Output is null)
+        {
+            return;
+        }
+
+        await ConversionService.ReleaseOutputAsync(item.Output.OutputId);
+        foreach (var extra in item.Output.ExtraOutputs)
+        {
+            await ConversionService.ReleaseOutputAsync(extra.OutputId);
+        }
+    }
+
+    private async Task ReleaseItemHandlesAsync(ConverterQueueItemModel item)
+    {
+        item.ActiveCts?.Cancel();
+        item.ActiveCts?.Dispose();
+        item.ActiveCts = null;
+
+        if (!string.IsNullOrWhiteSpace(item.PreviewUrl))
+        {
+            await ConversionService.RevokePreviewUrlAsync(item.HandleId);
+            item.PreviewUrl = null;
+        }
+
+        await ReleaseItemOutputsAsync(item);
+        await ConversionService.ReleaseStagedFileAsync(item.HandleId);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _batchCts?.Cancel();
+        _batchCts?.Dispose();
+        _batchCts = null;
+
+        foreach (var item in _queue)
+        {
+            item.ActiveCts?.Cancel();
+            item.ActiveCts?.Dispose();
+            item.ActiveCts = null;
+
+            if (!string.IsNullOrWhiteSpace(item.PreviewUrl))
+            {
+                await ConversionService.RevokePreviewUrlAsync(item.HandleId);
+                item.PreviewUrl = null;
+            }
+        }
+
+        _queue.Clear();
+        _mergedPdfOutput = null;
+
+        await ConversionService.ReleaseAllAsync();
+    }
+}

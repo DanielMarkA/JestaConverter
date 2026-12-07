@@ -1,0 +1,840 @@
+@using System.Globalization
+
+<aside class="jc-inspector jc-inspector-tabbed" aria-label="Conversion target and options">
+    <div class="jc-inspector-top">
+        <div class="jc-insp-seg" role="tablist" aria-label="Inspector section" @onkeydown="HandleInspectorTabKeyDown">
+            <button type="button"
+                    id="jc-insp-tab-format"
+                    class="jc-insp-seg-btn @(_activeTab == InspectorTab.Format ? "active" : string.Empty)"
+                    role="tab"
+                    aria-selected="@(_activeTab == InspectorTab.Format ? "true" : "false")"
+                    aria-controls="jc-insp-panel-format"
+                    tabindex="@(_activeTab == InspectorTab.Format ? 0 : -1)"
+                    @onclick="() => SetTab(InspectorTab.Format)">
+                Target format
+            </button>
+            <button type="button"
+                    id="jc-insp-tab-options"
+                    class="jc-insp-seg-btn @(_activeTab == InspectorTab.Options ? "active" : string.Empty)"
+                    role="tab"
+                    aria-selected="@(_activeTab == InspectorTab.Options ? "true" : "false")"
+                    aria-controls="jc-insp-panel-options"
+                    tabindex="@(_activeTab == InspectorTab.Options && HasAnyOptions ? 0 : -1)"
+                    disabled="@(!HasAnyOptions)"
+                    aria-disabled="@(!HasAnyOptions ? "true" : "false")"
+                    aria-describedby="jc-insp-options-hint"
+                    @onclick="() => SetTab(InspectorTab.Options)">
+                <span>Options</span>
+                @if (HasAnyOptions && ActiveOverridesCount > 0)
+                {
+                    <span class="jc-insp-tab-badge jc-mono">@ActiveOverridesCount</span>
+                }
+            </button>
+        </div>
+
+        @if (!HasAnyOptions)
+        {
+            <p class="jc-insp-disabled-hint" id="jc-insp-options-hint">
+                @(HasQueuedFiles
+                    ? (SelectedTarget is not null ? $"No extra options apply for {SelectedTarget.DisplayName}." : "No extra options apply for this selection.")
+                    : "Add a file to configure output options.")
+            </p>
+        }
+
+        @if (_activeTab == InspectorTab.Format)
+        {
+            <div id="jc-insp-panel-format" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-format">
+                <div class="jc-format-header">
+                    <h2 class="jc-section-label jc-sr-only">Target format</h2>
+                    <p class="jc-format-intro">
+                        @(HasQueuedFiles
+                            ? (IsBatchMode ? "Choose a global target or override per item in the queue." : $"Choose output format for {SingleItem?.SourceFormatDisplayName ?? "file"}.")
+                            : "Pre-select a target format, then drop or browse files.")
+                    </p>
+                    <div class="jc-format-header-right">
+                        @if (CanOptimizeSingleInPlace && SingleItem is not null)
+                        {
+                            <button type="button"
+                                    class="jc-keep-format-btn"
+                                    disabled="@IsBusy"
+                                    @onclick="HandleOptimizeInPlaceAsync">
+                                Optimize @SingleItem.SourceFormatDisplayName
+                            </button>
+                        }
+                        <span class="jc-mono jc-format-count">
+                            @DisplayedTargets.Count @(HasQueuedFiles ? "available" : "formats")
+                        </span>
+                    </div>
+                </div>
+
+                @if (DisplayedTargets.Count == 0)
+                {
+                    <p class="jc-utility-hint" style="margin-top: 12px;">
+                        No compatible target formats are available for the currently queued items.
+                    </p>
+                }
+                else
+                {
+                    <div class="jc-format-grid">
+                        <div class="jc-format-list" role="radiogroup" aria-label="Target output format">
+                            @foreach (var format in DisplayedTargets)
+                            {
+                                var isSelected = SelectedTarget is not null &&
+                                    string.Equals(SelectedTarget.Id, format.Id, StringComparison.OrdinalIgnoreCase);
+                                var isSameAsSingle = SingleItem is not null &&
+                                    string.Equals(SingleItem.SourceFormatId, format.Id, StringComparison.OrdinalIgnoreCase);
+                                var shortDesc = GetShortDescription(format, isSameAsSingle);
+
+                                <button type="button"
+                                        role="radio"
+                                        aria-checked="@(isSelected ? "true" : "false")"
+                                        disabled="@IsBusy"
+                                        class="jc-format-option jc-format-radio @(isSelected ? "jc-format-selected" : string.Empty)"
+                                        @onclick="() => SelectTargetAsync(format)">
+                                    <span class="jc-format-radio-text">
+                                        <span class="jc-format-radio-name">@format.DisplayName</span>
+                                        @if (!string.IsNullOrWhiteSpace(shortDesc))
+                                        {
+                                            <span class="jc-format-radio-detail">@shortDesc</span>
+                                        }
+                                    </span>
+                                    <span class="jc-format-row-dot" aria-hidden="true"></span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (IsBatchMode && SelectedTarget is not null && OnApplyToAllCompatible.HasDelegate)
+                {
+                    <div class="jc-format-toolbar-row">
+                        <span class="jc-utility-hint">
+                            @(HasMixedTargets
+                                ? "Queue items use custom per-file targets."
+                                : $"All compatible items set to {SelectedTarget.DisplayName}.")
+                        </span>
+                        <button type="button"
+                                class="jc-btn-secondary jc-btn-sm"
+                                disabled="@IsBusy"
+                                @onclick="ApplyToAllCompatibleAsync">
+                            Apply @SelectedTarget.DisplayName to all compatible
+                        </button>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div id="jc-insp-panel-options" class="jc-insp-panel" role="tabpanel" aria-labelledby="jc-insp-tab-options">
+                @if (SelectedTarget is not null)
+                {
+                    <div class="jc-options-target-bar">
+                        <span class="jc-options-target-kicker">Active target</span>
+                        <span class="jc-options-target-pill jc-mono">
+                            @(HasMixedTargets ? "Mixed targets" : SelectedTarget.DisplayName)
+                        </span>
+                    </div>
+                }
+
+                @if (Category.Category == ConversionCategory.Image)
+                {
+                    <div class="jc-utilities-section jc-utilities-compact">
+                        @if (HasLossyImageTarget)
+                        {
+                            var qualityError = Options.GetQualityError();
+                            <div class="jc-quality-row">
+                                <label for="jc-quality-slider" class="jc-utility-compact-label">Quality</label>
+                                <input id="jc-quality-slider"
+                                       type="range"
+                                       class="jc-range-slider"
+                                       min="1"
+                                       max="100"
+                                       step="1"
+                                       disabled="@IsBusy"
+                                       value="@Math.Clamp(Options.Quality, 1, 100)"
+                                       aria-label="Output image quality slider"
+                                       @oninput="HandleQualitySliderInputAsync" />
+                                <input id="jc-quality-number"
+                                       type="number"
+                                       class="jc-num-input jc-mono jc-quality-number @(qualityError is not null ? "jc-input-invalid" : string.Empty)"
+                                       min="1"
+                                       max="100"
+                                       step="1"
+                                       inputmode="numeric"
+                                       disabled="@IsBusy"
+                                       aria-label="Output image quality value (1 to 100)"
+                                       aria-invalid="@(qualityError is not null ? "true" : "false")"
+                                       value="@Options.Quality"
+                                       @oninput="HandleQualityNumberInputAsync" />
+                            </div>
+                            @if (qualityError is not null)
+                            {
+                                <div class="jc-utility-error" role="alert">@qualityError</div>
+                            }
+                        }
+                        else if (SelectedTarget is not null)
+                        {
+                            <p class="jc-utility-hint jc-quality-lossless-note">
+                                Lossless format — quality slider applies to JPEG, WebP, and AVIF targets.
+                            </p>
+                        }
+
+                        <div class="jc-utility-toggle-grid">
+                            <label class="jc-utility-toggle-cell" for="jc-resize-toggle">
+                                <span class="jc-utility-toggle-top">
+                                    <span class="jc-utility-compact-label">Resize</span>
+                                    <input id="jc-resize-toggle"
+                                           type="checkbox"
+                                           class="jc-checkbox jc-switch"
+                                           checked="@Options.ResizeEnabled"
+                                           disabled="@IsBusy"
+                                           @onchange="HandleResizeToggleChangedAsync" />
+                                </span>
+                                <span class="jc-utility-compact-meta">
+                                    @(IsBatchMode
+                                        ? "Proportional or exact"
+                                        : (SingleItem?.SourceWidth is > 0 && SingleItem?.SourceHeight is > 0
+                                            ? $"{SingleItem.SourceWidth} × {SingleItem.SourceHeight} px"
+                                            : "Original size"))
+                                </span>
+                            </label>
+
+                            <label class="jc-utility-toggle-cell" for="jc-strip-metadata-toggle">
+                                <span class="jc-utility-toggle-top">
+                                    <span class="jc-utility-compact-label">Strip EXIF</span>
+                                    <input id="jc-strip-metadata-toggle"
+                                           type="checkbox"
+                                           class="jc-checkbox jc-switch"
+                                           checked="@Options.StripMetadata"
+                                           disabled="@IsBusy"
+                                           @onchange="HandleStripMetadataChangedAsync" />
+                                </span>
+                                <span class="jc-utility-compact-meta">GPS &amp; camera</span>
+                            </label>
+                        </div>
+
+                        @if (Options.ResizeEnabled)
+                        {
+                            var resizeError = Options.GetResizeError(Limits, IsBatchMode, isImageCategory: true);
+                            <div class="jc-resize-controls">
+                                <div class="jc-resize-grid">
+                                    <div class="jc-dim-field">
+                                        <label for="jc-resize-width" class="jc-dim-label">Width (px)</label>
+                                        <input id="jc-resize-width"
+                                               type="text"
+                                               inputmode="numeric"
+                                               class="jc-num-input jc-mono @(resizeError is not null ? "jc-input-invalid" : string.Empty)"
+                                               placeholder="@(IsBatchMode || Options.FitMode == ResizeFitMode.KeepAspectRatio ? "Auto" : "Width")"
+                                               disabled="@IsBusy"
+                                               aria-invalid="@(resizeError is not null ? "true" : "false")"
+                                               value="@Options.ResizeWidthText"
+                                               @oninput="HandleWidthInputAsync" />
+                                    </div>
+
+                                    <button type="button"
+                                            class="jc-lock-btn @(Options.FitMode == ResizeFitMode.KeepAspectRatio ? "jc-lock-active" : string.Empty)"
+                                            disabled="@IsBusy"
+                                            aria-pressed="@(Options.FitMode == ResizeFitMode.KeepAspectRatio ? "true" : "false")"
+                                            aria-label="@(Options.FitMode == ResizeFitMode.KeepAspectRatio ? "Aspect ratio locked" : "Aspect ratio unlocked")"
+                                            title="@(Options.FitMode == ResizeFitMode.KeepAspectRatio ? "Keep aspect ratio" : "Exact dimensions")"
+                                            @onclick="ToggleFitModeAsync">
+                                        @if (Options.FitMode == ResizeFitMode.KeepAspectRatio)
+                                        {
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                            </svg>
+                                        }
+                                        else
+                                        {
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                                                <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                                            </svg>
+                                        }
+                                    </button>
+
+                                    <div class="jc-dim-field">
+                                        <label for="jc-resize-height" class="jc-dim-label">Height (px)</label>
+                                        <input id="jc-resize-height"
+                                               type="text"
+                                               inputmode="numeric"
+                                               class="jc-num-input jc-mono @(resizeError is not null ? "jc-input-invalid" : string.Empty)"
+                                               placeholder="@(IsBatchMode || Options.FitMode == ResizeFitMode.KeepAspectRatio ? "Auto" : "Height")"
+                                               disabled="@IsBusy"
+                                               aria-invalid="@(resizeError is not null ? "true" : "false")"
+                                               value="@Options.ResizeHeightText"
+                                               @oninput="HandleHeightInputAsync" />
+                                    </div>
+                                </div>
+
+                                <div class="jc-resize-fit-row">
+                                    <label for="jc-resize-fit" class="jc-dim-label">Fit mode</label>
+                                    <select id="jc-resize-fit"
+                                            class="jc-select-input"
+                                            disabled="@IsBusy"
+                                            value="@Options.FitMode"
+                                            @onchange="HandleFitModeChangedAsync">
+                                        <option value="@ResizeFitMode.KeepAspectRatio">Keep aspect ratio (fit within bounds)</option>
+                                        <option value="@ResizeFitMode.Exact">Exact dimensions (stretch to W × H)</option>
+                                    </select>
+                                </div>
+
+                                @if (resizeError is not null)
+                                {
+                                    <div class="jc-utility-error" role="alert">@resizeError</div>
+                                }
+                            </div>
+                        }
+
+                        <div class="jc-utility-compact-bar">
+                            <button type="button"
+                                    class="jc-btn-secondary jc-btn-sm"
+                                    disabled="@(IsBusy || Options.GetQualityError() is not null)"
+                                    @onclick="SaveAsDefaultAsync">
+                                Save as default
+                            </button>
+                            <button type="button"
+                                    class="jc-utility-compact-reset"
+                                    disabled="@IsBusy"
+                                    @onclick="ResetOptionsAsync">
+                                Reset
+                            </button>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(SavedDefaultsNotice))
+                        {
+                            <span class="jc-utility-hint jc-utility-defaults-status" role="status">@SavedDefaultsNotice</span>
+                        }
+                    </div>
+                }
+                else if (Category.Category == ConversionCategory.Spreadsheet)
+                {
+                    <div class="jc-utilities-section">
+                        <div class="jc-utilities-header">
+                            <h2 class="jc-section-label">Spreadsheet options</h2>
+                        </div>
+
+                        @if (HasMultiSheetSource && SingleItem?.Inspection?.Sheets is { Count: > 1 } sheets)
+                        {
+                            <div class="jc-utility-block">
+                                <div class="jc-dim-field">
+                                    <label for="jc-sheet-select" class="jc-dim-label">Source worksheet</label>
+                                    <select id="jc-sheet-select"
+                                            class="jc-select-input"
+                                            disabled="@IsBusy"
+                                            value="@(Options.SheetName ?? SingleItem.Inspection.ActiveSheet ?? sheets[0])"
+                                            @onchange="HandleSheetSelectedAsync">
+                                        @foreach (var sheet in sheets)
+                                        {
+                                            <option value="@sheet">@sheet</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        }
+
+                        @if (HasJsonTarget)
+                        {
+                            <div class="jc-utility-block">
+                                <label class="jc-checkbox-row jc-switch-row" for="jc-json-headers-toggle">
+                                    <span class="jc-checkbox-text">
+                                        <span class="jc-utility-label">Use first row as headers</span>
+                                        <span class="jc-utility-hint">Use column headers as JSON keys</span>
+                                    </span>
+                                    <input id="jc-json-headers-toggle"
+                                           type="checkbox"
+                                           class="jc-checkbox jc-switch"
+                                           checked="@Options.FirstRowHeaders"
+                                           disabled="@IsBusy"
+                                           @onchange="HandleFirstRowHeadersChangedAsync" />
+                                </label>
+
+                                <label class="jc-checkbox-row jc-switch-row" for="jc-json-pretty-toggle">
+                                    <span class="jc-checkbox-text">
+                                        <span class="jc-utility-label">Pretty-print JSON</span>
+                                        <span class="jc-utility-hint">Indents output with 2 spaces for readability</span>
+                                    </span>
+                                    <input id="jc-json-pretty-toggle"
+                                           type="checkbox"
+                                           class="jc-checkbox jc-switch"
+                                           checked="@Options.PrettyJson"
+                                           disabled="@IsBusy"
+                                           @onchange="HandlePrettyJsonChangedAsync" />
+                                </label>
+                            </div>
+                        }
+
+                        @if (HasXlsxTarget)
+                        {
+                            var sheetNameErr = Options.GetOutputSheetNameError();
+                            <div class="jc-utility-block">
+                                <div class="jc-dim-field">
+                                    <label for="jc-xlsx-sheet-name" class="jc-dim-label">Output worksheet name</label>
+                                    <input id="jc-xlsx-sheet-name"
+                                           type="text"
+                                           maxlength="40"
+                                           class="jc-num-input @(sheetNameErr is not null ? "jc-input-invalid" : string.Empty)"
+                                           placeholder="Sheet1"
+                                           disabled="@IsBusy"
+                                           aria-invalid="@(sheetNameErr is not null ? "true" : "false")"
+                                           value="@Options.OutputSheetName"
+                                           @oninput="HandleOutputSheetNameInputAsync" />
+                                    @if (sheetNameErr is not null)
+                                    {
+                                        <div class="jc-utility-error" role="alert">@sheetNameErr</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div class="jc-utility-compact-bar">
+                            <button type="button"
+                                    class="jc-btn-secondary jc-btn-sm"
+                                    disabled="@IsBusy"
+                                    @onclick="SaveAsDefaultAsync">
+                                Save as default
+                            </button>
+                            <button type="button"
+                                    class="jc-utility-compact-reset"
+                                    disabled="@IsBusy"
+                                    @onclick="ResetOptionsAsync">
+                                Reset
+                            </button>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(SavedDefaultsNotice))
+                        {
+                            <span class="jc-utility-hint jc-utility-defaults-status" role="status">@SavedDefaultsNotice</span>
+                        }
+                    </div>
+                }
+                else if (Category.Category == ConversionCategory.Document)
+                {
+                    <div class="jc-utilities-section">
+                        <div class="jc-utilities-header">
+                            <h2 class="jc-section-label">Document options</h2>
+                        </div>
+
+                        @if (HasPdfTarget || HasDocumentImages)
+                        {
+                            <div class="jc-utility-block">
+                                <div class="jc-dim-field">
+                                    <label for="jc-doc-page-size" class="jc-dim-label">PDF page size</label>
+                                    <select id="jc-doc-page-size"
+                                            class="jc-select-input"
+                                            disabled="@IsBusy"
+                                            value="@Options.PageSize"
+                                            @onchange="HandlePageSizeChangedAsync">
+                                        <option value="a4">A4 (210 × 297 mm)</option>
+                                        <option value="letter">US Letter (8.5 × 11 in)</option>
+                                        @if (HasDocumentImages)
+                                        {
+                                            <option value="fit">Fit to image dimensions</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                        }
+
+                        @if (HasPdfToImages)
+                        {
+                            var scaleError = Options.GetPdfScaleError();
+                            <div class="jc-utility-block">
+                                <div class="jc-dim-field">
+                                    <label for="jc-pdf-scale" class="jc-dim-label">PDF render scale (1× to 3×)</label>
+                                    <div class="jc-quality-row">
+                                        <span class="jc-utility-compact-label">Scale</span>
+                                        <input type="range"
+                                               class="jc-range-slider"
+                                               min="1"
+                                               max="3"
+                                               step="1"
+                                               disabled="@IsBusy"
+                                               aria-label="PDF render scale slider"
+                                               value="@Math.Clamp(Options.PdfScale, 1, 3)"
+                                               @oninput="HandlePdfScaleInputAsync" />
+                                        <input id="jc-pdf-scale"
+                                               type="number"
+                                               class="jc-num-input jc-mono jc-quality-number @(scaleError is not null ? "jc-input-invalid" : string.Empty)"
+                                               min="1"
+                                               max="3"
+                                               step="1"
+                                               disabled="@IsBusy"
+                                               aria-invalid="@(scaleError is not null ? "true" : "false")"
+                                               value="@Options.PdfScale"
+                                               @oninput="HandlePdfScaleInputAsync" />
+                                    </div>
+                                    <span class="jc-utility-hint">1× Standard (~72 DPI) · 2× Crisp (~144 DPI) · 3× High-DPI (~216 DPI)</span>
+                                    @if (scaleError is not null)
+                                    {
+                                        <div class="jc-utility-error" role="alert">@scaleError</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div class="jc-utility-compact-bar">
+                            <button type="button"
+                                    class="jc-btn-secondary jc-btn-sm"
+                                    disabled="@(IsBusy || Options.GetPdfScaleError() is not null)"
+                                    @onclick="SaveAsDefaultAsync">
+                                Save as default
+                            </button>
+                            <button type="button"
+                                    class="jc-utility-compact-reset"
+                                    disabled="@IsBusy"
+                                    @onclick="ResetOptionsAsync">
+                                Reset
+                            </button>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(SavedDefaultsNotice))
+                        {
+                            <span class="jc-utility-hint jc-utility-defaults-status" role="status">@SavedDefaultsNotice</span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</aside>
+
+@code {
+    private enum InspectorTab
+    {
+        Format,
+        Options
+    }
+
+    private static readonly Dictionary<string, string> CompactFormatDescriptions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["png"] = "Lossless",
+        ["jpeg"] = "Lossy",
+        ["webp"] = "Web",
+        ["bmp"] = "Raw",
+        ["avif"] = "Tiny",
+        ["gif"] = "Indexed",
+        ["tiff"] = "Archival",
+        ["xlsx"] = "Excel",
+        ["csv"] = "CSV",
+        ["tsv"] = "TSV",
+        ["json"] = "JSON",
+        ["pdf"] = "Document",
+        ["html"] = "Web page",
+        ["txt"] = "Text"
+    };
+
+    [Parameter, EditorRequired]
+    public ClientCategoryDescriptor Category { get; set; } = default!;
+
+    [Parameter]
+    public ClientLimits? Limits { get; set; }
+
+    [Parameter, EditorRequired]
+    public ConverterOptionsModel Options { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public AppSettings Defaults { get; set; } = new();
+
+    [Parameter]
+    public IReadOnlyList<ClientFormatDescriptor> AvailableTargets { get; set; } = [];
+
+    [Parameter]
+    public ClientFormatDescriptor? SelectedTarget { get; set; }
+
+    [Parameter]
+    public ConverterQueueItemModel? SingleItem { get; set; }
+
+    [Parameter]
+    public bool HasQueuedFiles { get; set; }
+
+    [Parameter]
+    public bool IsBatchMode { get; set; }
+
+    [Parameter]
+    public bool HasMixedTargets { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public bool CanOptimizeSingleInPlace { get; set; }
+
+    [Parameter]
+    public bool HasLossyImageTarget { get; set; }
+
+    [Parameter]
+    public bool HasMultiSheetSource { get; set; }
+
+    [Parameter]
+    public bool HasJsonTarget { get; set; }
+
+    [Parameter]
+    public bool HasXlsxTarget { get; set; }
+
+    [Parameter]
+    public bool HasPdfTarget { get; set; }
+
+    [Parameter]
+    public bool HasPdfToImages { get; set; }
+
+    [Parameter]
+    public bool HasDocumentImages { get; set; }
+
+    [Parameter]
+    public string? SavedDefaultsNotice { get; set; }
+
+    [Parameter]
+    public EventCallback<ClientFormatDescriptor> OnTargetSelected { get; set; }
+
+    [Parameter]
+    public EventCallback OnApplyToAllCompatible { get; set; }
+
+    [Parameter]
+    public EventCallback OnOptimizeInPlaceSelected { get; set; }
+
+    [Parameter]
+    public EventCallback OnOptionsChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaveAsDefault { get; set; }
+
+    [Parameter]
+    public EventCallback OnResetOptions { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnSheetChanged { get; set; }
+
+    private InspectorTab _activeTab = InspectorTab.Format;
+
+    private IReadOnlyList<ClientFormatDescriptor> DisplayedTargets =>
+        HasQueuedFiles ? AvailableTargets : Category.TargetFormats;
+
+    private bool HasAnyOptions
+    {
+        get
+        {
+            if (!HasQueuedFiles)
+            {
+                return false;
+            }
+
+            return Category.Category switch
+            {
+                ConversionCategory.Image => true,
+                ConversionCategory.Spreadsheet => HasMultiSheetSource || HasJsonTarget || HasXlsxTarget,
+                ConversionCategory.Document => HasPdfTarget || HasPdfToImages || HasDocumentImages,
+                _ => false
+            };
+        }
+    }
+
+    private int ActiveOverridesCount => Options.CountActiveOverrides(
+        Defaults,
+        Category.Category,
+        HasLossyImageTarget,
+        HasPdfTarget || HasDocumentImages,
+        HasPdfToImages,
+        HasJsonTarget,
+        HasXlsxTarget);
+
+    protected override void OnParametersSet()
+    {
+        if (!HasAnyOptions && _activeTab == InspectorTab.Options)
+        {
+            _activeTab = InspectorTab.Format;
+        }
+    }
+
+    private void SetTab(InspectorTab tab)
+    {
+        if (tab == InspectorTab.Options && !HasAnyOptions)
+        {
+            return;
+        }
+
+        _activeTab = tab;
+    }
+
+    private void HandleInspectorTabKeyDown(KeyboardEventArgs args)
+    {
+        if (!HasAnyOptions)
+        {
+            return;
+        }
+
+        if (args.Key is "ArrowRight" or "ArrowLeft")
+        {
+            _activeTab = _activeTab == InspectorTab.Format ? InspectorTab.Options : InspectorTab.Format;
+        }
+        else if (args.Key == "Home")
+        {
+            _activeTab = InspectorTab.Format;
+        }
+        else if (args.Key == "End")
+        {
+            _activeTab = InspectorTab.Options;
+        }
+    }
+
+    private string GetShortDescription(ClientFormatDescriptor format, bool isSameAsSingle)
+    {
+        if (isSameAsSingle)
+        {
+            return "Keep";
+        }
+
+        if (Category.Category == ConversionCategory.Document)
+        {
+            if (string.Equals(format.Id, "png", StringComparison.OrdinalIgnoreCase)) return "Page PNG";
+            if (string.Equals(format.Id, "jpeg", StringComparison.OrdinalIgnoreCase)) return "Page JPG";
+        }
+
+        return CompactFormatDescriptions.TryGetValue(format.Id, out var desc)
+            ? desc
+            : format.Detail;
+    }
+
+    private Task SelectTargetAsync(ClientFormatDescriptor format) =>
+        !IsBusy && OnTargetSelected.HasDelegate ? OnTargetSelected.InvokeAsync(format) : Task.CompletedTask;
+
+    private Task ApplyToAllCompatibleAsync() =>
+        !IsBusy && OnApplyToAllCompatible.HasDelegate ? OnApplyToAllCompatible.InvokeAsync() : Task.CompletedTask;
+
+    private Task HandleOptimizeInPlaceAsync() =>
+        !IsBusy && OnOptimizeInPlaceSelected.HasDelegate ? OnOptimizeInPlaceSelected.InvokeAsync() : Task.CompletedTask;
+
+    private Task NotifyOptionsChangedAsync() =>
+        OnOptionsChanged.HasDelegate ? OnOptionsChanged.InvokeAsync() : Task.CompletedTask;
+
+    private Task HandleQualitySliderInputAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(Convert.ToString(args.Value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var q))
+        {
+            Options.Quality = Math.Clamp(q, 1, 100);
+            return NotifyOptionsChangedAsync();
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task HandleQualityNumberInputAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(Convert.ToString(args.Value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var q))
+        {
+            Options.Quality = q;
+        }
+        else
+        {
+            Options.Quality = 0;
+        }
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleResizeToggleChangedAsync(ChangeEventArgs args)
+    {
+        Options.ResizeEnabled = args.Value is bool b && b;
+        if (Options.ResizeEnabled &&
+            !IsBatchMode &&
+            SingleItem is { SourceWidth: > 0, SourceHeight: > 0 } &&
+            string.IsNullOrWhiteSpace(Options.ResizeWidthText) &&
+            string.IsNullOrWhiteSpace(Options.ResizeHeightText))
+        {
+            Options.ResizeWidthText = SingleItem.SourceWidth.Value.ToString(CultureInfo.InvariantCulture);
+            Options.ResizeHeightText = SingleItem.SourceHeight.Value.ToString(CultureInfo.InvariantCulture);
+        }
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleStripMetadataChangedAsync(ChangeEventArgs args)
+    {
+        Options.StripMetadata = args.Value is bool b && b;
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleWidthInputAsync(ChangeEventArgs args)
+    {
+        Options.UpdateWidth(Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty, IsBatchMode ? null : SingleItem);
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleHeightInputAsync(ChangeEventArgs args)
+    {
+        Options.UpdateHeight(Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty, IsBatchMode ? null : SingleItem);
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task ToggleFitModeAsync()
+    {
+        Options.FitMode = Options.FitMode == ResizeFitMode.KeepAspectRatio
+            ? ResizeFitMode.Exact
+            : ResizeFitMode.KeepAspectRatio;
+        if (Options.FitMode == ResizeFitMode.KeepAspectRatio && !IsBatchMode)
+        {
+            Options.UpdateWidth(Options.ResizeWidthText, SingleItem);
+        }
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleFitModeChangedAsync(ChangeEventArgs args)
+    {
+        if (Enum.TryParse<ResizeFitMode>(Convert.ToString(args.Value, CultureInfo.InvariantCulture), out var mode))
+        {
+            Options.FitMode = mode;
+            if (mode == ResizeFitMode.KeepAspectRatio && !IsBatchMode)
+            {
+                Options.UpdateWidth(Options.ResizeWidthText, SingleItem);
+            }
+            return NotifyOptionsChangedAsync();
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task HandleSheetSelectedAsync(ChangeEventArgs args)
+    {
+        var sheet = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty;
+        Options.SheetName = sheet;
+        return OnSheetChanged.HasDelegate ? OnSheetChanged.InvokeAsync(sheet) : NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleFirstRowHeadersChangedAsync(ChangeEventArgs args)
+    {
+        Options.FirstRowHeaders = args.Value is bool b && b;
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandlePrettyJsonChangedAsync(ChangeEventArgs args)
+    {
+        Options.PrettyJson = args.Value is bool b && b;
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandleOutputSheetNameInputAsync(ChangeEventArgs args)
+    {
+        Options.OutputSheetName = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? string.Empty;
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandlePageSizeChangedAsync(ChangeEventArgs args)
+    {
+        Options.PageSize = Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? "a4";
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task HandlePdfScaleInputAsync(ChangeEventArgs args)
+    {
+        if (int.TryParse(Convert.ToString(args.Value, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var scale))
+        {
+            Options.PdfScale = scale;
+        }
+        else
+        {
+            Options.PdfScale = 0;
+        }
+        return NotifyOptionsChangedAsync();
+    }
+
+    private Task SaveAsDefaultAsync() =>
+        !IsBusy && OnSaveAsDefault.HasDelegate ? OnSaveAsDefault.InvokeAsync() : Task.CompletedTask;
+
+    private Task ResetOptionsAsync() =>
+        !IsBusy && OnResetOptions.HasDelegate ? OnResetOptions.InvokeAsync() : Task.CompletedTask;
+}
