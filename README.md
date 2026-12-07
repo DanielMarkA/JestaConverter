@@ -54,6 +54,17 @@ npm run wasm:sync
 
 This runs `src/JestaConverter.Web/scripts/sync-wasm.js` to copy the runtime bundles into `wwwroot/js/wasm/` and `wwwroot/js/vendor/`.
 
+### Publish for deployment
+
+The site distributes `@ffmpeg/core` 0.12.10 under GPL-2.0-or-later. Prepare the source download before creating the Release artifact (requires Node.js, `curl`, and `tar`; no npm install is needed):
+
+```bash
+npm --prefix src/JestaConverter.Web run ffmpeg:source
+dotnet publish src/JestaConverter.Web -c Release
+```
+
+Deploy the full publish output. The About page links to the roughly 104 MiB source archive on the same host. Serve it alongside the WASM loader and binary and verify the download after deployment. Hosting `wwwroot` directly also requires preparing the archive first. When changing `@ffmpeg/core`, update the pinned upstream source revisions, bundle checksums, and About link together.
+
 ## Personal Use
 
 - From the repo root, run `dotnet run --project src/JestaConverter.Web` and open [http://localhost:5003/converter](http://localhost:5003/converter). Keep `ServerConversion:Enabled` set to `false` (the default) to use the browser-local workbench.
