@@ -53,7 +53,7 @@ Open [localhost:5003/converter](http://localhost:5003/converter). The browser li
 
 ### Vercel Hobby
 
-Import the repository into Vercel on the Hobby plan and leave the project root at the repository root. [`vercel.json`](vercel.json) publishes the checked-in browser assets directly, with no build, package install, or server. Use the included HTTPS `vercel.app` address and verify a conversion and an offline reload in a real browser.
+Import the repository into Vercel on the Hobby plan and leave the project root at the repository root. [`vercel.json`](vercel.json) runs [`scripts/vercel-build.sh`](scripts/vercel-build.sh) to install the .NET 10 SDK (if needed), publish the [`JestaConverter.Client`](src/JestaConverter.Client) Blazor WebAssembly app to `dist/blazor/wwwroot`, and serve SPA fallback routes to `/index.html`. Use the included HTTPS `vercel.app` address and verify a conversion and sub-page refresh in a real browser.
 
 ### ASP.NET Core or Docker
 

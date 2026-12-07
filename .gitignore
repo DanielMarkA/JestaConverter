@@ -18,6 +18,7 @@
 x64/
 x86/
 [Aa]rtifacts/
+dist/
 
 # NuGet
 *.nupkg
