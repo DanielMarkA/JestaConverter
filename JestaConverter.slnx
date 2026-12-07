@@ -4,6 +4,5 @@
     <Project Path="src/JestaConverter.Core/JestaConverter.Core.csproj" />
     <Project Path="src/JestaConverter.Infrastructure/JestaConverter.Infrastructure.csproj" />
     <Project Path="src/JestaConverter.Tests/JestaConverter.Tests.csproj" />
-    <Project Path="src/JestaConverter.Web/JestaConverter.Web.csproj" />
   </Folder>
 </Solution>
