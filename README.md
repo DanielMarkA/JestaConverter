@@ -1,109 +1,84 @@
 # JestaConverter
 
-**A local-first file conversion workbench.**
+**Convert files in your browser. Keep them on your device.**
 
-JestaConverter converts images, spreadsheets, documents, audio, and video locally in your browser without uploading your files to a remote server. It is hosted by a lightweight ASP.NET Core static host and executes conversions client-side using Web Workers and WebAssembly/ESM libraries.
+JestaConverter is a local-first workbench for images, spreadsheets, documents, audio, and video. Drop in a file or a batch, choose an output format, and save the results. There are no accounts or file uploads.
 
----
+[Run locally](#run-locally) · [Supported formats](#supported-formats) · [Screenshots](#screenshots) · [Self-host](#self-host)
 
-## Architecture at a glance
+![JestaConverter workbench after converting two CSV files to Excel, with individual save buttons and a batch ZIP download](docs/screenshots/converter.png)
 
-- **Default mode — Browser-local workbench (`JestaConverter.Web`)**:
-  ASP.NET Core serves static HTML/CSS/JS pages (`wwwroot/`) and registers `StaticWorkbenchEndpoints` (`/`, `/converter`, `/history`, `/about`, `/privacy`, `/terms`). All file inspection, conversion, batch ZIP packaging, and session history happen locally in the browser via Web Workers and IndexedDB.
-- **Optional .NET server engine (`JestaConverter.Core` + `JestaConverter.Infrastructure`)**:
-  A retained .NET conversion and temporary-storage engine (`Magick.NET-Q8-AnyCPU`, `ConversionWorkflowService`, `TemporaryFileManager`, `ConversionHistoryService`) for self-hosted/API scenarios. It is gated behind `ServerConversion:Enabled` (default `false` in `src/JestaConverter.Web/appsettings.json`). When enabled, `ConversionEndpoints` exposes read-only preview and download GET routes (`/api/conversions/staged/{stagedFileId:guid}/preview` and `/api/conversions/{requestId:guid}/download`) and `TemporaryStorageLifecycleHostedService` manages temp-file cleanup.
+## Features
 
-## Supported browser conversion categories
+- **Batch conversion:** Queue up to 50 files. Save results individually or download the batch as a ZIP.
+- **Format-specific controls:** Resize images, adjust quality, strip metadata, choose spreadsheet sheets, or extract audio from video.
+- **Local session history:** Find past conversions and re-download results that are still stored in the browser.
+- **Offline use:** After the app and the engines you need are cached, convert files without a connection.
 
-- **Images** (`converter.worker.js` + `magick-wasm`): PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF (plus quality, resize, and metadata stripping).
-- **Spreadsheets** (`spreadsheet.worker.js` + `spreadsheet-core.mjs` + `fflate`): XLSX, CSV, TSV, JSON.
-- **Documents** (`document.worker.js` + `document-core.mjs` + `pdf-lib` + `pdfjs-dist`): PDF, DOCX, Markdown, TXT, HTML, and image-to-PDF / PDF-to-image workflows.
-- **Audio & Video** (`media.worker.js` + `media-core.mjs` + `ffmpeg-core`): MP3, WAV, OGG, FLAC, M4A, MP4, WebM, MKV, MOV, and GIF.
+## Supported formats
 
----
+| Category | Formats and workflows |
+| --- | --- |
+| Images | PNG, JPEG, WebP, BMP, AVIF, GIF, TIFF |
+| Spreadsheets | XLSX, CSV, TSV, JSON |
+| Documents | PDF, DOCX, Markdown, TXT, HTML; images to PDF and PDF pages to images |
+| Audio | MP3, WAV, OGG, FLAC, M4A; audio extraction from video |
+| Video | MP4, WebM, MKV, MOV; video to GIF |
 
-## Getting started
+The workbench shows the outputs available for each input. Images, spreadsheets, and documents are limited to 50 MB per file; audio and video are limited to 100 MB per file. Output size, image dimensions, PDF page count, and available browser memory can also limit a conversion.
 
-### Prerequisites
+## Run locally
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (required to build, run, and test the solution)
-- [Node.js](https://nodejs.org/) (v22+ recommended; required only to run the browser matrix verification scripts or refresh vendored/WASM assets)
-
-### Run locally (using checked-in assets)
-
-Vendored ESM libraries (`wwwroot/js/vendor/`) and WASM binaries (`wwwroot/js/wasm/`) are checked into the repository, so you can build and run immediately without `npm install`:
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run this from the repository root:
 
 ```bash
-dotnet restore JestaConverter.slnx
-dotnet run --project src/JestaConverter.Web
+dotnet run --project src/JestaConverter.Web --launch-profile http
 ```
 
-By default, the application binds to loopback:
-- `http` profile: `http://localhost:5003`
-- `https` profile: `https://localhost:7114` and `http://localhost:5003`
+Open [localhost:5003/converter](http://localhost:5003/converter). The browser libraries and WASM binaries are included in the repository, so no npm install is needed. The optional `https` launch profile also serves [localhost:7114](https://localhost:7114).
 
-### Refreshing vendored / WASM assets (optional)
+**Going offline?** Use each engine you need while the host is reachable. ImageMagick and FFmpeg download on first use, including after engine updates. Reopen the same URL in the same browser profile while the cache is still retained.
 
-If you update `package.json` dependencies (`@imagemagick/magick-wasm`, `@ffmpeg/core`, `fflate`, `pdf-lib`, `pdfjs-dist`), install packages and sync the browser assets:
+**Clearing local data?** Use **History → Clear History** to remove saved conversion history. Clear the site’s data in your browser to also remove the offline cache and downloaded engines. Files you’ve already saved to your device stay there.
 
-```bash
-cd src/JestaConverter.Web
-npm install
-npm run wasm:sync
-```
+## Screenshots
 
-This runs `src/JestaConverter.Web/scripts/sync-wasm.js` to copy the runtime bundles into `wwwroot/js/wasm/` and `wwwroot/js/vendor/`.
+### Home
 
-### Publish for deployment
+![JestaConverter home page with an Open Converter button and cards for all five conversion categories](docs/screenshots/home.png)
 
-The site distributes `@ffmpeg/core` 0.12.10 under GPL-2.0-or-later. Prepare the source download before creating the Release artifact (requires Node.js, `curl`, and `tar`; no npm install is needed):
+### Session history
+
+![Session History showing two completed CSV-to-XLSX conversions and their download actions](docs/screenshots/history.png)
+
+## Self-host
+
+Prepare the FFmpeg source download before publishing. This step requires [Node.js](https://nodejs.org/), `curl`, and `tar`; it does not require an npm install.
 
 ```bash
 npm --prefix src/JestaConverter.Web run ffmpeg:source
 dotnet publish src/JestaConverter.Web -c Release
 ```
 
-Deploy the full publish output. The About page links to the roughly 104 MiB source archive on the same host. Serve it alongside the WASM loader and binary and verify the download after deployment. Hosting `wwwroot` directly also requires preparing the archive first. When changing `@ffmpeg/core`, update the pinned upstream source revisions, bundle checksums, and About link together.
+Deploy the full publish output to an HTTPS site at the domain root. Leave `ServerConversion:Enabled` set to `false` for browser-only use. The host needs to serve the roughly **104 MiB source archive** and **31 MiB FFmpeg WASM binary**.
 
-## Personal Use
+The app distributes `@ffmpeg/core` 0.12.10 under GPL-2.0-or-later. The About page links to the source archive, build scripts, and license texts on the same host. Verify the source download and a real-browser conversion after deployment. If you host `wwwroot` directly, prepare the archive first and serve it with the rest of the app.
 
-- From the repo root, run `dotnet run --project src/JestaConverter.Web` and open [http://localhost:5003/converter](http://localhost:5003/converter). Keep `ServerConversion:Enabled` set to `false` (the default) to use the browser-local workbench.
-- The browser caches the workbench on first visit. ImageMagick and FFmpeg (shared by audio and video) download from the local host on first use. With the host running, use each engine you plan to use offline, and do so again after upgrading from an older unversioned build or after an engine update. You can then convert with the host stopped by opening the same URL in the same browser profile, as long as the browser retains the cache.
-- The workbench accepts up to 50 files per batch, with a 50 MB per-file limit for images, spreadsheets, and documents and 100 MB for audio and video. Output limits, image dimensions, PDF page counts, and available browser memory can also constrain conversions.
-- Use **History → Clear history** to remove conversion history. To remove all local app data, including the offline cache and downloaded engines, clear site data for `http://localhost:5003` in your browser. Files already saved to your device remain there.
+## Development
 
----
+ASP.NET Core serves the workbench. Web Workers run conversions in the browser, which also packages ZIP downloads and stores session history in IndexedDB. The optional .NET engine is disabled by default and exposes read-only preview and download routes when enabled. See [Architecture](ARCHITECTURE.md) and [Project structure](PROJECT_STRUCTURE.md) for details.
 
-## Verification
+### Verification
 
-### .NET build & test suite
+Run the .NET suite and the Node-based conversion matrices, workbench contract checks, and offline cache upgrade check. Node.js 22 or later is recommended.
 
 ```bash
 dotnet test JestaConverter.slnx
+npm --prefix src/JestaConverter.Web run verify
 ```
 
-### Browser conversion matrix checks
+To run one matrix, use the `wasm:verify`, `spreadsheet:verify`, `document:verify`, `audio:verify`, or `video:verify` script in [`src/JestaConverter.Web`](src/JestaConverter.Web).
 
-Run all five Node conversion matrices, workbench contract checks, and the offline cache upgrade regression check against the checked-in `wwwroot/js/` assets:
+### Refresh vendored assets
 
-```bash
-cd src/JestaConverter.Web
-npm run verify
-```
-
-Individual matrices can also be run separately:
-
-```bash
-npm run wasm:verify
-npm run spreadsheet:verify
-npm run document:verify
-npm run audio:verify
-npm run video:verify
-```
-
----
-
-## Further documentation
-
-- `ARCHITECTURE.md` — System architecture, worker boundaries, server-conversion gate, and file lifecycle.
-- `PROJECT_STRUCTURE.md` — Repository layout, project references, and naming conventions.
+From `src/JestaConverter.Web`, run `npm install` after updating the dependencies, then `npm run wasm:sync` to refresh the browser bundles. When updating FFmpeg, review the upstream source revisions, bundle checksums, and About page notice together.
