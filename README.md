@@ -1,10 +1,19 @@
-# JestaConverter
+<p align="center">
+  <img src="src/JestaConverter.Client/wwwroot/favicon.svg" width="72" height="72" alt="" />
+</p>
 
-**Convert files in your browser. Keep them on your device.**
+<h1 align="center">JestaConverter</h1>
 
-JestaConverter converts images, spreadsheets, and documents individually or in batches. Conversions run on your device, and session history is stored in your browser. No accounts, file uploads, or backend database are required.
+<p align="center"><strong>Convert files in your browser. Keep them on your device.</strong></p>
 
-[Live demo](https://jestaconverter.vercel.app) · [Supported formats](#supported-formats) · [Run locally](#run-locally)
+<p align="center">
+  <a href="https://jestaconverter.vercel.app"><strong>Live demo</strong></a> ·
+  <a href="#supported-formats">Supported formats</a> ·
+  <a href="#run-locally">Run locally</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a>
+</p>
+
+Convert images, spreadsheets, and documents individually or in batches. Conversion runs on your device, and session history stays in your browser. No account, uploads, or backend database are required.
 
 ![JestaConverter workbench after converting two CSV files to Excel, with individual save buttons and a batch ZIP download](docs/screenshots/converter.png)
 
