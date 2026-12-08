@@ -24,16 +24,41 @@
             min-height: 100dvh;
         }
 
-        .jc-wasm-loading {
-            flex: 1;
+        .jc-startup-header {
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 32px 24px;
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--jc-ink-secondary);
-            background-color: var(--jc-canvas);
+            min-height: 64px;
+            border-bottom: 1px solid var(--jc-border-subtle);
+        }
+
+        .jc-startup-heading {
+            width: min(100%, 26rem);
+            height: clamp(60px, 9vw, 96px);
+        }
+
+        .jc-startup-lead {
+            width: min(100%, 22rem);
+            height: 36px;
+        }
+
+        .jc-startup-button {
+            width: 9rem;
+            height: 44px;
+        }
+
+        .jc-startup-brand {
+            width: 8rem;
+        }
+
+        .jc-startup-rail {
+            justify-content: flex-start;
+            gap: 24px;
+        }
+
+        .jc-startup-rail .jc-skeleton-bar,
+        .jc-mobile-bar .jc-startup-brand {
+            background: var(--jc-rail-border);
         }
 
         #blazor-error-ui {
@@ -66,10 +91,67 @@
 </head>
 <body>
     <div id="app">
-        <div class="jc-wasm-loading" role="status" aria-live="polite">
-            Loading JestaConverter…
+        <span class="jc-sr-only" role="status">Loading JestaConverter…</span>
+        <div id="jc-startup-page" aria-hidden="true">
+            <div class="jc-startup-header">
+                <div class="jc-skeleton-bar jc-startup-brand"></div>
+            </div>
+            <div class="jc-land-main">
+                <div class="jc-land-sheet">
+                    <div class="jc-skeleton-bar jc-startup-heading"></div>
+                    <div class="jc-skeleton-bar jc-startup-lead"></div>
+                    <div class="jc-skeleton-bar jc-startup-button"></div>
+                    <div class="jc-land-tiles">
+                        <div class="jc-land-tile"><div class="jc-skeleton-bar"></div><div class="jc-skeleton-bar"></div></div>
+                        <div class="jc-land-tile"><div class="jc-skeleton-bar"></div><div class="jc-skeleton-bar"></div></div>
+                        <div class="jc-land-tile"><div class="jc-skeleton-bar"></div><div class="jc-skeleton-bar"></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Match the Converter.razor loading layout before the runtime mounts it. -->
+        <div id="jc-startup-converter" class="jc-shell" aria-hidden="true" hidden>
+            <div class="jc-mobile-bar">
+                <div class="jc-skeleton-bar jc-startup-brand"></div>
+            </div>
+            <div class="jc-sidebar">
+                <div class="jc-rail jc-startup-rail">
+                    <div class="jc-skeleton-bar jc-startup-brand"></div>
+                    <div class="jc-skeleton-bar"></div>
+                    <div class="jc-skeleton-bar"></div>
+                </div>
+            </div>
+            <div class="jc-main">
+                <div class="jc-page jc-converter-page">
+                    <div class="jc-page-header jc-converter-header">
+                        <div class="jc-category-tabs">
+                            <span class="jc-category-tab">Images</span>
+                            <span class="jc-category-tab">Spreadsheets</span>
+                            <span class="jc-category-tab">Documents</span>
+                        </div>
+                    </div>
+                    <div class="jc-workbench-loading">
+                        <div class="jc-skeleton-panel">
+                            <div class="jc-skeleton-bar"></div>
+                            <div class="jc-skeleton-bar"></div>
+                            <div class="jc-skeleton-bar"></div>
+                        </div>
+                        <div class="jc-skeleton-panel">
+                            <div class="jc-skeleton-bar"></div>
+                            <div class="jc-skeleton-bar"></div>
+                            <div class="jc-skeleton-bar"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
+    <script>
+        if (/^\/converter\/?$/i.test(location.pathname)) {
+            document.getElementById("jc-startup-converter").hidden = false;
+            document.getElementById("jc-startup-page").hidden = true;
+        }
+    </script>
 
     <div id="blazor-error-ui" role="alert">
         An unhandled error has occurred.

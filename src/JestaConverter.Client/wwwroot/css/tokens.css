@@ -315,6 +315,13 @@ a {
     border: 0;
 }
 
+.jc-skeleton-bar {
+    display: block;
+    height: 14px;
+    border-radius: var(--jc-radius-sm);
+    background: var(--jc-border-subtle);
+}
+
 /* Neutral checkerboard surface for image inspection */
 .jc-checkerboard {
     background-color: var(--jc-well-light);

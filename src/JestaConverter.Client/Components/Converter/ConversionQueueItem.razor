@@ -17,7 +17,14 @@
             </div>
 
             <div class="jc-queue-meta-row">
-                <span class="jc-mono">@(string.IsNullOrWhiteSpace(Item.SourceFormatDisplayName) ? "Detecting…" : Item.SourceFormatDisplayName)</span>
+                @if (!string.IsNullOrWhiteSpace(Item.SourceFormatDisplayName))
+                {
+                    <span class="jc-mono">@Item.SourceFormatDisplayName</span>
+                }
+                else if (Item.Status == QueueItemStatus.Inspecting)
+                {
+                    <span class="jc-skeleton-bar jc-queue-format-skeleton" aria-hidden="true"></span>
+                }
                 <span class="jc-mono">@DisplayFormatters.FormatBytes(Item.SizeBytes)</span>
                 @if (!string.IsNullOrWhiteSpace(Item.InspectionSummary))
                 {

@@ -173,6 +173,24 @@
     background-color: var(--jc-surface-muted);
 }
 
+.jc-history-skeleton-toolbar .jc-skeleton-bar {
+    width: min(100%, 16rem);
+    height: 34px;
+    background: var(--jc-border);
+}
+
+.jc-history-skeleton .jc-skeleton-bar {
+    width: min(100%, 4rem);
+}
+
+.jc-history-skeleton .jc-file-cell .jc-skeleton-bar {
+    width: min(100%, 9rem);
+}
+
+.jc-history-skeleton .jc-col-action .jc-skeleton-bar {
+    margin-inline-start: auto;
+}
+
 .jc-col-action {
     text-align: right;
     white-space: nowrap;

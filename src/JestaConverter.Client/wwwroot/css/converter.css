@@ -2171,28 +2171,26 @@
     min-height: 260px;
 }
 
-.jc-skeleton-bar {
-    height: 14px;
-    border-radius: var(--jc-radius-sm);
-    background: linear-gradient(90deg, var(--jc-surface-subtle) 25%, var(--jc-border-subtle) 50%, var(--jc-surface-subtle) 75%);
-    background-size: 200% 100%;
-    animation: jc-shimmer 1.4s ease-in-out infinite;
+.jc-skeleton-panel .jc-skeleton-bar:first-child {
+    width: 40%;
 }
 
-.jc-skeleton-bar-lg {
+.jc-skeleton-panel .jc-skeleton-bar:nth-child(2) {
     height: 140px;
     border-radius: var(--jc-radius-md);
 }
 
-@keyframes jc-shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+.jc-skeleton-panel .jc-skeleton-bar:last-child {
+    width: 65%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .jc-skeleton-bar {
-        animation: none;
-    }
+.jc-skeleton-panel + .jc-skeleton-panel .jc-skeleton-bar:nth-child(2) {
+    height: 84px;
+}
+
+.jc-queue-format-skeleton {
+    width: 3.5rem;
+    height: 0.75rem;
 }
 
 .jc-converter-banner {

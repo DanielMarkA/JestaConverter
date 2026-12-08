@@ -13,7 +13,7 @@
             <h1 id="jc-history-title" class="jc-page-title">Session History</h1>
         </div>
 
-        <div class="jc-header-pills">
+        <div class="jc-header-pills" hidden="@_isLoading">
             <span class="jc-pill jc-pill-neutral jc-mono">@_entries.Count @(_entries.Count == 1 ? "entry" : "entries")</span>
             @if (DownloadableCount > 0)
             {
@@ -84,9 +84,29 @@
 
         @if (_isLoading)
         {
-            <div class="jc-panel jc-empty-state" role="status" aria-live="polite">
-                <h2 class="jc-empty-title">Loading session history…</h2>
-                <p class="jc-empty-body">Reading saved entries from browser IndexedDB.</p>
+            <div class="jc-panel jc-history-panel" role="status">
+                <span class="jc-sr-only">Loading session history…</span>
+                <div class="jc-history-toolbar jc-history-skeleton-toolbar" aria-hidden="true">
+                    <div class="jc-skeleton-bar"></div>
+                    <div class="jc-skeleton-bar"></div>
+                </div>
+                <div class="jc-table-wrap" aria-hidden="true">
+                    <table class="jc-history-table jc-history-skeleton">
+                        <tbody>
+                            @for (var row = 0; row < 3; row++)
+                            {
+                                <tr>
+                                    <td class="jc-file-cell"><span class="jc-skeleton-bar"></span></td>
+                                    <td class="jc-conversion-cell"><span class="jc-skeleton-bar"></span></td>
+                                    <td class="jc-size-cell"><span class="jc-skeleton-bar"></span></td>
+                                    <td class="jc-status-cell"><span class="jc-skeleton-bar"></span></td>
+                                    <td class="jc-time-cell"><span class="jc-skeleton-bar"></span></td>
+                                    <td class="jc-col-action"><span class="jc-skeleton-bar"></span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         }
         else if (_entries.Count == 0)

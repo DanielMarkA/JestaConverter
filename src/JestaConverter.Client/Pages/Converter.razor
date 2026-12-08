@@ -19,22 +19,25 @@
         <header class="jc-page-header jc-converter-header">
             <h1 id="jc-converter-page-title" class="jc-sr-only">Converter Workbench</h1>
             <div class="jc-category-tabs" aria-hidden="true">
-                <span class="jc-category-tab jc-category-tab-active">Images</span>
+                <span class="jc-category-tab">Images</span>
                 <span class="jc-category-tab">Spreadsheets</span>
                 <span class="jc-category-tab">Documents</span>
             </div>
         </header>
 
-        <div class="jc-workbench-loading" role="status" aria-live="polite" aria-label="Loading conversion workbench">
-            <div class="jc-skeleton-panel">
-                <div class="jc-skeleton-bar" style="width: 38%;"></div>
-                <div class="jc-skeleton-bar jc-skeleton-bar-lg"></div>
-                <div class="jc-skeleton-bar" style="width: 65%;"></div>
-            </div>
-            <div class="jc-skeleton-panel">
-                <div class="jc-skeleton-bar" style="width: 50%;"></div>
-                <div class="jc-skeleton-bar" style="height: 84px;"></div>
-                <div class="jc-skeleton-bar" style="width: 75%;"></div>
+        <div role="status">
+            <span class="jc-sr-only">Loading conversion workbench…</span>
+            <div class="jc-workbench-loading" aria-hidden="true">
+                <div class="jc-skeleton-panel">
+                    <div class="jc-skeleton-bar"></div>
+                    <div class="jc-skeleton-bar"></div>
+                    <div class="jc-skeleton-bar"></div>
+                </div>
+                <div class="jc-skeleton-panel">
+                    <div class="jc-skeleton-bar"></div>
+                    <div class="jc-skeleton-bar"></div>
+                    <div class="jc-skeleton-bar"></div>
+                </div>
             </div>
         </div>
     }
